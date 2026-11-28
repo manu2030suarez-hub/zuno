@@ -55,7 +55,7 @@ Deno.serve(async (req: Request) => {
     const jobId = String(body?.job_id || "");
     if (!/^[0-9a-f-]{36}$/i.test(jobId)) return json({ error: "El trabajo indicado no es válido." }, 400);
     const jobResponse = await rest(supabaseUrl, secret, "zuno_bot_reply_jobs?select=id,conversation_id,user_id,bot_id,trigger_message_id,attempts&id=eq." + encodeURIComponent(jobId) + "&status=eq.processing&limit=1");
-    if (!jobResponse.ok) throw new Error("No pudimos validar el trabajo pendiente.");
+    if (!jobResponse.ok) { const details = await jobResponse.text(); console.error("Error validando trabajo pendiente:", jobResponse.status, details.slice(0, 1200)); throw new Error("No pudimos validar el trabajo pendiente (HTTP " + jobResponse.status + ")."); }
     const jobs = await jobResponse.json();
     const job = jobs?.[0];
     if (!job) return json({ error: "El trabajo ya no está disponible." }, 409);
