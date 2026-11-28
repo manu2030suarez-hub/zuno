@@ -2,6 +2,14 @@ name: Build ZUNO Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'package.json'
+      - 'src/**'
+      - 'supabase/**'
+      - '.github/workflows/build-android.yml'
 
 permissions:
   contents: read
