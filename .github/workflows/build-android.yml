@@ -55,12 +55,12 @@ jobs:
               '    <uses-feature android:name="android.hardware.camera" android:required="false" />',
               '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
           ]
-          missing = [item for item in permissions if item.split(' android:')[0].strip() not in content]
+          missing = [item for item in permissions if item.strip() not in content]
           if missing:
               anchor = '    <application'
               if anchor not in content:
                   raise SystemExit("No se encontró la etiqueta application en AndroidManifest.xml")
-              content = content.replace(anchor, "\\n".join(missing) + "\\n\\n" + anchor, 1)
+              content = content.replace(anchor, "\n".join(missing) + "\n\n" + anchor, 1)
               manifest.write_text(content)
           PY
 
