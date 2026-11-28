@@ -59,17 +59,18 @@ jobs:
 
           app = Path("android/app/build.gradle")
           app_text = app.read_text()
-          app_plugin = "id 'com.google.gms.google-services'"
-          if app_plugin not in app_text and "plugins {" in app_text:
-              start = app_text.index("plugins {") + len("plugins {")
-              end = app_text.index("}", start)
-              app_text = app_text[:end] + "\n    " + app_plugin + app_text[end:]
-          elif app_plugin not in app_text and "apply plugin: 'com.android.application'" in app_text:
-              needle = "apply plugin: 'com.android.application'"
-              app_text = app_text.replace(needle, needle + "\napply plugin: 'com.google.gms.google-services'", 1)
-          if app_plugin not in app_text and "apply plugin: 'com.google.gms.google-services'" not in app_text:
-              raise SystemExit("No se encontró el bloque de plugins de Android para activar Firebase.")
-          app.write_text(app_text)
+          legacy_plugin = "apply plugin: 'com.google.gms.google-services'"
+          if legacy_plugin not in app_text:
+              if "plugins {" in app_text:
+                  start = app_text.index("plugins {")
+                  end = app_text.index("}", start) + 1
+                  app_text = app_text[:end] + "\n\n" + legacy_plugin + app_text[end:]
+              elif "apply plugin: 'com.android.application'" in app_text:
+                  needle = "apply plugin: 'com.android.application'"
+                  app_text = app_text.replace(needle, needle + "\n" + legacy_plugin, 1)
+              else:
+                  raise SystemExit("No se encontró el bloque de plugins de Android para activar Firebase.")
+              app.write_text(app_text)
           PY
 
       - name: Sync Capacitor
