@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from './lib/supabase'
 import { registerPushNotifications, unregisterPushNotifications } from './lib/pushNotifications'
 import { Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, LockKeyhole, Menu } from 'lucide-react'
 import L from 'leaflet'
+import { Capacitor } from '@capacitor/core'
 
 
 const chatMediaObjectUrls = new Map()
@@ -143,8 +144,19 @@ function ChatAudioPlayer({ src, error }) {
 function getBotPresence(botId,frequency,now=Date.now()){const percent=Math.max(0,Math.min(100,Number(frequency??70)));if(percent<=0)return{activityStatus:'offline',last_seen_at:null};if(percent>=100)return{activityStatus:'active',last_seen_at:new Date(now).toISOString()};const slotMs=900000,slotFor=slot=>{let hash=2166136261;const seed=String(botId)+':'+String(slot);for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619)}return(hash>>>0)%100<percent};const current=Math.floor(now/slotMs);if(slotFor(current))return{activityStatus:'active',last_seen_at:new Date(current*slotMs).toISOString()};for(let back=1;back<=96;back++)if(slotFor(current-back)){const last=(current-back)*slotMs+slotMs-60000;return{activityStatus:now-last<=86400000?'recent':'offline',last_seen_at:new Date(last).toISOString()}}return{activityStatus:'offline',last_seen_at:null}}
 export default function App() {
   const [session, setSession] = useState(null)
+  const [devicePermissionSetupOpen, setDevicePermissionSetupOpen] = useState(false)
+  const [devicePermissionSetupBusy, setDevicePermissionSetupBusy] = useState(false)
+  useEffect(() => {
+    if (!session?.user?.id || !Capacitor.isNativePlatform()) return
+    const setupKey = 'zuno-device-permissions-v1:' + session.user.id
+    if (window.localStorage.getItem(setupKey) !== 'done') setDevicePermissionSetupOpen(true)
+  }, [session?.user?.id])
   useEffect(() => {
     if (!session?.user?.id) return
+    if (Capacitor.isNativePlatform()) {
+      const setupKey = 'zuno-device-permissions-v1:' + session.user.id
+      if (window.localStorage.getItem(setupKey) !== 'done') return
+    }
     let cancelled = false
     let removeListener = null
     registerPushNotifications(supabase, session.user.id)
@@ -1654,7 +1666,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -1681,7 +1693,7 @@ export default function App() {
     const channel = supabase.channel('zuno-notifications-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + session.user.id }, async payload => {
         const item = payload.new
-        if (!['favorite','tap','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)) return
+        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)) return
         const peerId = activeConversation?.person?.id
         if (item.notification_type === 'message' && view === 'chat' && peerId === item.actor_id) return
         setNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 100))
@@ -1746,6 +1758,24 @@ export default function App() {
 
   async function openNotification(item) {
     const actor = notificationActors[item.actor_id]
+    if (item.notification_type === 'bot_message' && item.entity_id) {
+      await markNotificationRead(item.id)
+      const { data: message } = await supabase.from('zuno_bot_messages')
+        .select('conversation_id').eq('id', item.entity_id).maybeSingle()
+      if (message?.conversation_id) {
+        const { data: conversation } = await supabase.from('zuno_bot_conversations')
+          .select('bot_id').eq('id', message.conversation_id).maybeSingle()
+        if (conversation?.bot_id) {
+          const { data: bot } = await supabase.from('zuno_bots').select('*')
+            .eq('id', conversation.bot_id).maybeSingle()
+          if (bot) {
+            await openBotChat({ ...bot, id: 'bot:' + bot.id, isBot: true })
+            return
+          }
+        }
+      }
+      return
+    }
     if (item.notification_type === 'connection_request') {
       setView('connections')
       if (!item.read_at) await markNotificationRead(item.id)
@@ -3749,8 +3779,53 @@ export default function App() {
 
   async function logout() { await unregisterPushNotifications(supabase, session?.user?.id); await supabase.auth.signOut(); setSession(null); setProfile(null); setMessage('') }
 
+  async function configureDevicePermissions() {
+    if (!session?.user?.id || devicePermissionSetupBusy) return
+    setDevicePermissionSetupBusy(true)
+    const permissionResults = []
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('El dispositivo no permite solicitar cámara y micrófono desde ZUNO.')
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+      mediaStream.getTracks().forEach(track => track.stop())
+      permissionResults.push('cámara y micrófono')
+    } catch (error) {
+      permissionResults.push('cámara/micrófono: ' + (error?.name === 'NotAllowedError' ? 'permiso no concedido' : (error?.message || 'no disponible')))
+    }
+    try {
+      if (!navigator.geolocation?.getCurrentPosition) throw new Error('La ubicación no está disponible en este dispositivo.')
+      await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true, maximumAge: 300000, timeout: 12000
+      }))
+      permissionResults.push('ubicación')
+    } catch (error) {
+      permissionResults.push('ubicación: ' + (error?.code === 1 ? 'permiso no concedido' : (error?.message || 'no disponible')))
+    }
+    try {
+      await registerPushNotifications(supabase, session.user.id)
+      permissionResults.push('notificaciones')
+    } catch (error) {
+      permissionResults.push('notificaciones: ' + (error?.message || 'no disponibles'))
+    }
+    window.localStorage.setItem('zuno-device-permissions-v1:' + session.user.id, 'done')
+    setDevicePermissionSetupOpen(false)
+    setDevicePermissionSetupBusy(false)
+    const denied = permissionResults.filter(item => item.includes(':'))
+    if (denied.length) setCallError('Algunos permisos no se activaron. Podés habilitarlos después desde Ajustes de Android: ' + denied.join(' · '))
+  }
+
   const callOverlay = session?.user ? (
     <>
+      {devicePermissionSetupOpen && <div className="zuno-policy-gate" role="dialog" aria-modal="true" aria-labelledby="zuno-device-permissions-title">
+        <section className="zuno-policy-card">
+          <div className="zuno-policy-mark"><ShieldCheck size={24}/></div>
+          <span className="eyebrow">ZUNO · CONFIGURACIÓN INICIAL</span>
+          <h2 id="zuno-device-permissions-title">Activá los permisos de tu dispositivo</h2>
+          <p>Para usar llamadas y videollamadas necesitamos cámara y micrófono. La ubicación permite compartir tu posición y usar el mapa. Las notificaciones te avisan cuando recibís mensajes de personas o bots.</p>
+          <p>Android te va a mostrar sus ventanas oficiales de permiso. Podés rechazar cualquiera y activarlo más tarde desde Ajustes. Esta comprobación no guarda tu ubicación.</p>
+          <button type="button" className="submit-btn" onClick={configureDevicePermissions} disabled={devicePermissionSetupBusy}>{devicePermissionSetupBusy ? 'Solicitando permisos…' : 'Activar permisos'}</button>
+          <button type="button" className="logout-btn" onClick={() => setDevicePermissionSetupOpen(false)} disabled={devicePermissionSetupBusy}>Ahora no</button>
+        </section>
+      </div>}
       {accountStatus.blocked && <div className="zuno-policy-gate" role="dialog" aria-modal="true"><section className="zuno-policy-card"><div className="zuno-policy-mark"><ShieldAlert size={24}/></div><span className="eyebrow">ZUNO · ESTADO DE CUENTA</span><h2>{accountStatus.permanent ? 'Cuenta desactivada' : 'Cuenta suspendida'}</h2><p>{accountStatus.reason || 'Tu cuenta tiene una restricción administrativa activa.'}</p><p>{accountStatus.permanent ? 'No podés continuar usando ZUNO. Si creés que se trata de un error, contactá al equipo de soporte.' : 'La suspensión estará vigente hasta '+new Date(accountStatus.expires_at).toLocaleString('es-UY')+'.'}</p><button type="button" className="submit-btn" onClick={logout}>Cerrar sesión</button></section></div>}
       {session?.user && (policyStatus === 'required' || policyStatus === 'error') && <div className="zuno-policy-gate" role="dialog" aria-modal="true" aria-labelledby="zuno-policy-title">
         <section className="zuno-policy-card">
@@ -3947,7 +4022,7 @@ export default function App() {
           </div>}
         </section></div>}
         {reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}
-        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
       </main>
     )
   }
@@ -3990,11 +4065,11 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="notifications-page">
         <div className="home-heading notifications-heading"><div><h1>Notificaciones</h1></div>
-          {notifications.some(item=>['favorite','tap','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
+          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
         <div className="notifications-list">
-          {notifications.filter(item=>['favorite','tap','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
+          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
             <button type="button" className="notification-main" onClick={()=>openNotification(item)}>
               <span className={'notification-symbol '+item.notification_type}>{['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:item.notification_type==='map_meetup_request'?<MapPin size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
               <span className="notification-copy"><strong>{item.title}</strong><span>{['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name} · {item.body}</span><time>{new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
