@@ -58,7 +58,8 @@ function ChatAudioPlayer({ src, error }) {
   )
 }
 
-export default function App() {
+export default function getBotPresence(botId,frequency,now=Date.now()){const percent=Math.max(0,Math.min(100,Number(frequency??70)));if(percent<=0)return{activityStatus:'offline',last_seen_at:null};if(percent>=100)return{activityStatus:'active',last_seen_at:new Date(now).toISOString()};const slotMs=900000,slotFor=slot=>{let hash=2166136261;const seed=String(botId)+':'+String(slot);for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619)}return(hash>>>0)%100<percent};const current=Math.floor(now/slotMs);if(slotFor(current))return{activityStatus:'active',last_seen_at:new Date(current*slotMs).toISOString()};for(let back=1;back<=96;back++)if(slotFor(current-back)){const last=(current-back)*slotMs+slotMs-60000;return{activityStatus:now-last<=86400000?'recent':'offline',last_seen_at:new Date(last).toISOString()}}return{activityStatus:'offline',last_seen_at:null}}
+function App() {
   const [session, setSession] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [profile, setProfile] = useState(null)
@@ -371,7 +372,7 @@ export default function App() {
     setAdminBotsFeedback('')
     setAdminBotsError('')
     setAdminBotEditor({
-      id:'',slug:'',display_name:'',age:25,gender:'',bot_role:'',bio:'',difficulty:'normal',sexual_intensity:'normal',interests:[],looking_for:[],
+      id:'',slug:'',display_name:'',age:25,gender:'',bot_role:'',bio:'',difficulty:'normal',sexual_intensity:'normal',online_frequency:70,interests:[],looking_for:[],
       avatar_url:'',country:'Uruguay',city:'Montevideo',neighborhood:'',street:'',occupation:'',workplace:'',
       employed_since:'',work_schedule:'',education:'',family_story:'',daily_routine:'',
       can_initiate:false,can_send_taps:true,proactive_min_minutes:180,proactive_max_minutes:720,
@@ -411,6 +412,9 @@ export default function App() {
     const {error:sexualError}=await supabase.rpc('admin_set_bot_sexual_intensity',{p_bot_id:saved.id,p_sexual_intensity:adminBotEditor.sexual_intensity||'normal'})
     if(sexualError){setAdminBotsSaving(false);setAdminBotsError('El bot se guardó, pero no pudimos guardar su intensidad sexual: '+sexualError.message);return}
     saved.sexual_intensity=adminBotEditor.sexual_intensity||'normal'
+    const {error:frequencyError}=await supabase.rpc('admin_set_bot_online_frequency',{p_bot_id:saved.id,p_online_frequency:Number(adminBotEditor.online_frequency??70)})
+    if(frequencyError){setAdminBotsSaving(false);setAdminBotsError('El bot se guardó, pero no pudimos guardar su frecuencia de conexión: '+frequencyError.message);return}
+    saved.online_frequency=Number(adminBotEditor.online_frequency??70)
     const {error:locationError}=await supabase.rpc('admin_set_bot_location',{p_bot_id:saved.id,p_latitude:adminBotEditor.latitude ?? null,p_longitude:adminBotEditor.longitude ?? null,p_location_label:adminBotEditor.location_label ?? null})
     setAdminBotsSaving(false)
     if(locationError){setAdminBotsError('El bot se guardó, pero no pudimos guardar su ubicación: '+locationError.message);return}
@@ -687,6 +691,7 @@ export default function App() {
   const [botFavoriteIds, setBotFavoriteIds] = useState([])
   const [botBlockedIds, setBotBlockedIds] = useState([])
   const [botChatMessages, setBotChatMessages] = useState([])
+  const [presenceClock,setPresenceClock]=useState(Date.now())
   const botChatMessagesContainerRef = useRef(null)
   const [botChatDraft, setBotChatDraft] = useState('')
   const [otherUserTyping, setOtherUserTyping] = useState(false)
@@ -1766,7 +1771,7 @@ export default function App() {
         let botProfiles = []
         if (view === 'home' || view === 'favorites') {
           const { data: bots, error: botsError } = await supabase.from('zuno_bots')
-            .select('id,slug,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,latitude,longitude,country,city,neighborhood,is_active,sort_order,created_at')
+            .select('id,slug,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,latitude,longitude,country,city,neighborhood,is_active,online_frequency,sort_order,created_at')
             .eq('is_active', true).order('sort_order', { ascending: true })
           if (!active) return
           if (botsError) console.warn('No se pudieron cargar los bots de ZUNO:', botsError.message)
@@ -1784,8 +1789,7 @@ export default function App() {
             visibleCity: [bot.neighborhood,bot.city].filter(Boolean).join(', '),
             show_location: false,
             show_online: true,
-            activityStatus: 'active',
-            last_seen_at: null,
+            ...getBotPresence(bot.id,bot.online_frequency,presenceClock),
             zuno_verified: false,
             created_at: bot.created_at
           })}).filter(bot => {
@@ -1801,7 +1805,7 @@ export default function App() {
     }
     loadDiscoveryProfiles()
     return () => { active = false }
-  }, [session, view, peopleRefresh, discoveryAgeMin, discoveryAgeMax, discoveryDistanceKm, discoveryOnlineRecently, botBlockedIds])
+  }, [session, view, peopleRefresh, discoveryAgeMin, discoveryAgeMax, discoveryDistanceKm, discoveryOnlineRecently, botBlockedIds,presenceClock])
 
   useEffect(() => {
     if (!session?.user) { setBlockedUsers([]); return }
@@ -2063,6 +2067,8 @@ export default function App() {
     setEphemeralBusy(false); setShowEphemeralMenu(false)
   }
 
+  useEffect(()=>{const timer=window.setInterval(()=>setPresenceClock(Date.now()),60000);return()=>window.clearInterval(timer)},[])
+
   useEffect(() => {
     if (!session?.user) { setBotFavoriteIds([]); setBotBlockedIds([]); return }
     let active = true
@@ -2130,7 +2136,7 @@ export default function App() {
       .upsert({user_id:session.user.id,bot_id:botId,deleted_at:null},{onConflict:'user_id,bot_id'}).select('id,bot_id,archived_at,deleted_at,ephemeral_duration_minutes').single()
     if(error){setChatBusy(false);setPeopleError('No pudimos abrir el chat del bot. '+error.message);return}
     const {data:messages,error:messagesError}=await supabase.from('zuno_bot_messages')
-      .select('id,sender_type,body,created_at,message_type,media_path,external_media_url,media_source_url,expires_at').eq('conversation_id',conversation.id).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at')
+      .select('id,sender_type,body,created_at,message_type,media_path,external_media_url,media_source_url,location_latitude,location_longitude,location_label,delivered_at,read_at,expires_at').eq('conversation_id',conversation.id).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at')
     if(messagesError){setChatBusy(false);setPeopleError('No pudimos cargar el chat. '+messagesError.message);return}
 
     const displayMessages = await Promise.all((messages||[]).map(async message => {
@@ -2194,8 +2200,8 @@ export default function App() {
     const conversationId=activeBotConversation.id
     setChatBusy(true);setPeopleError('')
     const {data,error}=await supabase.from('zuno_bot_messages').insert({
-      conversation_id:conversationId,sender_type:'user',body
-    }).select('id,sender_type,body,created_at,expires_at').single()
+      conversation_id:conversationId,sender_type:'user',body,delivered_at:new Date().toISOString()
+    }).select('id,sender_type,body,created_at,delivered_at,read_at,expires_at').single()
     if(error){setPeopleError('No pudimos enviar el mensaje. '+error.message);setChatBusy(false);return}
     if(activeBotConversationRef.current?.id===conversationId){setBotChatMessages(current=>[...current,data]);setBotChatDraft('')}
     const {data:replyData,error:replyError}=await supabase.functions.invoke('zuno-bot-reply',{body:{conversation_id:conversationId}})
@@ -3399,7 +3405,7 @@ export default function App() {
     const bot=activeBotConversation.bot
     return <main className="app-shell chat-fullscreen bot-chat-shell">{callOverlay}
       <section className="direct-chat bot-direct-chat"><header className="direct-chat-header bot-chat-header"><button type="button" className="logout-btn" onClick={()=>setView('chats')}>← Volver</button><ProfileAvatar person={bot} className="chat-header-avatar"/><div className="chat-header-person"><strong>{bot.display_name}</strong><small>Bot de ZUNO</small></div><div className="chat-call-actions"><button type="button" className="chat-call-button" title="Llamada de voz" aria-label="Llamada de voz" onClick={()=>botUnavailableAction('audio')}><Phone size={19}/></button><button type="button" className="chat-call-button" title="Videollamada" aria-label="Videollamada" onClick={()=>botUnavailableAction('video')}><Video size={19}/></button></div><div className="ephemeral-settings"><button type="button" className={'logout-btn '+(activeBotConversation.ephemeral_duration_minutes?'ephemeral-active':'')} onClick={()=>setShowEphemeralMenu(value=>!value)}><span>◷</span> {activeBotConversation.ephemeral_duration_minutes ? 'Mensajes efímeros' : 'Mensajes normales'}</button>{showEphemeralMenu && <div className="ephemeral-menu"><strong>Desaparición de mensajes</strong><p>Los mensajes nuevos se eliminarán para vos cuando venza el plazo.</p>{[{value:0,label:'Desactivado'},{value:10,label:'Después de 10 minutos'},{value:60,label:'Después de 1 hora'},{value:1440,label:'Después de 24 horas'},{value:10080,label:'Después de 7 días'}].map(option=><button key={option.value} type="button" disabled={ephemeralBusy} className={activeBotConversation.ephemeral_duration_minutes===option.value?'selected':''} onClick={()=>changeBotEphemeralDuration(option.value)}>{option.label}{activeBotConversation.ephemeral_duration_minutes===option.value?' ✓':''}</button>)}</div>}</div></header>
-      <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'chat-bubble '+(message.sender_type==='user'?'own':'')}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia"/>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{message.expires_at&&<small className="message-expiry-label"> · Se elimina {new Date(message.expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>}</time></div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
+      <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'chat-bubble '+(message.sender_type==='user'?'own':'')} onTouchStart={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current);longPressTimerRef.current=window.setTimeout(()=>setActiveMessageMenu(message.id),550)}} onTouchEnd={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchMove={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchCancel={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onContextMenu={event=>{event.preventDefault();setActiveMessageMenu(message.id)}}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia"/>}{message.message_type==='location'&&<div className="chat-location-message"><MapPin size={20}/><strong>{message.location_label||'Ubicación compartida'}</strong><button type="button" onClick={()=>{setLocationMapTarget({latitude:message.location_latitude,longitude:message.location_longitude,label:message.location_label||'Ubicación compartida'});setLocationMapOpen(true)}}>Ver mapa</button></div>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{message.sender_type==='user'&&<span className={'message-ticks '+(message.read_at?'is-read':message.delivered_at?'is-delivered':'')}>{message.read_at?'✓✓':message.delivered_at?'✓✓':'✓'}</span>}{message.expires_at&&<small className="message-expiry-label"> · Se elimina {new Date(message.expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>}</time>{activeMessageMenu===message.id&&<div className="chat-message-menu"><button type="button" onClick={()=>{if(message.body)navigator.clipboard?.writeText(message.body);setActiveMessageMenu(null)}}>Copiar texto</button><button type="button" onClick={async()=>{await supabase.from('zuno_bot_messages').delete().eq('id',message.id).eq('conversation_id',activeBotConversation.id);setBotChatMessages(current=>current.filter(item=>item.id!==message.id));setActiveMessageMenu(null)}}>Eliminar para mí</button></div>}</div>)</div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
       <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy}/></label><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
       </section>
     </main>
@@ -3751,6 +3757,7 @@ export default function App() {
                 <section className="admin-platform-settings-card"><div className="admin-platform-settings-card-heading"><span><Flame size={19}/></span><div><h3>Intensidad sexual</h3><p>Configurá qué tan atrevido y directo puede ser este personaje en conversaciones íntimas entre adultos.</p></div></div>
                   <label className="admin-communication-field">Nivel de intensidad<select value={adminBotEditor.sexual_intensity||'normal'} onChange={event=>setAdminBotEditor(current=>({...current,sexual_intensity:event.target.value}))}><option value="poco">Poco · Coqueteo suave, sin iniciativa sexual</option><option value="normal">Normal · Abierto y natural si surge el tema</option><option value="mucho">Mucho · Muy coqueto, directo y con iniciativa</option><option value="demasiado">Demasiado · Muy atrevido y explícito entre adultos, sin ser insistente</option></select></label>
                 </section>
+                <section className="admin-platform-settings-card"><div className="admin-platform-settings-card-heading"><span><Activity size={19}/></span><div><h3>Frecuencia de conexión</h3><p>Porcentaje de tiempo que este bot aparecerá conectado en Descubrir. El estado es consistente para todos los usuarios.</p></div></div><label className="admin-communication-field">Tiempo conectado: {Number(adminBotEditor.online_frequency??70)}%<input type="range" min="0" max="100" step="5" value={Number(adminBotEditor.online_frequency??70)} onChange={event=>setAdminBotEditor(current=>({...current,online_frequency:Number(event.target.value)}))}/><small>0% · Siempre desconectado &nbsp; | &nbsp; 100% · Siempre conectado</small></label></section>
                 <section className="admin-platform-settings-card"><div className="admin-platform-settings-card-heading"><span><UserRound size={19}/></span><div><h3>Identidad y perfil</h3><p>Datos de presentación del personaje. Los datos privados no se muestran en su tarjeta.</p></div></div>
                   <div className="admin-bot-fields">
                     {[
@@ -3782,7 +3789,7 @@ export default function App() {
                   <label className="admin-platform-toggle"><span><strong>Visible en Explorar</strong><small>Desactivá el bot sin eliminar su perfil ni su historial.</small></span><input type="checkbox" checked={!!adminBotEditor.is_active} onChange={event=>setAdminBotEditor(current=>({...current,is_active:event.target.checked}))}/></label>
                 </section>
                 <div className="admin-communication-footer"><small>Los cambios se guardan de forma segura en Supabase.</small><button type="submit" disabled={adminBotsSaving}>{adminBotsSaving?'Guardando...':'Guardar bot'}</button></div>
-              </form> : adminBots.length ? <div className="admin-bot-list">{adminBots.map(bot=><article className="admin-bot-row" key={bot.id}><div className="admin-bot-avatar">{bot.avatar_url?<img src={bot.avatar_url} alt=""/>:<UserRound size={22}/>}</div><div className="admin-bot-copy"><strong>{bot.display_name} · {bot.age}</strong><small>{[bot.city,bot.country,bot.bot_role].filter(Boolean).join(' · ')}</small><span>{bot.is_active?'Activo en Explorar':'Desactivado'} · {bot.can_initiate?'Puede iniciar chats':'Solo responde'} · {bot.can_send_taps?'Puede mandar taps':'Sin taps'}</span></div><button type="button" className="admin-refresh" onClick={()=>setAdminBotEditor({...bot,difficulty:bot.difficulty||'normal',persona:bot.persona||{personality:'',speaking_style:'',backstory:'',system_prompt:'',safety_rules:[]}})}>Editar</button><button type="button" className="admin-user-back" onClick={()=>deleteAdminBot(bot)} aria-label={'Eliminar '+bot.display_name}><Trash2 size={16}/></button></article>)}</div> : <div className="admin-users-empty"><Sparkles size={24}/><strong>Todavía no hay bots</strong><span>Creá el primer personaje virtual de ZUNO.</span></div>}
+              </form> : adminBots.length ? <div className="admin-bot-list">{adminBots.map(bot=><article className="admin-bot-row" key={bot.id}><div className="admin-bot-avatar">{bot.avatar_url?<img src={bot.avatar_url} alt=""/>:<UserRound size={22}/>}</div><div className="admin-bot-copy"><strong>{bot.display_name} · {bot.age}</strong><small>{[bot.city,bot.country,bot.bot_role].filter(Boolean).join(' · ')}</small><span>{bot.is_active?'Activo en Explorar':'Desactivado'} · {bot.can_initiate?'Puede iniciar chats':'Solo responde'} · {bot.can_send_taps?'Puede mandar taps':'Sin taps'}</span></div><button type="button" className="admin-refresh" onClick={()=>setAdminBotEditor({...bot,difficulty:bot.difficulty||'normal',sexual_intensity:bot.sexual_intensity||'normal',online_frequency:bot.online_frequency??70,persona:bot.persona||{personality:'',speaking_style:'',backstory:'',system_prompt:'',safety_rules:[]}})}>Editar</button><button type="button" className="admin-user-back" onClick={()=>deleteAdminBot(bot)} aria-label={'Eliminar '+bot.display_name}><Trash2 size={16}/></button></article>)}</div> : <div className="admin-users-empty"><Sparkles size={24}/><strong>Todavía no hay bots</strong><span>Creá el primer personaje virtual de ZUNO.</span></div>}
             </section> : adminSection==='settings' ? <section className="admin-moderation-workspace admin-platform-settings">
               <div className="admin-users-toolbar"><div><span className="admin-welcome-kicker">PREFERENCIAS GENERALES</span><h2>Configuración de ZUNO</h2><p>Controlá la identidad, el registro y la disponibilidad de la plataforma.</p></div><button type="button" className="admin-refresh" onClick={()=>setAdminSection('settings')}><RefreshCw size={15}/> Recargar</button></div>
               {adminPlatformLoading ? <div className="admin-users-empty">Cargando configuración...</div> : <form className="admin-platform-settings-form" onSubmit={saveAdminPlatformSettings}>
@@ -3900,7 +3907,7 @@ export default function App() {
             <div className="person-info">
               <div className="person-title-row"><div className="person-title-identity"><h3>{person.display_name || 'Usuario ZUNO'} {person.zuno_verified && <span className="verified-dot" title="Cuenta verificada">✓</span>}</h3></div><button type="button" className={`favorite-btn ${(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'is-favorite' : ''}`} aria-label={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'Quitar de favoritos' : 'Agregar a favoritos'} title={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'Quitar de favoritos' : 'Agregar a favoritos'} disabled={favoriteBusy === person.id} onClick={event=>{event.stopPropagation();person.isBot ? toggleBotFavorite(person) : toggleFavorite(person.id)}}><Heart size={18} fill={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'currentColor' : 'none'}/></button></div>
               {person.show_distance && person.approximateDistanceKm!==null && person.approximateDistanceKm!==undefined && <p className="person-distance-label"><MapPin size={12}/> A {formatApproxDistance(person.approximateDistanceKm)}</p>}
-              {person.show_online && person.activityStatus && <p className={`person-online-label ${person.activityStatus}`}><span/> {person.isBot || person.activityStatus === 'active' ? 'Activo ahora' : person.activityStatus === 'offline' ? 'Desconectado' : person.last_seen_at ? (()=>{const mins=Math.max(1,Math.floor((Date.now()-new Date(person.last_seen_at).getTime())/60000));return mins<60?`Activo hace ${mins} ${mins===1?'minuto':'minutos'}`:`Activo hace ${Math.floor(mins/60)} ${Math.floor(mins/60)===1?'hora':'horas'}`})() : 'Activo recientemente'}</p>}
+              {person.show_online && person.activityStatus && <p className={`person-online-label ${person.activityStatus}`}><span/> {person.activityStatus === 'active' ? 'Activo ahora' : person.activityStatus === 'offline' ? 'Desconectado' : person.last_seen_at ? (()=>{const mins=Math.max(1,Math.floor((Date.now()-new Date(person.last_seen_at).getTime())/60000));return mins<60?`Activo hace ${mins} ${mins===1?'minuto':'minutos'}`:`Activo hace ${Math.floor(mins/60)} ${Math.floor(mins/60)===1?'hora':'horas'}`})() : 'Activo recientemente'}</p>}
               <div className="person-card-actions"><button type="button" className="chat-start-btn" onClick={event=>{event.stopPropagation();person.isBot ? openBotChat(person) : openChat(person)}}><MessageCircle size={15}/> Chatear</button>{!person.isBot && <ConnectionAction personId={person.id} currentUserId={session.user.id} rows={connectionRows} busy={connectionBusy} onSend={sendConnectionRequest} onRespond={respondToConnection}/>}</div>
             </div>
           </article>)}</div>
