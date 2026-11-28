@@ -132,7 +132,7 @@ Deno.serve(async (req: Request) => {
     // El historial se filtra por el ID de esta conversación, nunca por otros chats.
     const messagesPath = "zuno_bot_messages?select=id,sender_type,body,created_at&conversation_id=eq." +
       encodeURIComponent(conversation.id) + "&or=(expires_at.is.null,expires_at.gt." +
-      encodeURIComponent(new Date().toISOString()) + ")&order=created_at.desc&limit=30";
+      encodeURIComponent(new Date().toISOString()) + ")&hidden_at=is.null&order=created_at.desc&limit=30";
     const messagesResponse = await rest(supabaseUrl, secret, messagesPath);
     if (!messagesResponse.ok) throw new Error("No pudimos cargar el historial.");
     const messages = (await messagesResponse.json()).reverse();
@@ -148,7 +148,7 @@ Deno.serve(async (req: Request) => {
       ["Nombre", bot.display_name], ["Edad", bot.age], ["Género", bot.gender],
       ["Descripción", bot.bio], ["País", bot.country], ["Ciudad", bot.city],
       ["Barrio", bot.neighborhood], ["Calle o referencia", bot.street],
-      ["Ubicación aproximada", bot.location_label], ["Ocupación", bot.occupation],
+      ["Ubicación aproximada", bot.location_label], ["Tiene coordenadas para compartir", bot.latitude != null && bot.longitude != null ? "Sí" : "No"], ["Ocupación", bot.occupation],
       ["Lugar de trabajo", bot.workplace], ["Antigüedad laboral", bot.employed_since],
       ["Horario laboral", bot.work_schedule], ["Estudios", bot.education],
       ["Historia familiar ficticia", bot.family_story], ["Rutina diaria", bot.daily_routine],
