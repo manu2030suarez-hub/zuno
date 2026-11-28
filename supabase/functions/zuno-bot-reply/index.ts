@@ -298,7 +298,7 @@ Deno.serve(async (req: Request) => {
     await new Promise((resolve) => setTimeout(resolve, 900 + Math.floor(Math.random() * 1700)));
     const replyParts: string[] = [];
     if (reply.length > 125) {
-      const boundaries = [...reply.matchAll(/(?<=[.!?;,:])\\s+/g)].map((match) => (match.index ?? 0) + match[0].length);
+      const boundaries = [...reply.matchAll(/(?<=[.!?;,:])\s+/g)].map((match) => (match.index ?? 0) + match[0].length);
       const midpoint = Math.floor(reply.length * 0.52);
       const splitAt = boundaries
         .filter((index) => index >= 55 && reply.length - index >= 45)
