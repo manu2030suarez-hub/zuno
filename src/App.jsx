@@ -3335,12 +3335,15 @@ export default function App() {
             ...item, isTyping: typingIds.has(item.id), lastMessage: latest[item.id] || null
           })))
           const botCounts = {}
-          await Promise.all(botIds.map(async id => {
-            if (view === 'bot-chat' && activeBotConversation?.id === id) { botCounts['bot:'+id] = 0; return }
-            const { count } = await supabase.from('zuno_bot_messages').select('id', { count: 'exact', head: true })
-              .eq('conversation_id', id).eq('sender_type', 'bot').is('read_at', null)
-            botCounts['bot:'+id] = count || 0
-          }))
+          for (const id of botIds) {
+            if (view === 'bot-chat' && activeBotConversation?.id === id) {
+              botCounts['bot:'+id] = 0
+            } else {
+              botCounts['bot:'+id] = (messages || []).filter(message =>
+                message.conversation_id === id && message.sender_type === 'bot' && !message.read_at
+              ).length
+            }
+          }
           if (active) setUnreadCounts(current => ({ ...Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith('bot:'))), ...botCounts }))
         })())
         await Promise.all(tasks)
