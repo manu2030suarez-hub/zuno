@@ -2259,9 +2259,9 @@ export default function App() {
           await supabase.storage.from('zuno-chat-media').remove([uploadedPath])
           throw insertError
         }
-        const { data: signed, error: signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(uploadedPath, 3600)
-        if (signedError) throw signedError
-        setBotChatMessages(current => [...current, { ...data, media_url: signed.signedUrl }])
+        const mediaUrl = await getCachedChatMediaUrl(uploadedPath, session?.user?.id)
+        if (!mediaUrl) throw new Error('No se pudo preparar la foto enviada.')
+        setBotChatMessages(current => [...current, { ...data, media_url: mediaUrl }])
       } catch (error) {
         setPeopleError('No pudimos enviar la foto. ' + (error?.message || ''))
         break
@@ -3006,9 +3006,9 @@ export default function App() {
         throw insertError
       }
       if (isBotChat) {
-        const { data: signed, error: signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(storedPath,3600)
-        if (signedError) throw signedError
-        const displayMessage = { ...data, media_url: signed?.signedUrl || '' }
+        const mediaUrl = await getCachedChatMediaUrl(storedPath, session?.user?.id)
+        if (!mediaUrl) throw new Error('No se pudo preparar el audio enviado.')
+        const displayMessage = { ...data, media_url: mediaUrl }
         setBotChatMessages(current => current.some(message => message.id === data.id) ? current : [...current, displayMessage])
       } else {
         const [displayMessage] = await resolveChatMedia([data])
