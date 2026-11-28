@@ -119,11 +119,16 @@ Deno.serve(async (request) => {
             data: {
               notification_id: String(notification.id || ''),
               notification_type: String(notification.notification_type || ''),
+              call_id: String(notification.notification_type === 'incoming_call' ? (notification.entity_id || '') : ''),
+              call_type: String(notification.metadata?.call_type || 'audio'),
+              caller_name: String(notification.metadata?.caller_name || 'Alguien'),
             },
             android: {
               priority: 'HIGH',
               notification: {
-                channel_id: 'zuno_default',
+                channel_id: notification.notification_type === 'incoming_call' ? 'zuno_calls' : 'zuno_default',
+                priority: notification.notification_type === 'incoming_call' ? 'MAX' : 'HIGH',
+                visibility: 'PUBLIC',
                 tag: String(notification.id || ''),
               },
             },
