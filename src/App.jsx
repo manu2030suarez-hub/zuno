@@ -3801,8 +3801,9 @@ export default function App() {
       permissionResults.push('ubicación: ' + (error?.code === 1 ? 'permiso no concedido' : (error?.message || 'no disponible')))
     }
     try {
-      await registerPushNotifications(supabase, session.user.id)
-      permissionResults.push('notificaciones')
+      const pushRegistration = await registerPushNotifications(supabase, session.user.id)
+      if (pushRegistration) permissionResults.push('notificaciones')
+      else permissionResults.push('notificaciones: permiso no concedido')
     } catch (error) {
       permissionResults.push('notificaciones: ' + (error?.message || 'no disponibles'))
     }
