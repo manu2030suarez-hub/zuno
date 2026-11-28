@@ -668,6 +668,24 @@ Deno.serve(async (req: Request) => {
         if (rows?.[0]) botMessages.push(rows[0]);
       } else console.warn("No se pudo guardar la ubicación compartida:", locationSave.status);
     }
+    if (botMessages.length) {
+      const pushNotification = await rest(supabaseUrl, secret, "notifications", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          recipient_id: user.id,
+          actor_id: null,
+          notification_type: "bot_message",
+          entity_id: String((botMessages[0] as any).id),
+          title: "Nuevo mensaje de " + String(bot.display_name || "ZUNO"),
+          body: "Te respondió en ZUNO",
+        }),
+      });
+      if (!pushNotification.ok) {
+        console.warn("No se pudo crear la notificación push del bot:", pushNotification.status, (await pushNotification.text()).slice(0, 300));
+      }
+    }
+
     const completedJob = await rest(supabaseUrl, secret, "zuno_bot_reply_jobs?id=eq." + encodeURIComponent(activeJobId), {
       method: "PATCH", headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ status: "completed", completed_at: new Date().toISOString(), locked_at: null, typing_started_at: null }),
