@@ -436,7 +436,7 @@ form input:focus,.profile-card textarea:focus,.discovery-filter-grid input:focus
 .privacy-toggle{border-color:var(--zuno-line);color:#e4d8eb}
 .blocked-user-row,.connection-row{border-color:var(--zuno-line);border-radius:14px}
 .connections-panel{border-radius:22px}
-.chat-list{display:grid;gap:10px}
+.chat-list{display:flex;flex-direction:column;gap:10px}
 .chat-list-item{border:1px solid var(--zuno-line);border-radius:18px;padding:13px 16px;background:linear-gradient(110deg,#1b1529,#100e1b);transition:border-color .18s,transform .18s}
 .chat-list-item:hover{border-color:#c65bd1;transform:translateY(-1px);background:linear-gradient(110deg,#24172f,#151022)}
 .chat-list-avatar{border:2px solid #d65bbd;background:linear-gradient(135deg,#e83b91,#7444e9);color:#fff}
