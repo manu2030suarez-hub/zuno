@@ -294,8 +294,15 @@ Deno.serve(async (req: Request) => {
     });
     if (!memoryResponse.ok) throw new Error("No pudimos guardar la memoria de la conversación.");
 
-    // Simula el tiempo natural de lectura y escritura antes de responder.
-    await new Promise((resolve) => setTimeout(resolve, 900 + Math.floor(Math.random() * 1700)));
+    // Pausas variables: algunas respuestas llegan pronto y otras tras unos segundos de ausencia.
+    const longerPause = Math.random() < 0.24;
+    const idleDelay = longerPause
+      ? 7000 + Math.floor(Math.random() * 18000)
+      : 1800 + Math.floor(Math.random() * 5200);
+    await new Promise((resolve) => setTimeout(resolve, idleDelay));
+    // La escritura acompaña la longitud real de la respuesta, con límites para no eternizar el chat.
+    const typingDelay = Math.min(18000, Math.max(2200, reply.length * 34)) + Math.floor(Math.random() * 900);
+    await new Promise((resolve) => setTimeout(resolve, typingDelay));
     const replyParts: string[] = [];
     if (reply.length > 125) {
       const boundaries = [...reply.matchAll(/(?<=[.!?;,:])\s+/g)].map((match) => (match.index ?? 0) + match[0].length);
