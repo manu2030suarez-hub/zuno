@@ -58,8 +58,8 @@ function ChatAudioPlayer({ src, error }) {
   )
 }
 
-export default function getBotPresence(botId,frequency,now=Date.now()){const percent=Math.max(0,Math.min(100,Number(frequency??70)));if(percent<=0)return{activityStatus:'offline',last_seen_at:null};if(percent>=100)return{activityStatus:'active',last_seen_at:new Date(now).toISOString()};const slotMs=900000,slotFor=slot=>{let hash=2166136261;const seed=String(botId)+':'+String(slot);for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619)}return(hash>>>0)%100<percent};const current=Math.floor(now/slotMs);if(slotFor(current))return{activityStatus:'active',last_seen_at:new Date(current*slotMs).toISOString()};for(let back=1;back<=96;back++)if(slotFor(current-back)){const last=(current-back)*slotMs+slotMs-60000;return{activityStatus:now-last<=86400000?'recent':'offline',last_seen_at:new Date(last).toISOString()}}return{activityStatus:'offline',last_seen_at:null}}
-function App() {
+function getBotPresence(botId,frequency,now=Date.now()){const percent=Math.max(0,Math.min(100,Number(frequency??70)));if(percent<=0)return{activityStatus:'offline',last_seen_at:null};if(percent>=100)return{activityStatus:'active',last_seen_at:new Date(now).toISOString()};const slotMs=900000,slotFor=slot=>{let hash=2166136261;const seed=String(botId)+':'+String(slot);for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619)}return(hash>>>0)%100<percent};const current=Math.floor(now/slotMs);if(slotFor(current))return{activityStatus:'active',last_seen_at:new Date(current*slotMs).toISOString()};for(let back=1;back<=96;back++)if(slotFor(current-back)){const last=(current-back)*slotMs+slotMs-60000;return{activityStatus:now-last<=86400000?'recent':'offline',last_seen_at:new Date(last).toISOString()}}return{activityStatus:'offline',last_seen_at:null}}
+export default function App() {
   const [session, setSession] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [profile, setProfile] = useState(null)
@@ -2206,7 +2206,7 @@ function App() {
     if(activeBotConversationRef.current?.id===conversationId){setBotChatMessages(current=>[...current,data]);setBotChatDraft('')}
     const {data:replyData,error:replyError}=await supabase.functions.invoke('zuno-bot-reply',{body:{conversation_id:conversationId}})
     if(replyError || replyData?.error){setPeopleError('Tu mensaje quedó enviado, pero el bot no pudo responder. '+(replyData?.error||replyError?.message||'Intentá nuevamente.'))}
-    else if(activeBotConversationRef.current?.id===conversationId){setBotChatMessages(current=>[...current,...(replyData?.messages || [replyData?.message]).filter(Boolean).map(message=>({...message,media_url:message.external_media_url||message.media_url||''}))])}
+    else if(activeBotConversationRef.current?.id===conversationId){setBotChatMessages(current=>[...current.map(message=>message.id===data.id?{...message,read_at:new Date().toISOString()}:message),...(replyData?.messages || [replyData?.message]).filter(Boolean).map(message=>({...message,media_url:message.external_media_url||message.media_url||''}))])}
     setChatBusy(false)
   }
 
