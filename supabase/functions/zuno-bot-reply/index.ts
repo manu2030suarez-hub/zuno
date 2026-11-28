@@ -310,13 +310,25 @@ Deno.serve(async (req: Request) => {
     if (!memoryResponse.ok) throw new Error("No pudimos guardar la memoria de la conversación.");
 
     // Pausas variables: algunas respuestas llegan pronto y otras tras unos segundos de ausencia.
-    const longerPause = Math.random() < 0.24;
-    const idleDelay = longerPause
-      ? 7000 + Math.floor(Math.random() * 18000)
-      : 1800 + Math.floor(Math.random() * 5200);
-    await new Promise((resolve) => setTimeout(resolve, idleDelay));
-    // La escritura acompaña la longitud real de la respuesta, con límites para no eternizar el chat.
-    const typingDelay = Math.min(18000, Math.max(2200, reply.length * 34)) + Math.floor(Math.random() * 900);
+    const responseDifficulty = ["ahi_esta","rapida","normal","lenta"].includes(String(bot.response_difficulty||"normal"))
+      ? String(bot.response_difficulty||"normal") : "normal";
+    const pauseRanges: Record<string, [number, number]> = {
+      ahi_esta: [250, 900],
+      rapida: [1200, 3200],
+      normal: [2500, 6500],
+      lenta: [6500, 14000],
+    };
+    const [pauseMin, pauseMax] = pauseRanges[responseDifficulty];
+    await new Promise((resolve) => setTimeout(resolve, pauseMin + Math.floor(Math.random() * (pauseMax - pauseMin + 1))));
+    // El indicador solo se activa cuando el bot realmente comienza a redactar.
+    const typingStarted = await rest(supabaseUrl, secret, "zuno_bot_reply_jobs?id=eq." + encodeURIComponent(activeJobId), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ typing_started_at: new Date().toISOString() }),
+    });
+    if (!typingStarted.ok) console.warn("No se pudo activar el indicador de escritura.");
+    const typingBase = Math.min(18000, Math.max(2200, reply.length * 34));
+    const typingMultiplier = responseDifficulty === "lenta" ? 1.25 : responseDifficulty === "ahi_esta" ? 0.55 : responseDifficulty === "rapida" ? 0.75 : 1;
+    const typingDelay = Math.round(typingBase * typingMultiplier) + Math.floor(Math.random() * 700);
     await new Promise((resolve) => setTimeout(resolve, typingDelay));
     const replyParts: string[] = [];
     if (reply.length > 125) {
@@ -411,7 +423,7 @@ Deno.serve(async (req: Request) => {
     }
     const completedJob = await rest(supabaseUrl, secret, "zuno_bot_reply_jobs?id=eq." + encodeURIComponent(activeJobId), {
       method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ status: "completed", completed_at: new Date().toISOString(), locked_at: null }),
+      body: JSON.stringify({ status: "completed", completed_at: new Date().toISOString(), locked_at: null, typing_started_at: null }),
     });
     if (!completedJob.ok) throw new Error("La respuesta se guardó, pero no pudimos cerrar el trabajo de la cola.");
     return json({ message: botMessages[0] || null, messages: botMessages });
