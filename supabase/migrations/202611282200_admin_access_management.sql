@@ -77,8 +77,8 @@ begin
 
   select p.id into v_target
   from public.profiles p
-  where lower(p.username) = lower(btrim(p_username))
-     or lower(p.display_name) = lower(btrim(p_username))
+  where lower(p.username) = lower(v_query)
+     or lower(p.display_name) = lower(v_query)
   limit 1;
 
   insert into public.admin_users(user_id, is_primary)
