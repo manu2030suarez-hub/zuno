@@ -2362,3 +2362,10 @@ main.app-shell:has(> .zuno-stories) > .home-content > .empty-state{width:100%;ma
 .auth-landing{display:flex;justify-content:center;align-items:center;min-height:calc(100vh - 150px);padding:36px 0 54px}
 .auth-wrap{width:min(100%,470px);max-width:470px;margin:0 auto}
 @media(max-width:700px){.auth-landing{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:calc(100vh - 130px);padding:24px 0 34px}.auth-wrap{width:100%;max-width:470px;margin:0 auto}}
+
+
+/* Las tarjetas de bots comparten el mismo diseño que las de miembros */
+.person-card-bot{border-color:inherit!important;background:inherit!important;cursor:pointer!important}
+.person-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.person-title-identity{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
+.person-title-identity h3{margin:2px 0 5px}
