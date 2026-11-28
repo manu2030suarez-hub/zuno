@@ -3801,6 +3801,22 @@ export default function App() {
     } catch (error) {
       permissionResults.push('ubicación: ' + (error?.code === 1 ? 'permiso no concedido' : (error?.message || 'no disponible')))
     }
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const { FirebaseMessaging } = await import('@capacitor-firebase/messaging')
+        let notificationPermission = await FirebaseMessaging.checkPermissions()
+        if (notificationPermission.receive !== 'granted') {
+          notificationPermission = await FirebaseMessaging.requestPermissions()
+        }
+        if (notificationPermission.receive === 'granted') {
+          permissionResults.push('notificaciones')
+        } else {
+          permissionResults.push('notificaciones: permiso no concedido')
+        }
+      } catch (error) {
+        permissionResults.push('notificaciones: ' + (error?.message || 'no se pudo solicitar el permiso'))
+      }
+    }
     window.localStorage.setItem('zuno-device-permissions-v1:' + session.user.id, 'done')
     setDevicePermissionsConfigured(true)
     setDevicePermissionSetupOpen(false)
