@@ -5,6 +5,42 @@ import L from 'leaflet'
 
 
 const chatMediaObjectUrls = new Map()
+const profilePhotoObjectUrls = new Map()
+
+async function getCachedProfilePhotoUrl(storagePath, viewerId) {
+  if (!storagePath || !viewerId) return ''
+  const key = viewerId + ':' + storagePath
+  if (profilePhotoObjectUrls.has(key)) return profilePhotoObjectUrls.get(key)
+  const remember = blob => {
+    const url = URL.createObjectURL(blob)
+    profilePhotoObjectUrls.set(key, url)
+    if (profilePhotoObjectUrls.size > 300) {
+      const oldest = profilePhotoObjectUrls.keys().next().value
+      URL.revokeObjectURL(profilePhotoObjectUrls.get(oldest))
+      profilePhotoObjectUrls.delete(oldest)
+    }
+    return url
+  }
+  if (typeof window !== 'undefined' && 'caches' in window && typeof URL.createObjectURL === 'function') {
+    try {
+      const cache = await window.caches.open('zuno-profile-photos-v1-' + viewerId)
+      const cacheKey = new Request('https://zuno-profile-cache.invalid/' + encodeURIComponent(viewerId) + '/' + encodeURIComponent(storagePath))
+      const cached = await cache.match(cacheKey)
+      if (cached) return remember(await cached.blob())
+      const result = await supabase.storage.from('zuno-profile-photos').createSignedUrl(storagePath, 3600)
+      if (result.error) throw result.error
+      if (!result.data?.signedUrl) return ''
+      const response = await fetch(result.data.signedUrl)
+      if (!response.ok) return result.data.signedUrl
+      await cache.put(cacheKey, response.clone())
+      return remember(await response.blob())
+    } catch (error) {
+      console.warn('No se pudo usar la caché de fotos de perfil:', error?.message || error)
+    }
+  }
+  const result = await supabase.storage.from('zuno-profile-photos').createSignedUrl(storagePath, 3600)
+  return result.data?.signedUrl || ''
+}
 
 async function getCachedChatMediaUrl(mediaPath, userId, fallbackUrl = '') {
   if (!mediaPath || !userId) return fallbackUrl || ''
@@ -1244,7 +1280,7 @@ export default function App() {
           setLocationTermsAccepted(Boolean(data.location_terms_accepted))
           const [privateResult, photoResult] = await Promise.all([supabase.from('private_profiles').select('birth_date').eq('user_id', session.user.id).maybeSingle(),supabase.from('profile_photos').select('id,storage_path,sort_order').eq('user_id', session.user.id).order('sort_order')])
           if (!privateResult.error) setBirthDate(privateResult.data?.birth_date || '')
-          if (!photoResult.error) { const signed = await Promise.all((photoResult.data || []).map(async p => { const {data:s} = await supabase.storage.from('zuno-profile-photos').createSignedUrl(p.storage_path,3600); return {...p,url:s?.signedUrl || ''} })); setPhotos(signed) }
+          if (!photoResult.error) { const signed = await Promise.all((photoResult.data || []).map(async p => ({...p,url:await getCachedProfilePhotoUrl(p.storage_path,session.user.id)}))); setPhotos(signed.filter(p=>p.url)) }
           // A saved profile must never send the user through first-time setup again.
           setView('home')
         } else {
@@ -1380,10 +1416,7 @@ export default function App() {
     for (const photo of photos || []) {
       if (!firstPhotoByUser[photo.user_id]) firstPhotoByUser[photo.user_id] = photo
     }
-    const signedPhotos = await Promise.all(Object.entries(firstPhotoByUser).map(async ([userId, photo]) => {
-      const { data } = await supabase.storage.from('zuno-profile-photos').createSignedUrl(photo.storage_path, 3600)
-      return [userId, data?.signedUrl || '']
-    }))
+    const signedPhotos = await Promise.all(Object.entries(firstPhotoByUser).map(async ([userId, photo]) => [userId, await getCachedProfilePhotoUrl(photo.storage_path, session?.user?.id)]))
     const photoUrls = Object.fromEntries(signedPhotos)
     return Object.fromEntries((profiles || []).map(person => [person.id, {
       ...person,
@@ -1850,10 +1883,7 @@ export default function App() {
         if (ids.length) {
           const { data: photoRows, error: photoError } = await supabase.from('profile_photos').select('id,user_id,storage_path,sort_order').in('user_id', ids).order('sort_order')
           if (!photoError && photoRows?.length) {
-            const signedRows = await Promise.all(photoRows.map(async photo => {
-              const { data: signed } = await supabase.storage.from('zuno-profile-photos').createSignedUrl(photo.storage_path, 3600)
-              return { ...photo, url: signed?.signedUrl || '' }
-            }))
+            const signedRows = await Promise.all(photoRows.map(async photo => ({ ...photo, url: await getCachedProfilePhotoUrl(photo.storage_path, session.user.id) })))
             photosByUser = signedRows.reduce((groups, photo) => {
               if (!groups[photo.user_id]) groups[photo.user_id] = []
               if (photo.url) groups[photo.user_id].push(photo)
@@ -4307,7 +4337,7 @@ export default function App() {
           <div className="people-grid">
           {view === 'home' && <article className="person-card own-person-card person-card-clickable" key={session.user.id} role="button" tabIndex={0} onClick={()=>openMemberProfile({...profile,photos,visibleCity:profile?.show_location?[profile?.city,profile?.region].filter(Boolean).join(', '):''},true)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMemberProfile({...profile,photos,visibleCity:profile?.show_location?[profile?.city,profile?.region].filter(Boolean).join(', '):''},true)}}}>
             <div className="person-card-gallery">
-              {photos.length ? <img src={photos[0].url} alt="Tu foto de perfil"/> : <ProfileAvatar person={{...profile,display_name:profile?.display_name||displayName}}/>}
+              {photos.length ? <img src={photos[0].url} alt="Tu foto de perfil" loading="lazy" decoding="async"/> : <ProfileAvatar person={{...profile,display_name:profile?.display_name||displayName}}/>}
             </div>
             <div className="person-info">
               <h3>{profile?.display_name || displayName || 'Tu perfil'} <span className="verified-dot" title="Este sos vos">★</span></h3>
@@ -4321,7 +4351,7 @@ export default function App() {
           </article>}
           {(view === 'home' ? discoveryPeople : view === 'favorites' ? people.filter(person => person.isBot ? botFavoriteIds.includes(person.id) : favoriteIds.includes(person.id)) : people).map(person => <article className="person-card person-card-clickable" key={person.id} role="button" tabIndex={0} onClick={()=>openMemberProfile(person,false)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMemberProfile(person,false)}}}>
             <div className="person-card-gallery">
-              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`}/> : <ProfileAvatar person={person}/>}
+              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`} loading="lazy" decoding="async"/> : <ProfileAvatar person={person}/>}
               
             </div>
             <div className="person-info">
