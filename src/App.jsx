@@ -3015,7 +3015,7 @@ export default function App() {
       const { data: rows, error: rowsError } = await supabase.from('conversations').select('id').or(`member_one.eq.${session.user.id},member_two.eq.${session.user.id}`)
       if (rowsError || !active) return
       const ids = (rows || []).map(row => row.id)
-      if (!ids.length) { setUnreadCounts({}); return }
+      if (!ids.length) { setUnreadCounts(current=>Object.fromEntries(Object.entries(current).filter(([key])=>key.startsWith('bot:')))); return }
       const { data: reads } = await supabase.from('conversation_reads').select('conversation_id,last_read_at').eq('user_id', session.user.id).in('conversation_id', ids)
       const readMap = Object.fromEntries((reads || []).map(row => [row.conversation_id, row.last_read_at]))
       const counts = {}
@@ -3026,7 +3026,7 @@ export default function App() {
         const { count } = await query
         counts[id] = count || 0
       }))
-      if (active) setUnreadCounts(counts)
+      if (active) setUnreadCounts(current=>({...Object.fromEntries(Object.entries(current).filter(([key])=>key.startsWith('bot:'))),...counts}))
     }
     loadUnreadCounts()
     return () => { active = false }
