@@ -112,26 +112,23 @@ Deno.serve(async (request) => {
         body: JSON.stringify({
           message: {
             token: device.token,
-            notification: {
-              title: notification.title,
-              body: notification.body,
-            },
+            ...(notification.notification_type === 'incoming_call' ? {} : {
+              notification: { title: notification.title, body: notification.body },
+            }),
             data: {
               notification_id: String(notification.id || ''),
               notification_type: String(notification.notification_type || ''),
               call_id: String(notification.notification_type === 'incoming_call' ? (notification.entity_id || '') : ''),
               call_type: String(notification.metadata?.call_type || 'audio'),
               caller_name: String(notification.metadata?.caller_name || 'Alguien'),
+              ...(notification.notification_type === 'incoming_call' ? {
+                type: 'incoming',
+                from_name: String(notification.metadata?.caller_name || 'Alguien'),
+                from_number: String(notification.metadata?.call_type === 'video' ? 'Videollamada' : 'Llamada de voz'),
+                'call-id': String(notification.entity_id || ''),
+              } : {}),
             },
-            android: {
-              priority: 'HIGH',
-              notification: {
-                channel_id: notification.notification_type === 'incoming_call' ? 'zuno_calls' : 'zuno_default',
-                priority: notification.notification_type === 'incoming_call' ? 'MAX' : 'HIGH',
-                visibility: 'PUBLIC',
-                tag: String(notification.id || ''),
-              },
-            },
+            android: { priority: 'HIGH' },
           },
         }),
       })
