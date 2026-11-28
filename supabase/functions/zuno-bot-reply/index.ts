@@ -131,7 +131,8 @@ Deno.serve(async (req: Request) => {
 
     // El historial se filtra por el ID de esta conversación, nunca por otros chats.
     const messagesPath = "zuno_bot_messages?select=sender_type,body,created_at&conversation_id=eq." +
-      encodeURIComponent(conversation.id) + "&order=created_at.desc&limit=30";
+      encodeURIComponent(conversation.id) + "&or=(expires_at.is.null,expires_at.gt." +
+      encodeURIComponent(new Date().toISOString()) + ")&order=created_at.desc&limit=30";
     const messagesResponse = await rest(supabaseUrl, secret, messagesPath);
     if (!messagesResponse.ok) throw new Error("No pudimos cargar el historial.");
     const messages = (await messagesResponse.json()).reverse();
