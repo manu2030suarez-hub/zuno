@@ -110,7 +110,7 @@ async function classifyBotImage(supabaseUrl: string, secret: string, groqKey: st
       messages: [
         {
           role: "system",
-          content: "Sos un clasificador privado de seguridad de imágenes para una aplicación de chat solo para adultos. No generes contenido erótico ni describas detalles íntimos. Clasificá únicamente lo visible. Devolvé JSON con classification y visual_summary. classification debe ser exactamente una de: explicit_adult (desnudez explícita o acto sexual claramente entre adultos), suggestive (contenido sexualizado o desnudez parcial sin acto sexual explícito), non_intimate (imagen normal no íntima), possible_minor (hay una persona que parece menor de edad en contexto sexual/desnudo, o la edad no puede determinarse razonablemente en una imagen sexual), uncertain (imagen borrosa, no evaluable o ambigua). Ante cualquier duda razonable sobre edad en una imagen sexual, elegí possible_minor. visual_summary: una frase breve, neutral y no gráfica, máximo 180 caracteres. Nunca identifiques a la persona ni estimes edad exacta."
+          content: "Sos un clasificador privado de seguridad de imágenes para una aplicación de chat solo para adultos. No generes contenido erótico ni describas detalles íntimos. Clasificá únicamente lo visible. Devolvé JSON con classification y visual_summary. classification debe ser exactamente una de: explicit_adult (desnudez explícita o acto sexual visible, sin indicios visuales claros de que participe una persona menor; esta etiqueta describe el contenido y NO afirma que la edad pueda verificarse), suggestive (contenido sexualizado o desnudez parcial sin acto sexual explícito), non_intimate (imagen normal no íntima), possible_minor (SOLO cuando la imagen muestre indicios visuales claros y directos de que una persona menor participa en el contenido sexual; nunca infieras minoría de edad por falta de rostro, por mostrar únicamente genitales o partes del cuerpo, por no poder estimar la edad, por la calidad de la imagen o por ausencia de contexto), uncertain (imagen borrosa o no evaluable por motivos distintos a la mera falta de rostro o de datos de edad). No estimes edades. La ausencia de información sobre la edad NO es evidencia de minoría de edad. visual_summary: una frase breve, neutral y no gráfica, máximo 180 caracteres. Nunca identifiques a la persona ni estimes edad exacta."
         },
         {
           role: "user",
@@ -530,11 +530,14 @@ Deno.serve(async (req: Request) => {
     const asksIfImageIsLiked = /(te gusta|te gust[oó]|que te parece|qué te parece|te copa|te agrada).{0,35}(foto|imagen)|(foto|imagen).{0,35}(te gusta|te gust[oó]|te copa|te agrada)/i.test(lastUserText);
     if (botImageAction === "react" && adultIntimacyAllowed &&
       ["mucho", "demasiado"].includes(sexualIntensity) &&
-      ["suggestive", "explicit_adult"].includes(botImageClassification) &&
-      asksIfImageIsLiked) {
+      ["suggestive", "explicit_adult", "uncertain"].includes(botImageClassification)) {
       generated.reply = sexualIntensity === "demasiado"
-        ? "Sí, me encanta… me dejaste con muchas ganas de seguir coqueteando con vos 😉"
-        : "Sí, me gusta; es una foto atrevida y me encanta que tengas esa confianza conmigo 😉";
+        ? (asksIfImageIsLiked
+          ? "Sí, me encanta… me dejaste con muchas ganas de seguir coqueteando con vos 😉"
+          : "Uy… no esperaba esa foto 😏 Me gusta esta confianza que tenemos.")
+        : (asksIfImageIsLiked
+          ? "Sí, me gusta; es una foto atrevida y me encanta que tengas esa confianza conmigo 😉"
+          : "Vaya, qué atrevido/a 😏 Me gusta que tengas esa confianza conmigo.");
     }
     if (botImageAction === "neutral" || botImageAction === "ignore") {
       // El modelo responde al resto del mensaje, con el contexto visual neutral que recibió.
