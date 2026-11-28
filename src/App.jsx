@@ -372,7 +372,7 @@ export default function App() {
     setAdminBotsFeedback('')
     setAdminBotsError('')
     setAdminBotEditor({
-      id:'',slug:'',display_name:'',age:25,gender:'',bot_role:'',bio:'',difficulty:'normal',sexual_intensity:'normal',online_frequency:70,interests:[],looking_for:[],
+      id:'',slug:'',display_name:'',age:25,gender:'',bot_role:'',bio:'',difficulty:'normal',response_difficulty:'normal',sexual_intensity:'normal',online_frequency:70,interests:[],looking_for:[],
       avatar_url:'',country:'Uruguay',city:'Montevideo',neighborhood:'',street:'',occupation:'',workplace:'',
       employed_since:'',work_schedule:'',education:'',family_story:'',daily_routine:'',
       can_initiate:false,can_send_taps:true,proactive_min_minutes:180,proactive_max_minutes:720,
@@ -409,6 +409,9 @@ export default function App() {
     // admin_save_bot devuelve el registro antes de actualizar difficulty; sincronizamos
     // el objeto local para que al reabrir el editor no reaparezca el valor anterior.
     saved.difficulty=adminBotEditor.difficulty||'normal'
+    const {error:responseDifficultyError}=await supabase.rpc('admin_set_bot_response_difficulty',{p_bot_id:saved.id,p_response_difficulty:adminBotEditor.response_difficulty||'normal'})
+    if(responseDifficultyError){setAdminBotsSaving(false);setAdminBotsError('El bot se guardó, pero no pudimos guardar su dificultad de respuesta: '+responseDifficultyError.message);return}
+    saved.response_difficulty=adminBotEditor.response_difficulty||'normal'
     const {error:sexualError}=await supabase.rpc('admin_set_bot_sexual_intensity',{p_bot_id:saved.id,p_sexual_intensity:adminBotEditor.sexual_intensity||'normal'})
     if(sexualError){setAdminBotsSaving(false);setAdminBotsError('El bot se guardó, pero no pudimos guardar su intensidad sexual: '+sexualError.message);return}
     saved.sexual_intensity=adminBotEditor.sexual_intensity||'normal'
@@ -2147,6 +2150,8 @@ export default function App() {
       const { data:signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(message.media_path,3600)
       return { ...message, media_url:signed?.signedUrl || '' }
     }))
+    await supabase.from('zuno_bot_messages').update({read_at:new Date().toISOString()}).eq('conversation_id',conversation.id).eq('sender_type','bot').is('read_at',null)
+    setUnreadCounts(current=>({...current,['bot:'+conversation.id]:0}))
     setActiveBotConversation({...conversation,bot});activeBotConversationRef.current={...conversation,bot};setBotChatMessages(displayMessages);setShowEphemeralMenu(false);setChatBusy(false);setView('bot-chat')
   }
 
@@ -2205,7 +2210,7 @@ export default function App() {
           .or('expires_at.is.null,expires_at.gt.' + new Date().toISOString())
           .is('hidden_at', null)
           .order('created_at'),
-        supabase.from('zuno_bot_reply_jobs').select('status').eq('conversation_id', conversationId).in('status', ['pending','processing'])
+        supabase.from('zuno_bot_reply_jobs').select('status,typing_started_at').eq('conversation_id', conversationId).in('status', ['pending','processing'])
       ])
       if (!active) return
       const displayMessages = await Promise.all((messages || []).map(async message => {
@@ -2227,7 +2232,7 @@ export default function App() {
         })
         return unchanged ? current : displayMessages
       })
-      setBotIsTyping((jobs || []).some(job => job.status === 'processing'))
+      setBotIsTyping((jobs || []).some(job => job.status === 'processing' && job.typing_started_at && Date.now() - new Date(job.typing_started_at).getTime() < 60000))
     }
     refreshBotChat()
     const poll = window.setInterval(refreshBotChat, 4000)
@@ -3029,6 +3034,36 @@ export default function App() {
 
   useEffect(() => {
     if (!session?.user) return
+    let active = true
+    async function loadBotUnread() {
+      const {data: conversations} = await supabase.from('zuno_bot_conversations').select('id').eq('user_id',session.user.id).is('deleted_at',null)
+      if (!active) return
+      const counts = {}
+      await Promise.all((conversations||[]).map(async conversation => {
+        if (view === 'bot-chat' && activeBotConversation?.id === conversation.id) { counts['bot:'+conversation.id]=0; return }
+        const {count} = await supabase.from('zuno_bot_messages').select('id',{count:'exact',head:true}).eq('conversation_id',conversation.id).eq('sender_type','bot').is('read_at',null)
+        counts['bot:'+conversation.id]=count||0
+      }))
+      if(active) setUnreadCounts(current=>({...current,...counts}))
+    }
+    loadBotUnread()
+    const channel=supabase.channel('zuno-bot-message-notifications-'+session.user.id)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'zuno_bot_messages'},payload=>{
+        const incoming=payload.new
+        if(incoming.sender_type!=='bot') return
+        const isOpen=view==='bot-chat' && activeBotConversation?.id===incoming.conversation_id
+        if(isOpen){
+          supabase.from('zuno_bot_messages').update({read_at:new Date().toISOString()}).eq('id',incoming.id).eq('conversation_id',incoming.conversation_id)
+          return
+        }
+        setUnreadCounts(current=>({...current,['bot:'+incoming.conversation_id]:(current['bot:'+incoming.conversation_id]||0)+1}))
+        playMessageSound()
+      }).subscribe()
+    return ()=>{active=false;supabase.removeChannel(channel)}
+  },[session?.user?.id,view,activeBotConversation?.id])
+
+  useEffect(() => {
+    if (!session?.user) return
     const channel = supabase.channel('zuno-global-message-notifications-' + session.user.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
       const incoming = payload.new
       if (incoming.sender_id === session.user.id) return
@@ -3795,6 +3830,9 @@ export default function App() {
                 <div className="admin-users-toolbar"><div><span className="admin-welcome-kicker">{adminBotEditor.id?'EDITAR PERSONAJE':'NUEVO PERSONAJE'}</span><h2>{adminBotEditor.display_name||'Bot sin nombre'}</h2></div><button type="button" className="admin-user-back" onClick={()=>setAdminBotEditor(null)}>Cancelar</button></div>
                 <section className="admin-platform-settings-card"><div className="admin-platform-settings-card-heading"><span><Sparkles size={19}/></span><div><h3>Dificultad de conversación</h3><p>Elegí cómo escribe y se expresa este personaje en el chat.</p></div></div>
                   <label className="admin-communication-field">Dificultad<select value={adminBotEditor.difficulty||'normal'} onChange={event=>setAdminBotEditor(current=>({...current,difficulty:event.target.value}))}><option value="novato">Novato · Escritura sencilla y espontánea</option><option value="normal">Normal · Conversación natural y equilibrada</option><option value="inteligente">Inteligente · Vocabulario amplio y respuestas elaboradas</option></select></label>
+                </section>
+                <section className="admin-platform-settings-card"><div className="admin-platform-settings-card-heading"><span><Activity size={19}/></span><div><h3>Dificultad de respuesta</h3><p>Controlá cuánto tarda este personaje en contestar, sin cambiar su inteligencia ni su forma de escribir.</p></div></div>
+                  <label className="admin-communication-field">Velocidad de respuesta<select value={adminBotEditor.response_difficulty||'normal'} onChange={event=>setAdminBotEditor(current=>({...current,response_difficulty:event.target.value}))}><option value="ahi_esta">Ahí está · Casi inmediata</option><option value="rapida">Rápida · Pausa breve</option><option value="normal">Normal · Ritmo natural</option><option value="lenta">Lenta · Se toma su tiempo</option></select></label>
                 </section>
                 <section className="admin-platform-settings-card"><div className="admin-platform-settings-card-heading"><span><Flame size={19}/></span><div><h3>Intensidad sexual</h3><p>Configurá qué tan atrevido y directo puede ser este personaje en conversaciones íntimas entre adultos.</p></div></div>
                   <label className="admin-communication-field">Nivel de intensidad<select value={adminBotEditor.sexual_intensity||'normal'} onChange={event=>setAdminBotEditor(current=>({...current,sexual_intensity:event.target.value}))}><option value="poco">Poco · Coqueteo suave, sin iniciativa sexual</option><option value="normal">Normal · Abierto y natural si surge el tema</option><option value="mucho">Mucho · Muy coqueto, directo y con iniciativa</option><option value="demasiado">Demasiado · Muy atrevido y explícito entre adultos, sin ser insistente</option></select></label>
