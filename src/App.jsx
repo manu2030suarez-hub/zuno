@@ -3350,7 +3350,8 @@ export default function App() {
       } finally { refreshing = false }
     }
     refreshChatsInbox()
-    const timer = window.setInterval(refreshChatsInbox, 2200)
+    // Evita saturar el navegador y Supabase con consultas repetidas de toda la bandeja.
+    const timer = window.setInterval(refreshChatsInbox, 7000)
     return () => { active = false; window.clearInterval(timer) }
   }, [view, session?.user?.id, conversations.map(item => item.id).join(','), botChatConversations.map(item => item.id).join(','), activeConversation?.id, activeBotConversation?.id])
 
