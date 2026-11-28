@@ -55,3 +55,41 @@ $$;
 
 revoke all on function public.claim_zuno_bot_reply_job() from public, anon, authenticated;
 grant execute on function public.claim_zuno_bot_reply_job() to service_role;
+
+
+-- Every user message automatically enters the durable queue.
+create or replace function public.enqueue_zuno_bot_reply()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.sender_type <> 'user' then
+    return new;
+  end if;
+
+  insert into public.zuno_bot_reply_jobs (
+    conversation_id, user_id, bot_id, trigger_message_id, status, run_after
+  )
+  select
+    c.id,
+    c.user_id,
+    c.bot_id,
+    new.id,
+    'pending',
+    now() + make_interval(secs => 5 + floor(random() * 26)::integer)
+  from public.zuno_bot_conversations c
+  where c.id = new.conversation_id
+    and c.deleted_at is null
+  on conflict (trigger_message_id) do nothing;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists zuno_bot_message_enqueue_reply on public.zuno_bot_messages;
+create trigger zuno_bot_message_enqueue_reply
+after insert on public.zuno_bot_messages
+for each row
+execute function public.enqueue_zuno_bot_reply();
