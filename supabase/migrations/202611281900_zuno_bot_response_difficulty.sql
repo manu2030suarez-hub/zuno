@@ -13,30 +13,26 @@ create or replace function public.admin_set_bot_response_difficulty(
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
-  if auth.uid() is null or not exists (
-    select 1 from public.profiles
-    where id = auth.uid()
-      and lower(coalesce(username,'')) = 'manu.german'
-  ) then
-    raise exception 'No autorizado para modificar bots.';
+  if not public.zuno_is_admin() then
+    raise exception 'Admin access required';
   end if;
 
   if p_response_difficulty not in ('ahi_esta','rapida','normal','lenta') then
-    raise exception 'Dificultad de respuesta no válida.';
+    raise exception 'La dificultad de respuesta indicada no es válida';
   end if;
 
   update public.zuno_bots
-  set response_difficulty = p_response_difficulty
+  set response_difficulty = p_response_difficulty, updated_at = now()
   where id = p_bot_id;
 
   if not found then
-    raise exception 'No se encontró el bot indicado.';
+    raise exception 'No se encontró el bot';
   end if;
 end;
 $$;
 
-revoke all on function public.admin_set_bot_response_difficulty(uuid,text) from public;
+revoke all on function public.admin_set_bot_response_difficulty(uuid,text) from public,anon,authenticated;
 grant execute on function public.admin_set_bot_response_difficulty(uuid,text) to authenticated;
