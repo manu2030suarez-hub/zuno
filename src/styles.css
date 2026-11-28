@@ -2369,3 +2369,24 @@ main.app-shell:has(> .zuno-stories) > .home-content > .empty-state{width:100%;ma
 .person-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .person-title-identity{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
 .person-title-identity h3{margin:2px 0 5px}
+
+
+/* El chat de bots usa exactamente el mismo marco a pantalla completa que los chats personales */
+.bot-chat-shell{width:100%;max-width:none;min-height:100dvh;height:100dvh;padding:0;margin:0;overflow:hidden}
+.bot-chat-shell>.direct-chat{position:fixed;inset:0 0 78px;width:100%;height:auto;min-height:0;max-width:none;margin:0;border:0;border-radius:0;box-shadow:none;z-index:2;display:flex;flex-direction:column}
+.bot-chat-shell>.direct-chat>.direct-chat-header{flex:0 0 auto;flex-wrap:nowrap;gap:10px;padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}
+.bot-chat-shell .direct-chat-header .chat-header-avatar{flex:0 0 42px}
+.bot-chat-shell .chat-header-person{min-width:0;flex:1}
+.bot-chat-shell .chat-header-person strong,.bot-chat-shell .chat-header-person small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bot-chat-shell .chat-call-actions{display:flex;flex:0 0 auto;flex-direction:row;align-items:center;gap:8px;white-space:nowrap}
+.bot-chat-shell .chat-call-button{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px}
+.bot-chat-shell .direct-chat-messages{flex:1;min-height:0}
+.bot-chat-shell .bot-chat-composer{flex:0 0 auto;padding-bottom:max(13px,env(safe-area-inset-bottom))}
+.bot-chat-shell>footer{display:none}
+@media(max-width:600px){
+ .bot-chat-shell>.direct-chat{bottom:74px}
+ .bot-chat-shell>.direct-chat>.direct-chat-header{gap:7px;padding:9px 8px}
+ .bot-chat-shell .direct-chat-header>.logout-btn{flex:0 0 auto;padding:7px 8px;font-size:11px}
+ .bot-chat-shell .chat-call-actions{gap:5px}
+ .bot-chat-shell .chat-call-button{flex-basis:34px;width:34px;height:34px}
+}
