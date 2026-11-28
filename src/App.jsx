@@ -2046,6 +2046,23 @@ export default function App() {
     setEphemeralBusy(false); setShowEphemeralMenu(false)
   }
 
+  async function changeBotEphemeralDuration(minutes) {
+    if (!activeBotConversation || ephemeralBusy) return
+    setEphemeralBusy(true); setPeopleError('')
+    const { error } = await supabase.rpc('set_bot_conversation_ephemeral_duration', {
+      p_conversation_id: activeBotConversation.id,
+      p_duration_minutes: minutes
+    })
+    if (error) setPeopleError('No pudimos cambiar el modo efímero. ' + error.message)
+    else {
+      setActiveBotConversation(current => current ? { ...current, ephemeral_duration_minutes: minutes } : current)
+      activeBotConversationRef.current = activeBotConversationRef.current
+        ? { ...activeBotConversationRef.current, ephemeral_duration_minutes: minutes }
+        : activeBotConversationRef.current
+    }
+    setEphemeralBusy(false); setShowEphemeralMenu(false)
+  }
+
   useEffect(() => {
     if (!session?.user) { setBotFavoriteIds([]); setBotBlockedIds([]); return }
     let active = true
@@ -2110,10 +2127,10 @@ export default function App() {
     setChatBusy(true);setPeopleError('');setBotChatMessages([]);setBotChatDraft('');activeBotConversationRef.current=null
     const botId=bot.id.slice(4)
     const {data:conversation,error}=await supabase.from('zuno_bot_conversations')
-      .upsert({user_id:session.user.id,bot_id:botId,deleted_at:null},{onConflict:'user_id,bot_id'}).select('id,bot_id,archived_at,deleted_at').single()
+      .upsert({user_id:session.user.id,bot_id:botId,deleted_at:null},{onConflict:'user_id,bot_id'}).select('id,bot_id,archived_at,deleted_at,ephemeral_duration_minutes').single()
     if(error){setChatBusy(false);setPeopleError('No pudimos abrir el chat del bot. '+error.message);return}
     const {data:messages,error:messagesError}=await supabase.from('zuno_bot_messages')
-      .select('id,sender_type,body,created_at,message_type,media_path,external_media_url,media_source_url').eq('conversation_id',conversation.id).order('created_at')
+      .select('id,sender_type,body,created_at,message_type,media_path,external_media_url,media_source_url,expires_at').eq('conversation_id',conversation.id).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at')
     if(messagesError){setChatBusy(false);setPeopleError('No pudimos cargar el chat. '+messagesError.message);return}
 
     const displayMessages = await Promise.all((messages||[]).map(async message => {
@@ -2123,7 +2140,7 @@ export default function App() {
       const { data:signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(message.media_path,3600)
       return { ...message, media_url:signed?.signedUrl || '' }
     }))
-    setActiveBotConversation({...conversation,bot});activeBotConversationRef.current={...conversation,bot};setBotChatMessages(displayMessages);setChatBusy(false);setView('bot-chat')
+    setActiveBotConversation({...conversation,bot});activeBotConversationRef.current={...conversation,bot};setBotChatMessages(displayMessages);setShowEphemeralMenu(false);setChatBusy(false);setView('bot-chat')
   }
 
   async function sendBotChatImage(event) {
@@ -2142,7 +2159,7 @@ export default function App() {
       if (uploadError) throw uploadError
       const { data, error } = await supabase.from('zuno_bot_messages').insert({
         conversation_id:activeBotConversation.id,sender_type:'user',body:'📷 Foto adjunta',message_type:'image',media_path:uploaded.path
-      }).select('id,sender_type,body,created_at,message_type,media_path').single()
+      }).select('id,sender_type,body,created_at,message_type,media_path,expires_at').single()
       if (error) { await supabase.storage.from('zuno-chat-media').remove([uploaded.path]); throw error }
       const { data:signed, error:signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(uploaded.path,3600)
       if (signedError) throw signedError
@@ -2169,7 +2186,7 @@ export default function App() {
     setChatBusy(true);setPeopleError('')
     const {data,error}=await supabase.from('zuno_bot_messages').insert({
       conversation_id:conversationId,sender_type:'user',body
-    }).select('id,sender_type,body,created_at').single()
+    }).select('id,sender_type,body,created_at,expires_at').single()
     if(error){setPeopleError('No pudimos enviar el mensaje. '+error.message);setChatBusy(false);return}
     if(activeBotConversationRef.current?.id===conversationId){setBotChatMessages(current=>[...current,data]);setBotChatDraft('')}
     const {data:replyData,error:replyError}=await supabase.functions.invoke('zuno-bot-reply',{body:{conversation_id:conversationId}})
@@ -3372,8 +3389,8 @@ export default function App() {
   if (session?.user && view === 'bot-chat' && activeBotConversation) {
     const bot=activeBotConversation.bot
     return <main className="app-shell chat-fullscreen bot-chat-shell">{callOverlay}
-      <section className="direct-chat"><header className="direct-chat-header"><button type="button" className="logout-btn" onClick={()=>setView('chats')}>← Volver</button><div className="chat-header-avatar bot-chat-avatar">{bot.photos?.[0]?.url?<img src={bot.photos[0].url} alt=""/>:<UserRound size={22}/>}</div><div className="chat-header-person"><strong>{bot.display_name}</strong><small>Bot de ZUNO</small></div><div className="chat-call-actions"><button type="button" className="chat-call-button" title="Llamada de voz" aria-label="Llamada de voz" onClick={()=>botUnavailableAction('audio')}><Phone size={19}/></button><button type="button" className="chat-call-button" title="Videollamada" aria-label="Videollamada" onClick={()=>botUnavailableAction('video')}><Video size={19}/></button></div></header>
-      <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'bot-chat-bubble '+(message.sender_type==='user'?'own':'')}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia"/>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time></div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
+      <section className="direct-chat"><header className="direct-chat-header"><button type="button" className="logout-btn" onClick={()=>setView('chats')}>← Volver</button><ProfileAvatar person={bot} className="chat-header-avatar"/><div className="chat-header-person"><strong>{bot.display_name}</strong><small>Bot de ZUNO</small></div><div className="chat-call-actions"><button type="button" className="chat-call-button" title="Llamada de voz" aria-label="Llamada de voz" onClick={()=>botUnavailableAction('audio')}><Phone size={19}/></button><button type="button" className="chat-call-button" title="Videollamada" aria-label="Videollamada" onClick={()=>botUnavailableAction('video')}><Video size={19}/></button></div><div className="ephemeral-settings"><button type="button" className={'logout-btn '+(activeBotConversation.ephemeral_duration_minutes?'ephemeral-active':'')} onClick={()=>setShowEphemeralMenu(value=>!value)}><span>◷</span> {activeBotConversation.ephemeral_duration_minutes ? 'Mensajes efímeros' : 'Mensajes normales'}</button>{showEphemeralMenu && <div className="ephemeral-menu"><strong>Desaparición de mensajes</strong><p>Los mensajes nuevos se eliminarán para vos cuando venza el plazo.</p>{[{value:0,label:'Desactivado'},{value:10,label:'Después de 10 minutos'},{value:60,label:'Después de 1 hora'},{value:1440,label:'Después de 24 horas'},{value:10080,label:'Después de 7 días'}].map(option=><button key={option.value} type="button" disabled={ephemeralBusy} className={activeBotConversation.ephemeral_duration_minutes===option.value?'selected':''} onClick={()=>changeBotEphemeralDuration(option.value)}>{option.label}{activeBotConversation.ephemeral_duration_minutes===option.value?' ✓':''}</button>)}</div>}</div></header>
+      <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'bot-chat-bubble '+(message.sender_type==='user'?'own':'')}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia"/>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{message.expires_at&&<small className="message-expiry-label"> · Se elimina {new Date(message.expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>}</time></div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
       <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="bot-chat-attach" title="Enviar foto"><ImagePlus size={20}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy}/></label><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
       </section>
     </main>
