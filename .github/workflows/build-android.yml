@@ -51,8 +51,8 @@ jobs:
           root_text = root.read_text()
           classpath = "classpath 'com.google.gms:google-services:4.4.2'"
           if classpath not in root_text:
-              pattern = r"(buildscript\\s*\\{.*?dependencies\\s*\\{)(.*?)(\\n\\s*\\})"
-              updated, count = re.subn(pattern, lambda m: m.group(1) + m.group(2) + "\\n        " + classpath + m.group(3), root_text, count=1, flags=re.S)
+              pattern = r"(buildscript\s*\{.*?dependencies\s*\{)(.*?)(\n\s*\})"
+              updated, count = re.subn(pattern, lambda m: m.group(1) + m.group(2) + "\n        " + classpath + m.group(3), root_text, count=1, flags=re.S)
               if count != 1:
                   raise SystemExit("No se encontró buildscript.dependencies en android/build.gradle")
               root.write_text(updated)
@@ -63,14 +63,15 @@ jobs:
           if app_plugin not in app_text and "plugins {" in app_text:
               start = app_text.index("plugins {") + len("plugins {")
               end = app_text.index("}", start)
-              app_text = app_text[:end] + "\\n    " + app_plugin + app_text[end:]
+              app_text = app_text[:end] + "\n    " + app_plugin + app_text[end:]
           elif app_plugin not in app_text and "apply plugin: 'com.android.application'" in app_text:
               needle = "apply plugin: 'com.android.application'"
-              app_text = app_text.replace(needle, needle + "\\napply plugin: 'com.google.gms.google-services'", 1)
+              app_text = app_text.replace(needle, needle + "\napply plugin: 'com.google.gms.google-services'", 1)
           if app_plugin not in app_text and "apply plugin: 'com.google.gms.google-services'" not in app_text:
               raise SystemExit("No se encontró el bloque de plugins de Android para activar Firebase.")
           app.write_text(app_text)
           PY
+
       - name: Sync Capacitor
         run: npx cap sync android
 
