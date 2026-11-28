@@ -41,16 +41,42 @@ export async function registerPushNotifications(supabase, userId) {
     }
   })
 
+  let notificationListener = null
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications')
+    notificationListener = await FirebaseMessaging.addListener('notificationReceived', async event => {
+      const title = event.notification?.title || 'ZUNO'
+      const body = event.notification?.body || 'Tenés una nueva notificación.'
+      try {
+        await LocalNotifications.schedule({
+          notifications: [{
+            id: Math.floor(Date.now() % 2147483647),
+            title,
+            body,
+            channelId: 'zuno_default',
+            extra: event.data || {}
+          }]
+        })
+      } catch (error) {
+        console.warn('ZUNO: no se pudo mostrar la notificación en primer plano.', error)
+      }
+    })
+  } catch (error) {
+    console.warn('ZUNO: no se pudo activar la presentación de notificaciones en primer plano.', error)
+  }
+
   try {
     const result = await FirebaseMessaging.getToken()
     await saveDeviceToken(supabase, userId, result.token)
   } catch (error) {
     await tokenListener.remove()
+    await notificationListener?.remove()
     throw error
   }
 
   return async () => {
     await tokenListener.remove()
+    await notificationListener?.remove()
   }
 }
 
