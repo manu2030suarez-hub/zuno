@@ -230,8 +230,9 @@ Deno.serve(async (req: Request) => {
       "- No digas que sos humano ni que tenés experiencias físicas reales. No prometas encuentros ni acciones fuera de ZUNO.",
       "- No solicites dinero, contraseñas, códigos ni información financiera.",
       "Actualizá la memoria resumida con hechos estables y útiles de ESTA conversación: preferencias e información que el usuario compartió, temas pendientes, acuerdos y detalles ficticios propios establecidos. No incluyas conjeturas sobre el usuario ni datos sensibles innecesarios.",
-      'Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares. Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, podés decidir compartirlas cuando sea natural. Devolvé share_location=true solo cuando realmente quieras compartirla; de lo contrario false. No compartas ubicación en cada conversación.
-      Devolvé exclusivamente JSON válido con cuatro claves: reply, memory_summary (máximo 1800 caracteres), image_search_query y share_location (boolean).',
+      "Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares.",
+      "Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, podés decidir compartirlas cuando sea natural. Devolvé share_location=true solo cuando realmente quieras compartirla; de lo contrario false. No compartas ubicación en cada conversación.",
+      "Devolvé exclusivamente JSON válido con cuatro claves: reply, memory_summary (máximo 1800 caracteres), image_search_query y share_location (boolean).",
     ].join("\n\n");
 
     const chatMessages = [
