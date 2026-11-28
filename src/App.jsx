@@ -146,6 +146,7 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [devicePermissionSetupOpen, setDevicePermissionSetupOpen] = useState(false)
   const [devicePermissionSetupBusy, setDevicePermissionSetupBusy] = useState(false)
+  const [devicePermissionsConfigured, setDevicePermissionsConfigured] = useState(false)
   useEffect(() => {
     if (!session?.user?.id || !Capacitor.isNativePlatform()) return
     const setupKey = 'zuno-device-permissions-v1:' + session.user.id
@@ -169,7 +170,7 @@ export default function App() {
       cancelled = true
       removeListener?.()
     }
-  }, [session?.user?.id])
+  }, [session?.user?.id, devicePermissionsConfigured])
   const [authLoading, setAuthLoading] = useState(true)
   const [profile, setProfile] = useState(null)
   const CURRENT_POLICY_VERSION = '2026-11-28-v3'
@@ -3777,7 +3778,7 @@ export default function App() {
   const interestOptions=['Música','Cine','Deportes','Viajes','Gastronomía','Videojuegos','Arte','Naturaleza','Fitness','Lectura','Series','Tecnología']
   const lookingOptions=['Amistad','Citas','Relación seria','Conocer personas','Charlar']
 
-  async function logout() { await unregisterPushNotifications(supabase, session?.user?.id); await supabase.auth.signOut(); setSession(null); setProfile(null); setMessage('') }
+  async function logout() { await unregisterPushNotifications(supabase, session?.user?.id); await supabase.auth.signOut(); setSession(null); setProfile(null); setDevicePermissionsConfigured(false); setMessage('') }
 
   async function configureDevicePermissions() {
     if (!session?.user?.id || devicePermissionSetupBusy) return
@@ -3800,14 +3801,8 @@ export default function App() {
     } catch (error) {
       permissionResults.push('ubicación: ' + (error?.code === 1 ? 'permiso no concedido' : (error?.message || 'no disponible')))
     }
-    try {
-      const pushRegistration = await registerPushNotifications(supabase, session.user.id)
-      if (pushRegistration) permissionResults.push('notificaciones')
-      else permissionResults.push('notificaciones: permiso no concedido')
-    } catch (error) {
-      permissionResults.push('notificaciones: ' + (error?.message || 'no disponibles'))
-    }
     window.localStorage.setItem('zuno-device-permissions-v1:' + session.user.id, 'done')
+    setDevicePermissionsConfigured(true)
     setDevicePermissionSetupOpen(false)
     setDevicePermissionSetupBusy(false)
     const denied = permissionResults.filter(item => item.includes(':'))
