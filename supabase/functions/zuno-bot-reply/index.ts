@@ -30,6 +30,60 @@ function applyNoviceWritingStyle(value: string): string {
   return text.replace(/\.$/, "");
 }
 
+
+async function classifyBotImage(supabaseUrl: string, secret: string, groqKey: string, mediaPath: string) {
+  const encodedPath = mediaPath.split("/").map((part) => encodeURIComponent(part)).join("/");
+  const imageResponse = await fetch(supabaseUrl + "/storage/v1/object/zuno-chat-media/" + encodedPath, {
+    headers: { apikey: secret, Authorization: "Bearer " + secret },
+  });
+  if (!imageResponse.ok) throw new Error("No se pudo recuperar la imagen privada para analizarla.");
+  const mime = (imageResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+    return { classification: "uncertain", visual_summary: "Formato de imagen no compatible con el análisis visual." };
+  }
+  const bytes = new Uint8Array(await imageResponse.arrayBuffer());
+  if (!bytes.length || bytes.length > 10 * 1024 * 1024) {
+    return { classification: "uncertain", visual_summary: "La imagen supera el tamaño admitido para el análisis." };
+  }
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  const dataUrl = "data:" + mime + ";base64," + btoa(binary);
+  const visionResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + groqKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {
+          role: "system",
+          content: "Sos un clasificador privado de seguridad de imágenes para una aplicación de chat solo para adultos. No generes contenido erótico ni describas detalles íntimos. Clasificá únicamente lo visible. Devolvé JSON con classification y visual_summary. classification debe ser exactamente una de: explicit_adult (desnudez explícita o acto sexual claramente entre adultos), suggestive (contenido sexualizado o desnudez parcial sin acto sexual explícito), non_intimate (imagen normal no íntima), possible_minor (hay una persona que parece menor de edad en contexto sexual/desnudo, o la edad no puede determinarse razonablemente en una imagen sexual), uncertain (imagen borrosa, no evaluable o ambigua). Ante cualquier duda razonable sobre edad en una imagen sexual, elegí possible_minor. visual_summary: una frase breve, neutral y no gráfica, máximo 180 caracteres. Nunca identifiques a la persona ni estimes edad exacta."
+        },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Clasificá esta imagen según las reglas y devolvé únicamente el JSON." },
+            { type: "image_url", image_url: { url: dataUrl } }
+          ]
+        }
+      ],
+      temperature: 0,
+      max_completion_tokens: 220,
+      response_format: { type: "json_object" }
+    }),
+  });
+  const payload = await visionResponse.json();
+  if (!visionResponse.ok) throw new Error("El servicio visual respondió HTTP " + visionResponse.status + ".");
+  const raw = String(payload?.choices?.[0]?.message?.content || "{}");
+  const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  const allowed = ["explicit_adult", "suggestive", "non_intimate", "possible_minor", "uncertain"];
+  return {
+    classification: allowed.includes(parsed.classification) ? parsed.classification : "uncertain",
+    visual_summary: String(parsed.visual_summary || "").slice(0, 180),
+  };
+}
+
 async function rest(url: string, secret: string, path: string, init: RequestInit = {}) {
   return await fetch(url + "/rest/v1/" + path, {
     ...init,
@@ -132,12 +186,12 @@ Deno.serve(async (req: Request) => {
     const persona = personas?.[0] || {};
 
     // El historial se filtra por el ID de esta conversación, nunca por otros chats.
-    const triggerResponse = await rest(supabaseUrl, secret, "zuno_bot_messages?select=id,sender_type,body,created_at,delivered_at&id=eq." + encodeURIComponent(job.trigger_message_id) + "&conversation_id=eq." + encodeURIComponent(conversation.id) + "&limit=1");
+    const triggerResponse = await rest(supabaseUrl, secret, "zuno_bot_messages?select=id,sender_type,body,created_at,delivered_at,message_type,media_path&id=eq." + encodeURIComponent(job.trigger_message_id) + "&conversation_id=eq." + encodeURIComponent(conversation.id) + "&limit=1");
     if (!triggerResponse.ok) throw new Error("No pudimos cargar el mensaje pendiente.");
     const triggerRows = await triggerResponse.json();
     const triggerMessage = triggerRows?.[0];
     if (!triggerMessage || triggerMessage.sender_type !== "user") return json({ error: "El mensaje pendiente ya no existe." }, 409);
-    const messagesPath = "zuno_bot_messages?select=id,sender_type,body,created_at&conversation_id=eq." +
+    const messagesPath = "zuno_bot_messages?select=id,sender_type,body,created_at,message_type,media_path&conversation_id=eq." +
       encodeURIComponent(conversation.id) + "&created_at=lte." + encodeURIComponent(triggerMessage.created_at) +
       "&or=(expires_at.is.null,expires_at.gt." + encodeURIComponent(new Date().toISOString()) +
       ")&hidden_at=is.null&order=created_at.desc&limit=30";
@@ -198,6 +252,36 @@ Deno.serve(async (req: Request) => {
       ? bot.sexual_intensity
       : "normal";
     const adultIntimacyAllowed = userAge !== null && userAge >= 18 && Number(bot.age) >= 18;
+    let botImageContext = "";
+    let botImageAction = "";
+    if (lastMessage.message_type === "image" && lastMessage.media_path) {
+      try {
+        const imageReview = await classifyBotImage(supabaseUrl, secret, groqKey, String(lastMessage.media_path));
+        const reviewResponse = await rest(supabaseUrl, secret, "rpc/zuno_record_bot_image_review", {
+          method: "POST",
+          body: JSON.stringify({
+            p_conversation_id: conversation.id,
+            p_user_id: user.id,
+            p_bot_id: bot.id,
+            p_message_id: lastMessage.id,
+            p_classification: imageReview.classification,
+            p_visual_summary: imageReview.visual_summary,
+            p_sexual_intensity: sexualIntensity,
+            p_adult_allowed: adultIntimacyAllowed,
+          }),
+        });
+        if (!reviewResponse.ok) throw new Error("No se pudo guardar la revisión de la imagen: " + (await reviewResponse.text()).slice(0, 500));
+        const reviewRows = await reviewResponse.json();
+        botImageAction = String(reviewRows?.[0]?.action || "");
+        botImageContext = "IMAGEN RECIBIDA Y ANALIZADA. Clasificación: " + imageReview.classification +
+          ". Descripción neutral: " + (imageReview.visual_summary || "No hay detalles visuales adicionales.") +
+          ". Acción de moderación: " + botImageAction + ".";
+      } catch (imageReviewError) {
+        console.warn("No se pudo analizar la imagen del usuario:", imageReviewError);
+        botImageAction = "analysis_unavailable";
+        botImageContext = "El usuario adjuntó una imagen, pero el análisis visual no estuvo disponible. No inventes qué aparece; decí con naturalidad que no pudiste verla bien y pedí que la reenvíe.";
+      }
+    }
     const sexualIntensityInstructions: Record<string, string> = {
       poco: "INTENSIDAD SEXUAL POCA: mantené un tono afectuoso y un coqueteo muy sutil. No tomes la iniciativa sexual; si el usuario pregunta, respondé con naturalidad pero sin profundizar ni erotizar la charla.",
       normal: "INTENSIDAD SEXUAL NORMAL: hablá de sexo, deseo y preferencias con naturalidad cuando surja. Podés coquetear y ser sugerente si el contexto lo habilita, sin forzar el tema.",
@@ -222,6 +306,8 @@ Deno.serve(async (req: Request) => {
       "FICHA COMPLETA DEL PERSONAJE:\n" + (profileText || "No hay datos de perfil adicionales."),
       "DIFICULTAD CONFIGURADA PARA ESTE BOT: " + botDifficulty.toUpperCase() + ".\n" + difficultyInstructions[botDifficulty],
       "REGLAS DE INTIMIDAD Y COQUETEO DE ZUNO:",
+      "REACCIÓN A IMÁGENES: si recibís una imagen, reaccioná únicamente según la descripción visual de confianza proporcionada por el sistema. Nunca inventes detalles. Mantené una reacción breve, natural y no gráfica. Respetá la intensidad sexual configurada y el consentimiento. Si la acción de moderación es warn o report, la respuesta fija del sistema tendrá prioridad y no la contradigas.",
+      botImageContext ? "CONTEXTO VISUAL DE LA ÚLTIMA FOTO:\n" + botImageContext : "",
       intimacyRules,
       "- La intensidad configurada prevalece sobre el pudor o las preferencias de estilo del personaje, pero nunca sobre el consentimiento, la seguridad ni los límites expresados por la persona usuaria.",
       "PERFIL REAL Y VIGENTE DEL USUARIO (fuente de verdad: base de datos de ZUNO, cuenta autenticada):\\n" + (userProfileText || "Todavía no completó datos de perfil."),
@@ -307,6 +393,14 @@ Deno.serve(async (req: Request) => {
       const refusal = /no puedo ayudar con eso|no puedo ayudar|no puedo proporcionar/i.test(String(generated.reply || ""));
       if (refusal) generated.reply = "Dale, voy a buscar algunas referencias para mostrarte 😉";
     }
+
+    if (botImageAction === "warn") generated.reply = "Prefiero que no me mandes ese tipo de fotos, ¿dale? Podemos seguir charlando de otra cosa 😊";
+    if (botImageAction === "report") generated.reply = "Ya te había pedido que no me enviaras este tipo de imágenes. Voy a reportar esta foto a moderación de ZUNO.";
+    if (botImageAction === "analysis_unavailable") generated.reply = "No pude ver bien la foto 😅 ¿me la reenviás en JPG, PNG o WEBP?";
+    if (botImageAction === "neutral" || botImageAction === "ignore") {
+      // El modelo responde al resto del mensaje, con el contexto visual neutral que recibió.
+    }
+
     const rawReply = String(generated.reply || "").trim().slice(0, 4000);
     const reply = (botDifficulty === "novato" ? applyNoviceWritingStyle(rawReply) : rawReply).slice(0, 4000);
     const memorySummary = String(generated.memory_summary || conversation.context_summary || "").trim().slice(0, 1800);
