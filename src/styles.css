@@ -2451,3 +2451,125 @@ main.app-shell:has(> .zuno-stories) > .home-content > .empty-state{width:100%;ma
   .bot-chat-shell .ephemeral-settings>.logout-btn{max-width:88px;padding:7px 6px;font-size:9px;overflow:hidden;text-overflow:ellipsis}
   .bot-chat-shell .chat-bubble{max-width:88%}
 }
+
+
+/* FIX DEFINITIVO · chat de bots: misma estructura visual que ZUNO Direct */
+html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-height:100%;overflow:hidden!important}
+.bot-chat-shell{
+  position:fixed!important;inset:0!important;z-index:1200!important;
+  display:block!important;box-sizing:border-box!important;
+  width:100vw!important;max-width:none!important;
+  height:100vh!important;height:100dvh!important;min-height:0!important;
+  margin:0!important;padding:0!important;overflow:hidden!important;
+  background:#100d18!important;
+}
+.bot-chat-shell>.bot-direct-chat{
+  position:absolute!important;inset:0!important;
+  display:grid!important;grid-template-rows:auto minmax(0,1fr) auto!important;
+  box-sizing:border-box!important;width:100%!important;height:100%!important;
+  min-width:0!important;min-height:0!important;max-width:none!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+  overflow:hidden!important;box-shadow:none!important;
+}
+.bot-chat-shell>.bot-direct-chat>.bot-chat-header{
+  position:relative!important;z-index:2!important;
+  display:grid!important;
+  grid-template-columns:auto 44px minmax(0,1fr) auto auto!important;
+  align-items:center!important;gap:12px!important;
+  box-sizing:border-box!important;width:100%!important;min-width:0!important;
+  min-height:70px!important;margin:0!important;padding:
+    max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))!important;
+  border:0!important;border-bottom:1px solid #ffffff18!important;
+  background:linear-gradient(100deg,#1d1530,#141020)!important;
+}
+.bot-chat-shell .bot-chat-header>.chat-header-avatar{
+  display:flex!important;position:relative!important;
+  flex:0 0 44px!important;width:44px!important;height:44px!important;
+  min-width:44px!important;max-width:44px!important;min-height:44px!important;
+  align-items:center!important;justify-content:center!important;
+  overflow:hidden!important;border-radius:50%!important;
+  padding:0!important;margin:0!important;aspect-ratio:1/1!important;
+}
+.bot-chat-shell .bot-chat-header>.chat-header-avatar img{
+  display:block!important;width:100%!important;height:100%!important;
+  min-width:100%!important;min-height:100%!important;max-width:none!important;
+  object-fit:cover!important;object-position:center!important;border-radius:50%!important;
+}
+.bot-chat-shell .bot-chat-header>.chat-header-person{
+  display:flex!important;flex-direction:column!important;gap:4px!important;
+  min-width:0!important;margin:0!important;overflow:hidden!important;
+}
+.bot-chat-shell .bot-chat-header>.chat-header-person strong,
+.bot-chat-shell .bot-chat-header>.chat-header-person small{
+  display:block!important;max-width:100%!important;
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+}
+.bot-chat-shell .bot-chat-header>.chat-call-actions{
+  display:flex!important;flex-direction:row!important;align-items:center!important;
+  justify-content:center!important;gap:8px!important;
+  flex:0 0 auto!important;margin:0 8px!important;white-space:nowrap!important;
+}
+.bot-chat-shell .bot-chat-header .chat-call-button{
+  display:grid!important;place-items:center!important;
+  flex:0 0 40px!important;width:40px!important;height:40px!important;
+  min-width:40px!important;border-radius:50%!important;
+}
+.bot-chat-shell .bot-chat-header>.ephemeral-settings{
+  display:block!important;position:relative!important;
+  flex:0 0 auto!important;min-width:0!important;margin:0!important;
+}
+.bot-chat-shell .bot-chat-header>.ephemeral-settings>.logout-btn{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-height:40px!important;max-width:170px!important;padding:9px 13px!important;
+  white-space:nowrap!important;font-size:11px!important;
+}
+.bot-chat-shell>.bot-direct-chat>.direct-chat-messages{
+  display:flex!important;flex-direction:column!important;
+  flex:initial!important;width:100%!important;height:100%!important;
+  min-width:0!important;min-height:0!important;max-height:none!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+}
+.bot-chat-shell>.bot-direct-chat>.bot-chat-composer{
+  position:relative!important;z-index:2!important;
+  display:flex!important;flex:initial!important;align-items:center!important;
+  box-sizing:border-box!important;width:100%!important;min-width:0!important;
+  margin:0!important;padding:12px max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))!important;
+  border-top:1px solid #ffffff18!important;background:#141020!important;
+}
+.bot-chat-shell .bot-chat-composer>input{flex:1 1 auto!important;min-width:0!important}
+.bot-chat-shell .bot-chat-composer>button[type="submit"]{flex:0 0 46px!important}
+.bot-chat-shell .bot-chat-image{display:block!important;max-width:min(100%,320px)!important;max-height:420px!important;object-fit:contain!important}
+.bot-chat-shell .ephemeral-menu{z-index:20!important}
+@media(max-width:600px){
+  .bot-chat-shell>.bot-direct-chat>.bot-chat-header{
+    grid-template-columns:auto 38px minmax(0,1fr) auto!important;
+    grid-template-rows:auto auto!important;column-gap:8px!important;row-gap:7px!important;
+    min-height:0!important;padding:max(8px,env(safe-area-inset-top)) 9px 9px!important;
+  }
+  .bot-chat-shell .bot-chat-header>.chat-header-avatar{
+    grid-column:2!important;grid-row:1!important;
+    flex-basis:38px!important;width:38px!important;height:38px!important;
+    min-width:38px!important;max-width:38px!important;min-height:38px!important;
+  }
+  .bot-chat-shell .bot-chat-header>.chat-header-person{grid-column:3!important;grid-row:1!important}
+  .bot-chat-shell .bot-chat-header>.chat-call-actions{
+    grid-column:2/4!important;grid-row:2!important;
+    justify-self:center!important;gap:8px!important;margin:0!important;
+  }
+  .bot-chat-shell .bot-chat-header .chat-call-button{
+    flex-basis:36px!important;width:36px!important;height:36px!important;min-width:36px!important;
+  }
+  .bot-chat-shell .bot-chat-header>.ephemeral-settings{
+    grid-column:4!important;grid-row:2!important;justify-self:end!important;
+  }
+  .bot-chat-shell .bot-chat-header>.ephemeral-settings>.logout-btn{
+    max-width:112px!important;min-height:36px!important;
+    padding:7px 8px!important;font-size:9px!important;overflow:hidden!important;
+    text-overflow:ellipsis!important;
+  }
+  .bot-chat-shell>.bot-direct-chat>.direct-chat-messages{padding:12px!important}
+  .bot-chat-shell>.bot-direct-chat>.bot-chat-composer{
+    gap:8px!important;padding:9px 10px max(10px,env(safe-area-inset-bottom))!important;
+  }
+}
