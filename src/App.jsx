@@ -232,21 +232,30 @@ export default function App() {
       if (view !== 'admin' || !adminAuthorized || adminSection !== 'reports') return
       setAdminReportsLoading(true)
       setAdminReportsError('')
-      const { data, error: listError } = await supabase.rpc('admin_list_user_reports', {
-        p_status: adminReportsFilter === 'all' ? null : adminReportsFilter,
-        p_limit: 100,
-        p_offset: 0
-      })
+      const [{ data, error: listError }, { data: botReports, error: botReportsError }] = await Promise.all([
+        supabase.rpc('admin_list_user_reports', {
+          p_status: adminReportsFilter === 'all' ? null : adminReportsFilter,
+          p_limit: 100,
+          p_offset: 0
+        }),
+        supabase.rpc('admin_list_bot_image_reports', {
+          p_status: adminReportsFilter === 'all' ? null : adminReportsFilter,
+          p_limit: 100,
+          p_offset: 0
+        })
+      ])
       if (!active) return
-      if (listError) {
-        setAdminReportsError(listError.message || 'No se pudieron cargar las denuncias.')
+      if (listError || botReportsError) {
+        setAdminReportsError((listError || botReportsError).message || 'No se pudieron cargar las denuncias.')
         setAdminReports([])
       } else {
         const { data: links, error: linksError } = await supabase.rpc('admin_list_report_message_links')
         if (!active) return
         if (linksError) setAdminReportsError(linksError.message || 'No se pudieron cargar las referencias de contenido denunciado.')
         const linkMap = new Map((links || []).map(link => [link.report_id, link]))
-        setAdminReports((Array.isArray(data) ? data : []).map(report => ({ ...report, ...(linkMap.get(report.report_id) || {}) })))
+        const userRows = (Array.isArray(data) ? data : []).map(report => ({ ...report, ...(linkMap.get(report.report_id) || {}) }))
+        const botRows = (Array.isArray(botReports) ? botReports : []).map(report => ({ ...report, bot_image_report: true }))
+        setAdminReports([...userRows, ...botRows].sort((a,b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()))
       }
       setAdminReportsLoading(false)
     }
@@ -560,9 +569,20 @@ export default function App() {
     if (!reportId || adminReportContextBusy) return
     setAdminReportContextBusy(reportId)
     setAdminReportsError('')
-    const { data, error: contextError } = await supabase.rpc('admin_get_report_context', { p_report_id: reportId })
+    const report = adminReports.find(item => item.report_id === reportId)
+    const { data, error: contextError } = report?.bot_image_report
+      ? await supabase.rpc('admin_get_bot_image_report_context', { p_report_id: reportId })
+      : await supabase.rpc('admin_get_report_context', { p_report_id: reportId })
     if (contextError) setAdminReportsError(contextError.message || 'No se pudo consultar el contexto de la denuncia.')
-    else setAdminReportContexts(current => ({ ...current, [reportId]: Array.isArray(data) ? data[0] : data }))
+    else {
+      const context = Array.isArray(data) ? data[0] : data
+      if (report?.bot_image_report && context?.media_path) {
+        const { data: signed, error: signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(context.media_path, 120)
+        if (!signedError) context.signed_media_url = signed?.signedUrl || ''
+        else context.media_error = signedError.message
+      }
+      setAdminReportContexts(current => ({ ...current, [reportId]: context }))
+    }
     setAdminReportContextBusy('')
   }
 
@@ -604,11 +624,14 @@ export default function App() {
   async function updateAdminReport(reportId, nextStatus) {
     if (!reportId || adminReportBusy) return
     setAdminReportBusy(reportId)
-    const { error: updateError } = await supabase.rpc('admin_update_user_report', {
-      p_report_id: reportId,
-      p_status: nextStatus,
-      p_admin_note: null
-    })
+    const report = adminReports.find(item => item.report_id === reportId)
+    const { error: updateError } = report?.bot_image_report
+      ? await supabase.rpc('admin_update_bot_image_report', { p_report_id: reportId, p_status: nextStatus })
+      : await supabase.rpc('admin_update_user_report', {
+          p_report_id: reportId,
+          p_status: nextStatus,
+          p_admin_note: null
+        })
     if (updateError) setAdminReportsError(updateError.message || 'No se pudo actualizar la denuncia.')
     else setAdminReportsRefresh(value => value + 1)
     setAdminReportBusy('')
@@ -3761,8 +3784,8 @@ export default function App() {
                 <div className="admin-report-head"><div><strong>{report.reason || 'Motivo no especificado'}</strong><small>{report.created_at ? new Date(report.created_at).toLocaleString('es-UY') : 'Fecha no disponible'}</small></div><span className={'admin-report-status status-'+(report.status||'pending')}>{({pending:'Pendiente',reviewed:'En revisión',resolved:'Resuelta',dismissed:'Descartada'})[report.status] || report.status || 'Pendiente'}</span></div>
                 <div className="admin-report-people"><div><small>Denunciante</small><strong>{report.reporter_display_name || 'Usuario'} {report.reporter_username ? '@'+report.reporter_username : ''}</strong><code>{report.reporter_id}</code></div><div><small>Cuenta denunciada</small><strong>{report.reported_display_name || 'Usuario'} {report.reported_username ? '@'+report.reported_username : ''}</strong><code>{report.reported_user_id}</code></div></div>
                 <p className="admin-report-details">{report.details || 'La denuncia no incluye detalles adicionales.'}</p>
-                {report.message_id && <div className="admin-report-context"><button type="button" disabled={adminReportContextBusy===report.report_id} onClick={()=>loadAdminReportContext(report.report_id)}>{adminReportContextBusy===report.report_id?'Consultando…':'Ver contenido denunciado'}</button>{adminReportContexts[report.report_id] && <div className="admin-report-context-result"><strong>{({active_message:'Mensaje activo',retained_message:'Mensaje conservado',message_unavailable:'Mensaje no disponible',not_linked:'Sin mensaje asociado'})[adminReportContexts[report.report_id].content_state] || 'Contexto del reporte'}</strong><p>{adminReportContexts[report.report_id].message_body || (adminReportContexts[report.report_id].has_media?'El mensaje incluía un archivo adjunto.':'No hay texto disponible.')}</p><small>Tipo: {adminReportContexts[report.report_id].message_type || adminReportContexts[report.report_id].content_type || '—'} · Archivo adjunto: {adminReportContexts[report.report_id].has_media?'Sí':'No'}</small></div>}</div>}
-                <div className="admin-report-reply"><label htmlFor={'admin-report-reply-'+report.report_id}>Responder al denunciante</label><textarea id={'admin-report-reply-'+report.report_id} value={adminReportReplies[report.report_id] || ''} onChange={event=>setAdminReportReplies(current=>({...current,[report.report_id]:event.target.value}))} placeholder="Ej.: Gracias por tu reporte. Revisamos la situación y tomaremos las medidas correspondientes…" maxLength={1000} rows={3}/><div><small>Se enviará de forma privada a quien realizó la denuncia.</small><button type="button" disabled={adminReportReplyBusy===report.report_id || !String(adminReportReplies[report.report_id]||'').trim()} onClick={()=>sendAdminReportReply(report.report_id)}>{adminReportReplyBusy===report.report_id?'Enviando…':'Enviar notificación'}</button></div></div>
+                {report.message_id && <div className="admin-report-context"><button type="button" disabled={adminReportContextBusy===report.report_id} onClick={()=>loadAdminReportContext(report.report_id)}>{adminReportContextBusy===report.report_id?'Consultando…':'Ver contenido denunciado'}</button>{adminReportContexts[report.report_id] && <div className="admin-report-context-result"><strong>{({active_message:'Mensaje activo',retained_message:'Mensaje conservado',message_unavailable:'Mensaje no disponible',not_linked:'Sin mensaje asociado'})[adminReportContexts[report.report_id].content_state] || 'Contexto del reporte'}</strong><p>{adminReportContexts[report.report_id].message_body || (adminReportContexts[report.report_id].has_media?'El mensaje incluía un archivo adjunto.':'No hay texto disponible.')}</p><small>Tipo: {adminReportContexts[report.report_id].message_type || adminReportContexts[report.report_id].content_type || '—'} · Archivo adjunto: {adminReportContexts[report.report_id].has_media?'Sí':'No'}</small>{adminReportContexts[report.report_id].signed_media_url && <div className="admin-report-media-preview"><img src={adminReportContexts[report.report_id].signed_media_url} alt="Imagen adjunta al reporte" loading="lazy"/><small>Vista privada temporal · enlace válido por 2 minutos</small></div>}{adminReportContexts[report.report_id].media_error && <small>No se pudo abrir el archivo privado: {adminReportContexts[report.report_id].media_error}</small>}</div>}</div>}
+                {!report.bot_image_report && <div className="admin-report-reply"><label htmlFor={'admin-report-reply-'+report.report_id}>Responder al denunciante</label><textarea id={'admin-report-reply-'+report.report_id} value={adminReportReplies[report.report_id] || ''} onChange={event=>setAdminReportReplies(current=>({...current,[report.report_id]:event.target.value}))} placeholder="Ej.: Gracias por tu reporte. Revisamos la situación y tomaremos las medidas correspondientes…" maxLength={1000} rows={3}/><div><small>Se enviará de forma privada a quien realizó la denuncia.</small><button type="button" disabled={adminReportReplyBusy===report.report_id || !String(adminReportReplies[report.report_id]||'').trim()} onClick={()=>sendAdminReportReply(report.report_id)}>{adminReportReplyBusy===report.report_id?'Enviando…':'Enviar notificación'}</button></div></div>}
                 <div className="admin-report-actions">
                   <button type="button" disabled={adminReportBusy===report.report_id || report.status==='reviewed'} onClick={()=>updateAdminReport(report.report_id,'reviewed')}>Marcar en revisión</button>
                   <button type="button" disabled={adminReportBusy===report.report_id || report.status==='resolved'} onClick={()=>updateAdminReport(report.report_id,'resolved')}>Resolver</button>
