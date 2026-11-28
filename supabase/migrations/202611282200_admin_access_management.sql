@@ -59,18 +59,19 @@ declare
   v_admin uuid := auth.uid();
   v_target uuid;
   v_matches integer;
+  v_query text := regexp_replace(btrim(coalesce(p_username,'')), '^@', '');
 begin
   if v_admin is null or not public.zuno_is_admin() then
     raise exception 'No autorizado.';
   end if;
-  if nullif(btrim(coalesce(p_username,'')), '') is null then
+  if nullif(v_query, '') is null then
     raise exception 'Escribí el nombre de usuario.';
   end if;
 
   select count(*) into v_matches
   from public.profiles p
-  where lower(p.username) = lower(btrim(p_username))
-     or lower(p.display_name) = lower(btrim(p_username));
+  where lower(p.username) = lower(v_query)
+     or lower(p.display_name) = lower(v_query);
   if v_matches = 0 then raise exception 'No se encontró ese usuario.'; end if;
   if v_matches > 1 then raise exception 'Hay varios usuarios con ese nombre. Usá el @usuario exacto.'; end if;
 
@@ -81,11 +82,11 @@ begin
   limit 1;
 
   insert into public.admin_users(user_id, is_primary)
-  values (v_target, lower(btrim(p_username)) = 'manu.german')
+  values (v_target, lower(v_query) = 'manu.german')
   on conflict (user_id) do nothing;
 
   insert into public.admin_moderation_audit(admin_user_id, target_user_id, action, details)
-  values (v_admin, v_target, 'admin_access_granted', jsonb_build_object('username_query', btrim(p_username)));
+  values (v_admin, v_target, 'admin_access_granted', jsonb_build_object('username_query', v_query));
   return v_target;
 end;
 $function$;
