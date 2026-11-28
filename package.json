@@ -15,6 +15,11 @@
     "react-dom": "latest",
     "lucide-react": "latest",
     "@supabase/supabase-js": "^2.57.0",
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/android": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
   }
 }
