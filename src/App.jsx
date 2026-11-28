@@ -254,7 +254,7 @@ export default function App() {
         if (linksError) setAdminReportsError(linksError.message || 'No se pudieron cargar las referencias de contenido denunciado.')
         const linkMap = new Map((links || []).map(link => [link.report_id, link]))
         const userRows = (Array.isArray(data) ? data : []).map(report => ({ ...report, ...(linkMap.get(report.report_id) || {}) }))
-        const botRows = (Array.isArray(botReports) ? botReports : []).map(report => ({ ...report, bot_image_report: true }))
+        const botRows = (Array.isArray(botReports) ? botReports : []).map(report => ({ ...report, message_id: report.image_message_id, bot_image_report: true }))
         setAdminReports([...userRows, ...botRows].sort((a,b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()))
       }
       setAdminReportsLoading(false)
