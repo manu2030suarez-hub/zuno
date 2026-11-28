@@ -349,7 +349,7 @@ Deno.serve(async (req: Request) => {
         console.warn("Falló la búsqueda opcional de imágenes:", imageError);
       }
     }
-    if (generated.share_location === true && Number.isFinite(Number(bot.latitude)) && Number.isFinite(Number(bot.longitude))) {
+    if (generated.share_location === true && bot.latitude !== null && bot.latitude !== undefined && bot.longitude !== null && bot.longitude !== undefined && Number.isFinite(Number(bot.latitude)) && Number.isFinite(Number(bot.longitude))) {
       const label = String(bot.location_label || [bot.neighborhood, bot.city, bot.country].filter(Boolean).join(", ") || "Ubicación compartida");
       const locationSave = await rest(supabaseUrl, secret, "zuno_bot_messages", {
         method: "POST", headers: { Prefer: "return=representation" },
