@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
+import { registerPushNotifications, unregisterPushNotifications } from './lib/pushNotifications'
 import { Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, LockKeyhole, Menu } from 'lucide-react'
 import L from 'leaflet'
 
@@ -142,6 +143,21 @@ function ChatAudioPlayer({ src, error }) {
 function getBotPresence(botId,frequency,now=Date.now()){const percent=Math.max(0,Math.min(100,Number(frequency??70)));if(percent<=0)return{activityStatus:'offline',last_seen_at:null};if(percent>=100)return{activityStatus:'active',last_seen_at:new Date(now).toISOString()};const slotMs=900000,slotFor=slot=>{let hash=2166136261;const seed=String(botId)+':'+String(slot);for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619)}return(hash>>>0)%100<percent};const current=Math.floor(now/slotMs);if(slotFor(current))return{activityStatus:'active',last_seen_at:new Date(current*slotMs).toISOString()};for(let back=1;back<=96;back++)if(slotFor(current-back)){const last=(current-back)*slotMs+slotMs-60000;return{activityStatus:now-last<=86400000?'recent':'offline',last_seen_at:new Date(last).toISOString()}}return{activityStatus:'offline',last_seen_at:null}}
 export default function App() {
   const [session, setSession] = useState(null)
+  useEffect(() => {
+    if (!session?.user?.id) return
+    let cancelled = false
+    let removeListener = null
+    registerPushNotifications(supabase, session.user.id)
+      .then(remove => {
+        if (cancelled) remove?.()
+        else removeListener = remove
+      })
+      .catch(error => console.error('ZUNO: no se pudieron activar las notificaciones push.', error))
+    return () => {
+      cancelled = true
+      removeListener?.()
+    }
+  }, [session?.user?.id])
   const [authLoading, setAuthLoading] = useState(true)
   const [profile, setProfile] = useState(null)
   const CURRENT_POLICY_VERSION = '2026-11-28-v3'
@@ -3731,7 +3747,7 @@ export default function App() {
   const interestOptions=['Música','Cine','Deportes','Viajes','Gastronomía','Videojuegos','Arte','Naturaleza','Fitness','Lectura','Series','Tecnología']
   const lookingOptions=['Amistad','Citas','Relación seria','Conocer personas','Charlar']
 
-  async function logout() { await supabase.auth.signOut(); setSession(null); setProfile(null); setMessage('') }
+  async function logout() { await unregisterPushNotifications(supabase, session?.user?.id); await supabase.auth.signOut(); setSession(null); setProfile(null); setMessage('') }
 
   const callOverlay = session?.user ? (
     <>
