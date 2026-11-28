@@ -20,7 +20,8 @@
     "@capacitor/android": "^7.4.3",
     "@capacitor-firebase/messaging": "^7.5.0",
     "firebase": "^11.10.0",
-    "@capacitor/local-notifications": "^7.0.2"
+    "@capacitor/local-notifications": "^7.0.2",
+    "@capgo/capacitor-incoming-call-kit": "^1.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3"
