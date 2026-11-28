@@ -254,6 +254,7 @@ Deno.serve(async (req: Request) => {
     const adultIntimacyAllowed = userAge !== null && userAge >= 18 && Number(bot.age) >= 18;
     let botImageContext = "";
     let botImageAction = "";
+    let botImageClassification = "";
     if (lastMessage.message_type === "image" && lastMessage.media_path) {
       try {
         const imageReview = await classifyBotImage(supabaseUrl, secret, groqKey, String(lastMessage.media_path));
@@ -273,6 +274,7 @@ Deno.serve(async (req: Request) => {
         if (!reviewResponse.ok) throw new Error("No se pudo guardar la revisión de la imagen: " + (await reviewResponse.text()).slice(0, 500));
         const reviewRows = await reviewResponse.json();
         botImageAction = String(reviewRows?.[0]?.action || "");
+        botImageClassification = imageReview.classification;
         botImageContext = "IMAGEN RECIBIDA Y ANALIZADA. Clasificación: " + imageReview.classification +
           ". Descripción neutral: " + (imageReview.visual_summary || "No hay detalles visuales adicionales.") +
           ". Acción de moderación: " + botImageAction + ".";
@@ -395,7 +397,9 @@ Deno.serve(async (req: Request) => {
     }
 
     if (botImageAction === "warn") generated.reply = "Prefiero que no me mandes ese tipo de fotos, ¿dale? Podemos seguir charlando de otra cosa 😊";
-    if (botImageAction === "report") generated.reply = "Ya te había pedido que no me enviaras este tipo de imágenes. Voy a reportar esta foto a moderación de ZUNO.";
+    if (botImageAction === "report") generated.reply = botImageClassification === "possible_minor"
+      ? "No puedo aceptar ni comentar esta imagen. La envié a revisión de seguridad de ZUNO."
+      : "Ya te había pedido que no me enviaras este tipo de imágenes. Voy a reportar esta foto a moderación de ZUNO.";
     if (botImageAction === "analysis_unavailable") generated.reply = "No pude ver bien la foto 😅 ¿me la reenviás en JPG, PNG o WEBP?";
     if (botImageAction === "neutral" || botImageAction === "ignore") {
       // El modelo responde al resto del mensaje, con el contexto visual neutral que recibió.
