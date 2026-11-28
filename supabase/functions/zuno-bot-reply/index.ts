@@ -153,11 +153,22 @@ Deno.serve(async (req: Request) => {
     });
     if (!deliveredReceipt.ok) console.warn("No se pudo actualizar el indicador de entrega del bot.");
     await new Promise((resolve) => setTimeout(resolve, 1800 + Math.floor(Math.random() * 5200)));
-    const readReceipt = await rest(supabaseUrl, secret, "zuno_bot_messages?id=eq." + encodeURIComponent(lastMessage.id) + "&conversation_id=eq." + encodeURIComponent(conversation.id), {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ read_at: new Date().toISOString() }),
-    });
-    if (!readReceipt.ok) console.warn("No se pudo actualizar el indicador de lectura del bot.");
+    // El bot marca como leídos todos los mensajes del usuario que recibió en el historial de esta respuesta,
+    // no solamente el mensaje que disparó este trabajo.
+    const messagesReadByBot = messages.filter((message: any) => message.sender_type === "user").map((message: any) => message.id);
+    if (messagesReadByBot.length) {
+      const readReceipt = await rest(
+        supabaseUrl,
+        secret,
+        "zuno_bot_messages?id=in.(" + messagesReadByBot.map((id: string) => encodeURIComponent(id)).join(",") + ")&conversation_id=eq." + encodeURIComponent(conversation.id),
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ read_at: new Date().toISOString() }),
+        },
+      );
+      if (!readReceipt.ok) console.warn("No se pudo actualizar el indicador de lectura de los mensajes del bot.");
+    }
 
     const fields: [string, unknown][] = [
       ["Nombre", bot.display_name], ["Edad", bot.age], ["Género", bot.gender],
