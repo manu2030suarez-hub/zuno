@@ -2356,3 +2356,9 @@ main.app-shell:has(> .zuno-stories) > .home-content > .empty-state{width:100%;ma
   .bot-location-picker-panel>footer .logout-btn,
   .bot-location-picker-panel>footer .submit-btn{min-width:0!important;width:100%!important}
 }
+
+
+/* Auth: formulario centrado sin panel lateral de marca */
+.auth-landing{display:flex;justify-content:center;align-items:center;min-height:calc(100vh - 150px);padding:36px 0 54px}
+.auth-wrap{width:min(100%,470px);max-width:470px;margin:0 auto}
+@media(max-width:700px){.auth-landing{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:calc(100vh - 130px);padding:24px 0 34px}.auth-wrap{width:100%;max-width:470px;margin:0 auto}}
