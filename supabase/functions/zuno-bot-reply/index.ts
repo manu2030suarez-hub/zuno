@@ -422,6 +422,10 @@ Deno.serve(async (req: Request) => {
 
     const chatMessages = [
       { role: "system", content: systemPrompt },
+      ...(botAudioTranscript ? [{
+        role: "system" as const,
+        content: "IMPORTANTE SOBRE LAS NOTAS DE VOZ: el texto que comienza con 'Nota de voz:' es la transcripción real de lo que dijo la persona. Ya recibiste y entendiste esa nota; nunca digas que no podés escuchar audios, que no recibiste audio ni pidas que lo escriba. Respondé al contenido transcripto como si la persona te lo hubiera dicho en un mensaje normal."
+      }] : []),
       ...messages.map((message: { sender_type: string; body: string | null; message_type?: string }) => ({
         role: message.sender_type === "bot" ? "assistant" : "user",
         content: message.message_type === "audio" && message.id === lastMessage.id
@@ -506,6 +510,13 @@ Deno.serve(async (req: Request) => {
       if (refusal) generated.reply = "Dale, voy a buscar algunas referencias para mostrarte 😉";
     }
 
+    if (lastMessage.message_type === "audio" && botAudioTranscript &&
+      /no puedo escuchar (audios?|notas? de voz)|no escucho (audios?|notas? de voz)|no puedo o[ií]r (audios?|notas? de voz)|no recib[ií] (el )?audio/i.test(String(generated.reply || ""))) {
+      const asksIfHeard = /me escuch[aá]s|me o[ií]s|se escucha/i.test(botAudioTranscript);
+      generated.reply = asksIfHeard
+        ? "¡Sí, te escucho perfecto! 😊"
+        : "Sí, pude escuchar tu nota de voz y entendí lo que me dijiste 😊";
+    }
     if (lastMessage.message_type === "audio" && !botAudioTranscript) {
       generated.reply = "Sí, te recibí 😊 pero esta vez no pude escuchar bien la nota de voz. ¿Me la reenviás o me escribís lo que dijiste?";
       generated.image_search_query = "";
