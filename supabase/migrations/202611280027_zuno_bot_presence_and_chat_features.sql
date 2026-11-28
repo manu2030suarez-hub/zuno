@@ -34,3 +34,27 @@ alter table public.zuno_bot_messages
   add column if not exists location_latitude double precision,
   add column if not exists location_longitude double precision,
   add column if not exists location_label text;
+
+alter table public.zuno_bot_messages
+  add column if not exists hidden_at timestamptz;
+
+create or replace function public.hide_zuno_bot_message(p_message_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then raise exception 'Debés iniciar sesión.'; end if;
+  update public.zuno_bot_messages m
+  set hidden_at = now()
+  where m.id = p_message_id
+    and exists (
+      select 1 from public.zuno_bot_conversations c
+      where c.id = m.conversation_id and c.user_id = auth.uid()
+    );
+  if not found then raise exception 'No se encontró el mensaje o no tenés acceso.'; end if;
+end;
+$$;
+revoke all on function public.hide_zuno_bot_message(uuid) from public, anon;
+grant execute on function public.hide_zuno_bot_message(uuid) to authenticated;
