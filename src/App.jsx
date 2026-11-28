@@ -816,7 +816,6 @@ export default function App() {
   const [mode, setMode] = useState('login')
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
-  const [verificationEmail, setVerificationEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
@@ -3468,26 +3467,15 @@ export default function App() {
       if (result.error) {
         setError(result.error.message)
       } else if (!result.data.session) {
-        setVerificationEmail(identifier)
-        setMessage('Te enviamos un correo para confirmar tu dirección. Abrí el enlace que recibiste y después iniciá sesión.')
+        setError('Supabase todavía exige confirmar el correo. Desactivá Confirm email en la configuración de autenticación del proyecto para habilitar el registro directo.')
       } else setMessage('¡Cuenta creada! Bienvenido a ZUNO.')
       return
     }
     const result = await supabase.auth.signInWithPassword({ email: identifier, password })
     setBusy(false)
     if (result.error) {
-      setError(result.error.code === 'email_not_confirmed' ? 'Primero confirmá tu correo electrónico.' : 'No pudimos iniciar sesión. Revisá tus datos e intentá nuevamente.')
-      if (result.error.code === 'email_not_confirmed') setVerificationEmail(identifier)
+      setError(result.error.code === 'email_not_confirmed' ? 'Esta cuenta todavía requiere confirmación de correo en Supabase. Desactivá Confirm email para los nuevos registros.' : 'No pudimos iniciar sesión. Revisá tus datos e intentá nuevamente.')
     } else setMessage('¡Sesión iniciada!')
-  }
-
-  async function resendVerification(targetEmail = verificationEmail) {
-    if (!targetEmail) return
-    setBusy(true); setError(''); setMessage('')
-    const { error: resendError } = await supabase.auth.resend({ type: 'signup', email: targetEmail })
-    setBusy(false)
-    if (resendError) setError(resendError.message)
-    else setMessage('Te reenviamos el correo. Revisá también la carpeta de spam.')
   }
 
   async function saveProfile(event) {
@@ -3636,14 +3624,12 @@ export default function App() {
   const interestOptions=['Música','Cine','Deportes','Viajes','Gastronomía','Videojuegos','Arte','Naturaleza','Fitness','Lectura','Series','Tecnología']
   const lookingOptions=['Amistad','Citas','Relación seria','Conocer personas','Charlar']
 
-  async function logout() { await supabase.auth.signOut(); setSession(null); setProfile(null); setMessage(''); setVerificationEmail('') }
-
-  const emailConfirmed = Boolean(session?.user?.email_confirmed_at || session?.user?.confirmed_at)
+  async function logout() { await supabase.auth.signOut(); setSession(null); setProfile(null); setMessage('') }
 
   const callOverlay = session?.user ? (
     <>
       {accountStatus.blocked && <div className="zuno-policy-gate" role="dialog" aria-modal="true"><section className="zuno-policy-card"><div className="zuno-policy-mark"><ShieldAlert size={24}/></div><span className="eyebrow">ZUNO · ESTADO DE CUENTA</span><h2>{accountStatus.permanent ? 'Cuenta desactivada' : 'Cuenta suspendida'}</h2><p>{accountStatus.reason || 'Tu cuenta tiene una restricción administrativa activa.'}</p><p>{accountStatus.permanent ? 'No podés continuar usando ZUNO. Si creés que se trata de un error, contactá al equipo de soporte.' : 'La suspensión estará vigente hasta '+new Date(accountStatus.expires_at).toLocaleString('es-UY')+'.'}</p><button type="button" className="submit-btn" onClick={logout}>Cerrar sesión</button></section></div>}
-      {session?.user && emailConfirmed && (policyStatus === 'required' || policyStatus === 'error') && <div className="zuno-policy-gate" role="dialog" aria-modal="true" aria-labelledby="zuno-policy-title">
+      {session?.user && (policyStatus === 'required' || policyStatus === 'error') && <div className="zuno-policy-gate" role="dialog" aria-modal="true" aria-labelledby="zuno-policy-title">
         <section className="zuno-policy-card">
           <div className="zuno-policy-mark"><ShieldCheck size={24}/></div>
           <span className="eyebrow">ZUNO · ACTUALIZACIÓN IMPORTANTE</span>
@@ -3696,18 +3682,6 @@ export default function App() {
 
   if (publicPlatformSettings?.maintenance_mode && String(profile?.username || '').trim().toLowerCase() !== 'manu.german') return (
     <main className="app-shell zuno-maintenance-screen"><div className="zuno-maintenance-card"><span className="zuno-maintenance-icon"><Settings size={30}/></span><span className="admin-welcome-kicker">ZUNO · EN MANTENIMIENTO</span><h1>Volvemos enseguida.</h1><p>{publicPlatformSettings.maintenance_message || 'Estamos realizando mejoras. Volvé a intentarlo en unos minutos.'}</p></div></main>
-  )
-
-  if (session?.user && !emailConfirmed) return (
-    <main className="app-shell">{callOverlay}
-      <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a></header>
-      <section className="loading-state verification-screen">
-        <div className="card-icon"><ShieldCheck size={21}/></div><h2>Confirmá tu correo electrónico</h2>
-        <p>Necesitamos confirmar que esta dirección te pertenece antes de entrar a ZUNO.</p>
-        <button className="submit-btn verification-action" onClick={async()=>{setVerificationEmail(session.user.email || ''); await resendVerification(session.user.email || '')}} disabled={busy}>{busy ? 'Enviando…' : 'Reenviar correo de confirmación'}</button>
-        {error && <div className="notice error">{error}</div>}{message && <div className="notice success">{message}</div>}
-      </section>
-    </main>
   )
 
 
@@ -4324,7 +4298,7 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><span className="top-note">CONEXIONES AUTÉNTICAS</span></header>
       <section className="hero auth-landing">
         <div className="auth-wrap"><div className="auth-card auth-card-neon"><div className="card-icon"><Heart size={21} fill="currentColor"/></div><h2>{mode === 'signup' ? 'Creá tu cuenta' : 'Bienvenido de nuevo'}</h2><p className="card-sub">{mode === 'signup' ? 'Tu próxima conexión empieza acá.' : 'Iniciá sesión para continuar.'}</p>
-          <div className="mode-switch" role="tablist" aria-label="Acceso a ZUNO"><button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'active' : ''} onClick={()=>{if(publicPlatformSettings?.registration_enabled===false)return;setMode('signup');setError('');setMessage('');setVerificationEmail('')}} disabled={publicPlatformSettings?.registration_enabled===false}>Crear cuenta</button><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={()=>{setMode('login');setError('');setMessage('');setVerificationEmail('')}}>Iniciar sesión</button></div>
+          <div className="mode-switch" role="tablist" aria-label="Acceso a ZUNO"><button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'active' : ''} onClick={()=>{if(publicPlatformSettings?.registration_enabled===false)return;setMode('signup');setError('');setMessage('')}} disabled={publicPlatformSettings?.registration_enabled===false}>Crear cuenta</button><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={()=>{setMode('login');setError('');setMessage('')}}>Iniciar sesión</button></div>
           <form onSubmit={handleSubmit}>
             {mode === 'signup' && publicPlatformSettings?.registration_enabled === false ? <div className="notice error">ZUNO no está aceptando nuevos registros en este momento.</div> : mode === 'signup' && <><label htmlFor="displayName">¿Cómo querés que te llamemos?</label><input id="displayName" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Tu nombre para mostrar" required maxLength={40}/></>}
             <label htmlFor="email">Correo electrónico</label><input id="email" type="email" autoComplete="email" placeholder="tu@email.com" value={email} onChange={e=>setEmail(e.target.value)} required/>
@@ -4334,7 +4308,7 @@ export default function App() {
             <button className="submit-btn" type="submit" disabled={busy || (mode === 'signup' && !locationTermsAccepted)}>{busy?'Un momento…':mode==='signup'?'Crear mi cuenta':'Iniciar sesión'} <span>→</span></button>
           </form>
           {showTermsModal && <div className="terms-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowTermsModal(false)}}><section className="terms-modal" role="dialog" aria-modal="true" aria-labelledby="zuno-terms-title"><div className="terms-modal-header"><div><span className="eyebrow">ZUNO · CONDICIONES DE USO</span><h2 id="zuno-terms-title">Términos y condiciones</h2></div><button type="button" className="terms-modal-close" onClick={()=>setShowTermsModal(false)} aria-label="Cerrar términos">×</button></div><div className="terms-modal-content"><p><strong>1. Requisitos de uso.</strong> ZUNO es una plataforma destinada exclusivamente a personas mayores de 18 años. Al crear una cuenta declarás que cumplís este requisito y que los datos que proporcionás son correctos.</p><p><strong>2. Uso de ubicación precisa.</strong> Para calcular distancias entre usuarios, ZUNO puede solicitar permiso de ubicación al dispositivo y recibir coordenadas precisas (latitud y longitud). Estas coordenadas se utilizan para calcular la distancia entre personas y, cuando corresponda y esté habilitada la función, para ubicarte de forma aproximada en el mapa. La ubicación precisa no se muestra públicamente como dirección ni como coordenadas.</p><p><strong>3. Distancias y visibilidad.</strong> La distancia que se muestra puede expresarse en metros o kilómetros y es una estimación calculada a partir de las ubicaciones compartidas más recientes. Puede variar por movimiento, señal GPS, permisos y precisión del dispositivo. Para que se muestre la distancia, ambas personas deben haber aceptado estos términos, habilitado la visibilidad correspondiente y compartido una ubicación reciente.</p><p><strong>4. Almacenamiento y control.</strong> Las coordenadas se almacenan para permitir las funciones de proximidad y mapa. Podés dejar de compartir tu ubicación o desactivar la visibilidad desde los controles de privacidad de ZUNO; al desactivar la visibilidad, ZUNO elimina las coordenadas guardadas para esa función. Si retirás el permiso de ubicación en el dispositivo, no podremos obtener nuevas ubicaciones.</p><p><strong>5. Privacidad.</strong> ZUNO no debe utilizar tu ubicación para revelar tu domicilio exacto a otros usuarios. Aun así, la distancia y la posición aproximada pueden permitir inferir cercanía. Evitá compartir información personal que no quieras hacer pública y revisá tus opciones de privacidad.</p><p><strong>6. Conducta y seguridad.</strong> Te comprometés a respetar a las demás personas, no acosar, amenazar, suplantar identidades, publicar contenido ilegal ni utilizar la plataforma para actividades ilícitas. Podés bloquear o denunciar cuentas que incumplan estas reglas.</p><p><strong>7. Mensajes, archivos y conservación de contenido.</strong> Los mensajes y los archivos que compartas mediante ZUNO, incluidos textos, fotografías, videos, audios y otros adjuntos, pueden ser almacenados y procesados en nuestros sistemas para prestar el servicio, mantener su seguridad, prevenir abusos, atender denuncias, resolver conflictos y cumplir obligaciones legales o requerimientos válidos de autoridades. Esto también puede comprender contenido enviado mediante funciones de duración limitada o efímera: que un mensaje o archivo deje de estar visible para los participantes o expire en la aplicación no significa necesariamente que todas sus copias técnicas, registros o respaldos se eliminen en ese mismo momento. Cuando corresponda, ZUNO podrá preservar contenido y registros relevantes para una investigación de seguridad, una reclamación o un procedimiento legal. El acceso estará limitado a personal autorizado y sujeto a controles de seguridad y registro. La conservación no será indefinida por defecto: se limitará al tiempo necesario para las finalidades informadas o al plazo exigido o permitido por la normativa aplicable; luego se eliminará o anonimizará cuando corresponda, salvo conservación legalmente justificada.</p><p><strong>8. Privacidad y derechos.</strong> Podés solicitar información sobre el tratamiento de tus datos y ejercer los derechos que te reconoce la normativa aplicable, incluidos acceso, rectificación y supresión cuando corresponda, a través de los canales de contacto que ZUNO habilite. Algunas solicitudes de eliminación pueden estar sujetas a excepciones cuando exista una obligación legal o una necesidad legítima de preservar evidencia.</p><p><strong>9. Consentimiento.</strong> Al marcar «Acepto los términos y condiciones» y crear tu cuenta, confirmás que leíste y aceptás estas condiciones, incluido el tratamiento de contenido y la conservación descritos. La aceptación queda asociada a tu cuenta y a la fecha de registro. Podés retirar el permiso de ubicación desde Privacidad; algunas funciones de proximidad dejarán de estar disponibles.</p><p className="terms-modal-note">La aceptación es obligatoria para registrarte. Si no estás de acuerdo, no marques la casilla y no podrás crear una cuenta.</p></div><div className="terms-modal-actions"><button type="button" className="logout-btn" onClick={()=>setShowTermsModal(false)}>Cerrar</button><button type="button" className="submit-btn" onClick={()=>{setLocationTermsAccepted(true);setShowTermsModal(false)}}>Acepto los términos</button></div></section></div>}
-          {verificationEmail && <div className="verification-resend"><p>¿No recibiste el correo de confirmación?</p><button type="button" className="logout-btn" onClick={resendVerification} disabled={busy}>Reenviar correo</button></div>}
+          
           <p className="legal">ZUNO es para mayores de 18 años. Al continuar confirmás que tenés al menos 18 años y aceptás nuestras condiciones y política de privacidad.</p>
           {!isSupabaseConfigured && <p className="config-hint">Configuración pendiente: conectar las variables de Supabase.</p>}
         </div><div className="under-card"><ShieldCheck size={15}/> Tus datos y tu privacidad importan.</div></div>
