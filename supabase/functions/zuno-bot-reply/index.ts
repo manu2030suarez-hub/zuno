@@ -34,19 +34,32 @@ function applyNoviceWritingStyle(value: string): string {
 async function transcribeBotAudio(supabaseUrl: string, secret: string, groqKey: string, mediaPath: string) {
   const encodedPath = mediaPath.split("/").map((part) => encodeURIComponent(part)).join("/");
   const audioResponse = await fetch(supabaseUrl + "/storage/v1/object/zuno-chat-media/" + encodedPath, {
-    headers: { apikey: secret, Authorization: "Bearer " + secret },
+    headers: { apikey: secret, Authorization: "Bearer " + secret, Accept: "audio/*, application/octet-stream" },
   });
-  if (!audioResponse.ok) throw new Error("No se pudo recuperar el audio privado.");
-  const mime = (audioResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
-  const extensions: Record<string, string> = {
+  if (!audioResponse.ok) {
+    const details = await audioResponse.text();
+    throw new Error("Storage no pudo descargar el audio (HTTP " + audioResponse.status + "): " + details.slice(0, 300));
+  }
+  const responseMime = (audioResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  const extensionFromPath = mediaPath.split(".").pop()?.toLowerCase() || "";
+  const extensionToMime: Record<string, string> = {
+    webm: "audio/webm", ogg: "audio/ogg", mp4: "audio/mp4", m4a: "audio/mp4",
+    mp3: "audio/mpeg", mpeg: "audio/mpeg", wav: "audio/wav", flac: "audio/flac",
+  };
+  const mimeToExtension: Record<string, string> = {
     "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4",
     "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav",
     "audio/flac": "flac", "audio/mp4a-latm": "m4a",
   };
-  const extension = extensions[mime];
-  if (!extension) throw new Error("El formato de audio no es compatible para transcribir.");
+  const mime = mimeToExtension[responseMime] ? responseMime : (extensionToMime[extensionFromPath] || "");
+  const extension = mimeToExtension[mime] || extensionFromPath;
+  if (!mime || !extension) {
+    throw new Error("Formato de audio no compatible. Content-Type: " + (responseMime || "vacío") + "; extensión: " + extensionFromPath);
+  }
   const bytes = await audioResponse.arrayBuffer();
-  if (!bytes.byteLength || bytes.byteLength > 25 * 1024 * 1024) throw new Error("El audio está vacío o supera los 25 MB.");
+  if (!bytes.byteLength || bytes.byteLength > 25 * 1024 * 1024) {
+    throw new Error("El audio está vacío o supera los 25 MB.");
+  }
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: mime }), "nota-de-voz." + extension);
   form.append("model", "whisper-large-v3-turbo");
@@ -57,10 +70,15 @@ async function transcribeBotAudio(supabaseUrl: string, secret: string, groqKey: 
     headers: { Authorization: "Bearer " + groqKey },
     body: form,
   });
-  const result = await transcriptionResponse.json();
-  if (!transcriptionResponse.ok) throw new Error(result?.error?.message || "No se pudo transcribir el audio.");
+  const responseText = await transcriptionResponse.text();
+  let result: any = {};
+  try { result = JSON.parse(responseText); } catch { /* respuesta no JSON */ }
+  if (!transcriptionResponse.ok) {
+    throw new Error("Groq no pudo transcribir (HTTP " + transcriptionResponse.status + "): " +
+      String(result?.error?.message || responseText || "sin detalles").slice(0, 500));
+  }
   const transcript = String(result?.text || "").trim();
-  if (!transcript) throw new Error("No se detectó voz en el audio.");
+  if (!transcript) throw new Error("Whisper no detectó voz en la nota de audio.");
   return transcript.slice(0, 12000);
 }
 
@@ -295,13 +313,15 @@ Deno.serve(async (req: Request) => {
     const adultIntimacyAllowed = userAge !== null && userAge >= 18 && Number(bot.age) >= 18;
     let botImageContext = "";
     let botAudioTranscript = "";
+    let botAudioTranscriptionError = "";
     let botImageAction = "";
     let botImageClassification = "";
     if (lastMessage.message_type === "audio" && lastMessage.media_path) {
       try {
         botAudioTranscript = await transcribeBotAudio(supabaseUrl, secret, groqKey, String(lastMessage.media_path));
       } catch (audioError) {
-        console.warn("No se pudo transcribir la nota de voz:", audioError);
+        botAudioTranscriptionError = audioError instanceof Error ? audioError.message : String(audioError);
+        console.error("FALLO_TRANSCRIPCION_AUDIO", { conversation_id: conversation.id, message_id: lastMessage.id, media_path: lastMessage.media_path, reason: botAudioTranscriptionError });
         botAudioTranscript = "";
       }
     }
@@ -449,6 +469,11 @@ Deno.serve(async (req: Request) => {
       if (refusal) generated.reply = "Dale, voy a buscar algunas referencias para mostrarte 😉";
     }
 
+    if (lastMessage.message_type === "audio" && !botAudioTranscript) {
+      generated.reply = "Sí, te recibí 😊 pero esta vez no pude escuchar bien la nota de voz. ¿Me la reenviás o me escribís lo que dijiste?";
+      generated.image_search_query = "";
+      generated.share_location = false;
+    }
     if (botImageAction === "warn") generated.reply = "Prefiero que no me mandes ese tipo de fotos, ¿dale? Podemos seguir charlando de otra cosa 😊";
     if (botImageAction === "report") generated.reply = botImageClassification === "possible_minor"
       ? "No puedo aceptar ni comentar esta imagen. La envié a revisión de seguridad de ZUNO."
