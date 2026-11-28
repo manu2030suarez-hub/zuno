@@ -1,2 +1,8 @@
 [functions.username-login]
 verify_jwt = false
+
+[functions.zuno-bot-reply]
+verify_jwt = false
+
+[functions.zuno-bot-reply-worker]
+verify_jwt = false
