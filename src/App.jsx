@@ -2178,6 +2178,15 @@ export default function App() {
     window.requestAnimationFrame(() => { container.scrollTop = container.scrollHeight })
   }, [botChatMessages, view])
 
+  useEffect(() => {
+    if (view !== 'bot-chat') return
+    const expiryTimer = window.setInterval(() => {
+      const now = Date.now()
+      setBotChatMessages(current => current.filter(message => !message.expires_at || new Date(message.expires_at).getTime() > now))
+    }, 5000)
+    return () => window.clearInterval(expiryTimer)
+  }, [view])
+
   async function sendBotChatMessage(event) {
     event?.preventDefault()
     if(!activeBotConversation || !botChatDraft.trim() || chatBusy) return
