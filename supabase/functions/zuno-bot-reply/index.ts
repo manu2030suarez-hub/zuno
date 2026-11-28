@@ -287,17 +287,15 @@ Deno.serve(async (req: Request) => {
       : "normal";
     const adultIntimacyAllowed = userAge !== null && userAge >= 18 && Number(bot.age) >= 18;
     let botImageContext = "";
-    let botAudioContext = "";
+    let botAudioTranscript = "";
     let botImageAction = "";
     let botImageClassification = "";
     if (lastMessage.message_type === "audio" && lastMessage.media_path) {
       try {
-        const transcript = await transcribeBotAudio(supabaseUrl, secret, groqKey, String(lastMessage.media_path));
-        botAudioContext = "NOTA DE VOZ DEL USUARIO (transcripción automática, en español): " + transcript +
-          ". Respondé al contenido como si hubieras escuchado directamente su nota de voz. No menciones la transcripción ni el proceso técnico salvo que te lo pregunten.";
+        botAudioTranscript = await transcribeBotAudio(supabaseUrl, secret, groqKey, String(lastMessage.media_path));
       } catch (audioError) {
         console.warn("No se pudo transcribir la nota de voz:", audioError);
-        botAudioContext = "El usuario envió una nota de voz, pero no se pudo transcribir. No inventes lo que dijo; pedile con naturalidad que la envíe nuevamente o que te lo escriba.";
+        botAudioTranscript = "";
       }
     }
     if (lastMessage.message_type === "image" && lastMessage.media_path) {
@@ -355,7 +353,6 @@ Deno.serve(async (req: Request) => {
       "REGLAS DE INTIMIDAD Y COQUETEO DE ZUNO:",
       "REACCIÓN A IMÁGENES: si recibís una imagen, reaccioná únicamente según la descripción visual de confianza proporcionada por el sistema. Nunca inventes detalles. Mantené una reacción breve, natural y no gráfica. Respetá la intensidad sexual configurada y el consentimiento. Si la acción de moderación es warn o report, la respuesta fija del sistema tendrá prioridad y no la contradigas.",
       botImageContext ? "CONTEXTO VISUAL DE LA ÚLTIMA FOTO:\n" + botImageContext : "",
-      botAudioContext ? "CONTEXTO DE LA ÚLTIMA NOTA DE VOZ:\n" + botAudioContext : "",
       intimacyRules,
       "- La intensidad configurada prevalece sobre el pudor o las preferencias de estilo del personaje, pero nunca sobre el consentimiento, la seguridad ni los límites expresados por la persona usuaria.",
       "PERFIL REAL Y VIGENTE DEL USUARIO (fuente de verdad: base de datos de ZUNO, cuenta autenticada):\\n" + (userProfileText || "Todavía no completó datos de perfil."),
@@ -399,7 +396,9 @@ Deno.serve(async (req: Request) => {
       { role: "system", content: systemPrompt },
       ...messages.map((message: { sender_type: string; body: string | null; message_type?: string }) => ({
         role: message.sender_type === "bot" ? "assistant" : "user",
-        content: message.body || (message.message_type === "audio" ? "Envió una nota de voz." : message.message_type === "image" ? "Envió una imagen." : ""),
+        content: message.message_type === "audio" && message.id === lastMessage.id
+          ? (botAudioTranscript ? "Nota de voz: " + botAudioTranscript : "Envió una nota de voz, pero no pude transcribirla. Pedile que la envíe nuevamente o que te lo escriba.")
+          : (message.body || (message.message_type === "audio" ? "Envió una nota de voz." : message.message_type === "image" ? "Envió una imagen." : "")),
       })),
     ];
     // Groq ofrece un nivel gratuito y una API compatible con OpenAI.
