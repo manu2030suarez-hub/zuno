@@ -3,6 +3,37 @@ import { supabase, isSupabaseConfigured } from './lib/supabase'
 import { Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, LockKeyhole, Menu } from 'lucide-react'
 import L from 'leaflet'
 
+
+async function getCachedChatMediaUrl(mediaPath, userId, fallbackUrl = '') {
+  if (!mediaPath || !userId) return fallbackUrl || ''
+  if (typeof window === 'undefined' || !('caches' in window) || typeof URL.createObjectURL !== 'function') {
+    if (fallbackUrl) return fallbackUrl
+    const { data } = await supabase.storage.from('zuno-chat-media').createSignedUrl(mediaPath, 3600)
+    return data?.signedUrl || ''
+  }
+  try {
+    const cache = await window.caches.open('zuno-private-chat-media-v1-' + userId)
+    const cacheKey = new Request('https://zuno-media-cache.invalid/' + encodeURIComponent(userId) + '/' + encodeURIComponent(mediaPath))
+    const cached = await cache.match(cacheKey)
+    if (cached) return URL.createObjectURL(await cached.blob())
+    let signedUrl = fallbackUrl
+    if (!signedUrl) {
+      const { data, error } = await supabase.storage.from('zuno-chat-media').createSignedUrl(mediaPath, 3600)
+      if (error) throw error
+      signedUrl = data?.signedUrl || ''
+    }
+    if (!signedUrl) return ''
+    const response = await fetch(signedUrl)
+    if (!response.ok) return signedUrl
+    await cache.put(cacheKey, response.clone())
+    return URL.createObjectURL(await response.blob())
+  } catch (error) {
+    if (fallbackUrl) return fallbackUrl
+    const { data } = await supabase.storage.from('zuno-chat-media').createSignedUrl(mediaPath, 3600)
+    return data?.signedUrl || ''
+  }
+}
+
 function calculateDistanceKm(lat1, lon1, lat2, lon2) {
   const toRad = value => Number(value) * Math.PI / 180
   const dLat = toRad(Number(lat2) - Number(lat1))
@@ -2065,8 +2096,8 @@ export default function App() {
   async function resolveChatMedia(rows) {
     return Promise.all((rows || []).map(async item => {
       if (!['image', 'audio', 'video'].includes(item.message_type) || !item.media_path) return item
-      const { data, error } = await supabase.storage.from('zuno-chat-media').createSignedUrl(item.media_path, 3600)
-      return { ...item, media_url: data?.signedUrl || '', media_error: error?.message || (!data?.signedUrl ? 'Supabase no devolvió un enlace firmado.' : '') }
+      const mediaUrl = await getCachedChatMediaUrl(item.media_path, session?.user?.id)
+      return { ...item, media_url: mediaUrl, media_error: !mediaUrl ? 'No se pudo preparar el archivo privado.' : '' }
     }))
   }
 
@@ -2181,8 +2212,8 @@ export default function App() {
     const displayMessages = await Promise.all(newestMessages.map(async message => {
       if (message.message_type === 'image' && message.external_media_url) return { ...message, media_url:message.external_media_url }
       if (!['image','audio'].includes(message.message_type) || !message.media_path) return message
-      const { data:signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(message.media_path,3600)
-      return { ...message, media_url:signed?.signedUrl || '' }
+      const mediaUrl = await getCachedChatMediaUrl(message.media_path, session?.user?.id)
+      return { ...message, media_url:mediaUrl }
     }))
     await supabase.from('zuno_bot_messages').update({read_at:new Date().toISOString()}).eq('conversation_id',conversation.id).eq('sender_type','bot').is('read_at',null)
     setUnreadCounts(current=>({...current,['bot:'+conversation.id]:0}))
@@ -2194,7 +2225,7 @@ export default function App() {
         supabase.from('zuno_bot_messages').select('id,media_path,created_at,expires_at').eq('sender_type','user').not('media_path','is',null).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at',{ascending:false}).limit(30)
       ])
       const previousImages = [...(personImagesResult.data||[]), ...(botImagesResult.data||[])].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,40)
-      const gallery = await Promise.all(previousImages.map(async item=>{const {data:signed}=await supabase.storage.from('zuno-chat-media').createSignedUrl(item.media_path,3600);return {...item,url:signed?.signedUrl||''}}))
+      const gallery = await Promise.all(previousImages.map(async item=>({...item,url:await getCachedChatMediaUrl(item.media_path,session?.user?.id)})))
       setChatGallery(gallery.filter(item=>item.url))
     })()
     setChatBusy(false);setView('bot-chat')
@@ -2287,8 +2318,8 @@ export default function App() {
       const displayMessages = await Promise.all((messages || []).map(async message => {
         if (message.message_type === 'image' && message.external_media_url) return { ...message, media_url: message.external_media_url }
         if (!['image','audio'].includes(message.message_type) || !message.media_path) return message
-        const { data: signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(message.media_path, 3600)
-        return { ...message, media_url: signed?.signedUrl || '' }
+        const mediaUrl = await getCachedChatMediaUrl(message.media_path, session?.user?.id)
+        return { ...message, media_url: mediaUrl }
       }))
       if (!active) return
       setBotChatMessages(current => {
@@ -2357,7 +2388,7 @@ export default function App() {
     if (sentIds.length) backgroundTasks.push(supabase.from('message_receipts').select('message_id,user_id,delivered_at,read_at').in('message_id', sentIds).neq('user_id', session.user.id).then(({data}) => setMessageReceipts(Object.fromEntries((data || []).map(item => [item.message_id, item])))))
     backgroundTasks.push((async () => {
       const { data: priorImages } = await supabase.from('messages').select('id,media_path,created_at,expires_at').eq('sender_id', session.user.id).eq('message_type', 'image').not('media_path', 'is', null).or('expires_at.is.null,expires_at.gt.' + new Date().toISOString()).order('created_at', { ascending: false }).limit(30)
-      const gallery = await Promise.all((priorImages || []).map(async item => { const { data: signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(item.media_path, 3600); return { ...item, url: signed?.signedUrl || '' } }))
+      const gallery = await Promise.all((priorImages || []).map(async item => ({ ...item, url: await getCachedChatMediaUrl(item.media_path, session?.user?.id) })))
       setChatGallery(gallery.filter(item => item.url))
     })())
     Promise.allSettled(backgroundTasks)
@@ -2823,8 +2854,8 @@ export default function App() {
     const older = await Promise.all(rows.map(async message => {
       if (message.message_type === 'image' && message.external_media_url) return { ...message, media_url: message.external_media_url }
       if (!['image','audio'].includes(message.message_type) || !message.media_path) return message
-      const { data: signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(message.media_path, 3600)
-      return { ...message, media_url: signed?.signedUrl || '' }
+      const mediaUrl = await getCachedChatMediaUrl(message.media_path, session?.user?.id)
+      return { ...message, media_url: mediaUrl }
     }))
     setBotChatMessages(current => [...older, ...current])
     setHasMoreBotChatMessages((data || []).length > 15)
@@ -3665,7 +3696,7 @@ export default function App() {
   ) : null
 
   if (authLoading) return (
-    <main className="app-shell"><header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a></header><section className="loading-state"><div className="card-icon"><Heart size={21}/></div><h2>Conectando con ZUNO…</h2></section></main>
+    <main className="app-shell zuno-startup-screen"><div className="zuno-startup-content"><span className="zuno-startup-mark">Z</span><h1>ZUNO</h1><p>Conectando personas, creando conexiones.</p><span className="zuno-startup-spinner" aria-label="Cargando"/></div></main>
   )
 
   if (publicPlatformSettingsLoading) return (
