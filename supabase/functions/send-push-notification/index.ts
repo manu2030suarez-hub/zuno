@@ -64,7 +64,8 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
 
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  if (!serviceRoleKey || request.headers.get('Authorization') !== 'Bearer ' + serviceRoleKey) {
+  const webhookSecret = Deno.env.get('ZUNO_PUSH_WEBHOOK_SECRET')
+  if (!serviceRoleKey || !webhookSecret || request.headers.get('x-zuno-push-secret') !== webhookSecret) {
     return new Response('Unauthorized', { status: 401, headers: corsHeaders })
   }
 
