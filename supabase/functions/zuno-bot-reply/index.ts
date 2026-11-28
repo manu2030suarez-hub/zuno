@@ -130,7 +130,7 @@ Deno.serve(async (req: Request) => {
     const persona = personas?.[0] || {};
 
     // El historial se filtra por el ID de esta conversación, nunca por otros chats.
-    const messagesPath = "zuno_bot_messages?select=sender_type,body,created_at&conversation_id=eq." +
+    const messagesPath = "zuno_bot_messages?select=id,sender_type,body,created_at&conversation_id=eq." +
       encodeURIComponent(conversation.id) + "&or=(expires_at.is.null,expires_at.gt." +
       encodeURIComponent(new Date().toISOString()) + ")&order=created_at.desc&limit=30";
     const messagesResponse = await rest(supabaseUrl, secret, messagesPath);
@@ -138,6 +138,11 @@ Deno.serve(async (req: Request) => {
     const messages = (await messagesResponse.json()).reverse();
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage || lastMessage.sender_type !== "user") return json({ error: "No hay un mensaje nuevo para responder." }, 409);
+    const readReceipt = await rest(supabaseUrl, secret, "zuno_bot_messages?id=eq." + encodeURIComponent(lastMessage.id) + "&conversation_id=eq." + encodeURIComponent(conversation.id), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ delivered_at: lastMessage.delivered_at || new Date().toISOString(), read_at: new Date().toISOString() }),
+    });
+    if (!readReceipt.ok) console.warn("No se pudo actualizar el indicador de lectura del bot.");
 
     const fields: [string, unknown][] = [
       ["Nombre", bot.display_name], ["Edad", bot.age], ["Género", bot.gender],
@@ -225,7 +230,8 @@ Deno.serve(async (req: Request) => {
       "- No digas que sos humano ni que tenés experiencias físicas reales. No prometas encuentros ni acciones fuera de ZUNO.",
       "- No solicites dinero, contraseñas, códigos ni información financiera.",
       "Actualizá la memoria resumida con hechos estables y útiles de ESTA conversación: preferencias e información que el usuario compartió, temas pendientes, acuerdos y detalles ficticios propios establecidos. No incluyas conjeturas sobre el usuario ni datos sensibles innecesarios.",
-      'Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares. Devolvé exclusivamente JSON válido con tres claves: reply, memory_summary (máximo 1800 caracteres) e image_search_query.',
+      'Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares. Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, podés decidir compartirlas cuando sea natural. Devolvé share_location=true solo cuando realmente quieras compartirla; de lo contrario false. No compartas ubicación en cada conversación.
+      Devolvé exclusivamente JSON válido con cuatro claves: reply, memory_summary (máximo 1800 caracteres), image_search_query y share_location (boolean).',
     ].join("\n\n");
 
     const chatMessages = [
@@ -252,7 +258,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "La IA no pudo generar una respuesta. Intentá nuevamente." }, 502);
     }
     const outputText = aiData?.choices?.[0]?.message?.content || "";
-    let generated: { reply?: string; memory_summary?: string; image_search_query?: string };
+    let generated: { reply?: string; memory_summary?: string; image_search_query?: string; share_location?: boolean };
     try {
       const cleanedOutput = outputText.trim().replace(/^`{3}(?:json)?\s*/i, "").replace(/\s*`{3}$/, "");
       const jsonStart = cleanedOutput.indexOf("{");
@@ -342,6 +348,25 @@ Deno.serve(async (req: Request) => {
       } catch (imageError) {
         console.warn("Falló la búsqueda opcional de imágenes:", imageError);
       }
+    }
+    if (generated.share_location === true && Number.isFinite(Number(bot.latitude)) && Number.isFinite(Number(bot.longitude))) {
+      const label = String(bot.location_label || [bot.neighborhood, bot.city, bot.country].filter(Boolean).join(", ") || "Ubicación compartida");
+      const locationSave = await rest(supabaseUrl, secret, "zuno_bot_messages", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          conversation_id: conversation.id,
+          sender_type: "bot",
+          body: "Te comparto dónde estoy 😊",
+          message_type: "location",
+          location_latitude: Number(bot.latitude),
+          location_longitude: Number(bot.longitude),
+          location_label: label,
+        }),
+      });
+      if (locationSave.ok) {
+        const rows = await locationSave.json();
+        if (rows?.[0]) botMessages.push(rows[0]);
+      } else console.warn("No se pudo guardar la ubicación compartida:", locationSave.status);
     }
     return json({ message: botMessages[0] || null, messages: botMessages });
   } catch (error) {
