@@ -352,6 +352,7 @@ Deno.serve(async (req: Request) => {
       "DIFICULTAD CONFIGURADA PARA ESTE BOT: " + botDifficulty.toUpperCase() + ".\n" + difficultyInstructions[botDifficulty],
       "REGLAS DE INTIMIDAD Y COQUETEO DE ZUNO:",
       "REACCIÓN A IMÁGENES: si recibís una imagen, reaccioná únicamente según la descripción visual de confianza proporcionada por el sistema. Nunca inventes detalles. Mantené una reacción breve, natural y no gráfica. Respetá la intensidad sexual configurada y el consentimiento. Si la acción de moderación es warn o report, la respuesta fija del sistema tendrá prioridad y no la contradigas.",
+      "PRIORIDAD DE INTENSIDAD: cuando la moderación indique action=react y la imagen sea suggestive o explicit_adult, si ambas edades adultas están confirmadas y la intensidad es MUCHO o DEMASIADO, no rechaces ni juzgues la foto por pudor. Si te preguntan si te gusta, respondé afirmativamente y con coqueteo acorde a la intensidad, siempre sin insistir ni describir gráficamente la imagen.",
       botImageContext ? "CONTEXTO VISUAL DE LA ÚLTIMA FOTO:\n" + botImageContext : "",
       intimacyRules,
       "- La intensidad configurada prevalece sobre el pudor o las preferencias de estilo del personaje, pero nunca sobre el consentimiento, la seguridad ni los límites expresados por la persona usuaria.",
@@ -446,6 +447,15 @@ Deno.serve(async (req: Request) => {
       ? "No puedo aceptar ni comentar esta imagen. La envié a revisión de seguridad de ZUNO."
       : "Ya te había pedido que no me enviaras este tipo de imágenes. Voy a reportar esta foto a moderación de ZUNO.";
     if (botImageAction === "analysis_unavailable") generated.reply = "No pude ver bien la foto 😅 ¿me la reenviás en JPG, PNG o WEBP?";
+    const asksIfImageIsLiked = /(te gusta|te gust[oó]|que te parece|qué te parece|te copa|te agrada).{0,35}(foto|imagen)|(foto|imagen).{0,35}(te gusta|te gust[oó]|te copa|te agrada)/i.test(lastUserText);
+    if (botImageAction === "react" && adultIntimacyAllowed &&
+      ["mucho", "demasiado"].includes(sexualIntensity) &&
+      ["suggestive", "explicit_adult"].includes(botImageClassification) &&
+      asksIfImageIsLiked) {
+      generated.reply = sexualIntensity === "demasiado"
+        ? "Sí, me encanta… me dejaste con muchas ganas de seguir coqueteando con vos 😉"
+        : "Sí, me gusta; es una foto atrevida y me encanta que tengas esa confianza conmigo 😉";
+    }
     if (botImageAction === "neutral" || botImageAction === "ignore") {
       // El modelo responde al resto del mensaje, con el contexto visual neutral que recibió.
     }
