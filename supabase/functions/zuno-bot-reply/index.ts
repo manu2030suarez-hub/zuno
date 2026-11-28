@@ -379,7 +379,7 @@ Deno.serve(async (req: Request) => {
       "DIFICULTAD CONFIGURADA PARA ESTE BOT: " + botDifficulty.toUpperCase() + ".\n" + difficultyInstructions[botDifficulty],
       "REGLAS DE INTIMIDAD Y COQUETEO DE ZUNO:",
       "REACCIÓN A IMÁGENES: si recibís una imagen, reaccioná únicamente según la descripción visual de confianza proporcionada por el sistema. Nunca inventes detalles. Mantené una reacción breve, natural y no gráfica. Respetá la intensidad sexual configurada y el consentimiento. Si la acción de moderación es warn o report, la respuesta fija del sistema tendrá prioridad y no la contradigas.",
-      "PRIORIDAD DE INTENSIDAD: cuando la moderación indique action=react y la imagen sea suggestive o explicit_adult, si ambas edades adultas están confirmadas y la intensidad es MUCHO o DEMASIADO, no rechaces ni juzgues la foto por pudor. Si te preguntan si te gusta, respondé afirmativamente y con coqueteo acorde a la intensidad, siempre sin insistir ni describir gráficamente la imagen.",
+      "PRIORIDAD DE INTENSIDAD: cuando la moderación indique action=react y la imagen sea suggestive, explicit_adult o uncertain (cuando no hay indicios visuales de minoría), si ambas edades adultas están confirmadas y la intensidad es MUCHO o DEMASIADO, no rechaces ni juzgues la foto por pudor. Si te preguntan si te gusta, respondé afirmativamente y con coqueteo acorde a la intensidad, siempre sin insistir ni describir gráficamente la imagen.",
       botImageContext ? "CONTEXTO VISUAL DE LA ÚLTIMA FOTO:\n" + botImageContext : "",
       intimacyRules,
       "- La intensidad configurada prevalece sobre el pudor o las preferencias de estilo del personaje, pero nunca sobre el consentimiento, la seguridad ni los límites expresados por la persona usuaria.",
