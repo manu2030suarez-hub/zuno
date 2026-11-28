@@ -429,22 +429,59 @@ Deno.serve(async (req: Request) => {
           : (message.body || (message.message_type === "audio" ? "Envió una nota de voz." : message.message_type === "image" ? "Envió una imagen." : "")),
       })),
     ];
-    // Groq ofrece un nivel gratuito y una API compatible con OpenAI.
-    const aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + groqKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
-        messages: chatMessages,
-        max_completion_tokens: 1100,
-        response_format: { type: "json_object" },
-      }),
-    });
-    const aiData = await aiResponse.json();
-    if (!aiResponse.ok) {
-      console.error("Groq error:", aiData?.error?.message || aiResponse.status);
+    // Modelo principal y respaldo gratuito de Groq.
+    // Solo cambiamos de modelo cuando el principal devuelve un límite de uso (HTTP 429).
+    const chatModels = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+    let aiResponse: Response | null = null;
+    let aiData: any = {};
+    let selectedChatModel = chatModels[0];
+
+    for (let modelIndex = 0; modelIndex < chatModels.length; modelIndex++) {
+      const model = chatModels[modelIndex];
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + groqKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          messages: chatMessages,
+          max_completion_tokens: 1100,
+          response_format: { type: "json_object" },
+        }),
+      });
+
+      const responseText = await response.text();
+      let responseData: any = {};
+      try { responseData = JSON.parse(responseText); } catch { /* respuesta no JSON */ }
+
+      if (response.ok) {
+        aiResponse = response;
+        aiData = responseData;
+        selectedChatModel = model;
+        break;
+      }
+
+      const errorMessage = String(responseData?.error?.message || responseText || response.status);
+      const isRateLimit = response.status === 429 ||
+        /rate.?limit|tokens per day|\bTPD\b|quota exceeded|too many requests/i.test(errorMessage);
+
+      if (isRateLimit && modelIndex < chatModels.length - 1) {
+        console.warn("Límite del modelo principal; intentando modelo alternativo de Groq.", {
+          model,
+          status: response.status,
+          fallback: chatModels[modelIndex + 1],
+        });
+        continue;
+      }
+
+      console.error("Groq error:", { model, status: response.status, message: errorMessage });
       return json({ error: "La IA no pudo generar una respuesta. Intentá nuevamente." }, 502);
     }
+
+    if (!aiResponse) {
+      console.error("Groq no pudo responder con ninguno de los modelos configurados.");
+      return json({ error: "La IA no pudo generar una respuesta. Intentá nuevamente." }, 502);
+    }
+    console.log("Respuesta generada con modelo:", selectedChatModel);
     const outputText = aiData?.choices?.[0]?.message?.content || "";
     let generated: { reply?: string; memory_summary?: string; image_search_query?: string; share_location?: boolean };
     try {
