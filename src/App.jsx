@@ -2176,13 +2176,16 @@ export default function App() {
     await supabase.from('zuno_bot_messages').update({read_at:new Date().toISOString()}).eq('conversation_id',conversation.id).eq('sender_type','bot').is('read_at',null)
     setUnreadCounts(current=>({...current,['bot:'+conversation.id]:0}))
     setActiveBotConversation({...conversation,bot});activeBotConversationRef.current={...conversation,bot};setBotChatMessages(displayMessages);setShowEphemeralMenu(false);setShowChatGallery(false)
-    const [personImagesResult, botImagesResult] = await Promise.all([
-      supabase.from('messages').select('id,media_path,created_at,expires_at').eq('sender_id',session.user.id).eq('message_type','image').not('media_path','is',null).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at',{ascending:false}).limit(30),
-      supabase.from('zuno_bot_messages').select('id,media_path,created_at,expires_at').eq('sender_type','user').not('media_path','is',null).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at',{ascending:false}).limit(30)
-    ])
-    const previousImages = [...(personImagesResult.data||[]), ...(botImagesResult.data||[])].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,40)
-    const gallery = await Promise.all(previousImages.map(async item=>{const {data:signed}=await supabase.storage.from('zuno-chat-media').createSignedUrl(item.media_path,3600);return {...item,url:signed?.signedUrl||''}}))
-    setChatGallery(gallery.filter(item=>item.url))
+    setChatGallery([])
+    ;(async()=>{
+      const [personImagesResult, botImagesResult] = await Promise.all([
+        supabase.from('messages').select('id,media_path,created_at,expires_at').eq('sender_id',session.user.id).eq('message_type','image').not('media_path','is',null).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at',{ascending:false}).limit(30),
+        supabase.from('zuno_bot_messages').select('id,media_path,created_at,expires_at').eq('sender_type','user').not('media_path','is',null).or('expires_at.is.null,expires_at.gt.'+new Date().toISOString()).order('created_at',{ascending:false}).limit(30)
+      ])
+      const previousImages = [...(personImagesResult.data||[]), ...(botImagesResult.data||[])].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,40)
+      const gallery = await Promise.all(previousImages.map(async item=>{const {data:signed}=await supabase.storage.from('zuno-chat-media').createSignedUrl(item.media_path,3600);return {...item,url:signed?.signedUrl||''}}))
+      setChatGallery(gallery.filter(item=>item.url))
+    })()
     setChatBusy(false);setView('bot-chat')
   }
 
