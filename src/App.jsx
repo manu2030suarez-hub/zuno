@@ -770,7 +770,7 @@ export default function App() {
   const [reportDetails, setReportDetails] = useState('')
   const [reportBusy, setReportBusy] = useState(false)
   const [reportedMessageIds, setReportedMessageIds] = useState([])
-  const [mode, setMode] = useState('signup')
+  const [mode, setMode] = useState('login')
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [verificationEmail, setVerificationEmail] = useState('')
@@ -3923,16 +3923,6 @@ export default function App() {
     <main className="app-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><span className="top-note">CONEXIONES AUTÉNTICAS</span></header>
       <section className="hero auth-landing">
-        <div className="hero-copy auth-brand-panel">
-          <div className="auth-brand-glow"/>
-          <div className="auth-heart-mark"><Heart size={42} fill="currentColor"/></div>
-          <div className="auth-wordmark">{publicPlatformSettings?.platform_name || 'ZUNO'}</div>
-          <div className="auth-tagline">Conectar · Chatear · Descubrir</div>
-          <div className="auth-divider"/>
-          <p>{publicPlatformSettings?.platform_description || 'Encontrá personas cerca de vos.'}</p>
-          <div className="auth-feature-pills"><span><Users size={15}/> Comunidad</span><span><MessageCircle size={15}/> Conversaciones</span></div>
-          <div className="orb orb-one"/><div className="orb orb-two"/>
-        </div>
         <div className="auth-wrap"><div className="auth-card auth-card-neon"><div className="card-icon"><Heart size={21} fill="currentColor"/></div><h2>{mode === 'signup' ? 'Creá tu cuenta' : 'Bienvenido de nuevo'}</h2><p className="card-sub">{mode === 'signup' ? 'Tu próxima conexión empieza acá.' : 'Iniciá sesión para continuar.'}</p>
           <div className="mode-switch" role="tablist" aria-label="Acceso a ZUNO"><button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'active' : ''} onClick={()=>{if(publicPlatformSettings?.registration_enabled===false)return;setMode('signup');setError('');setMessage('');setVerificationEmail('')}} disabled={publicPlatformSettings?.registration_enabled===false}>Crear cuenta</button><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={()=>{setMode('login');setError('');setMessage('');setVerificationEmail('')}}>Iniciar sesión</button></div>
           <form onSubmit={handleSubmit}>
