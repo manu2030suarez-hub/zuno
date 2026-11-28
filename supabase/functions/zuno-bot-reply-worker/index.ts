@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
   try {
     const authorization = req.headers.get("Authorization") || "";
-    const suppliedSecret = authorization.match(/^Bearer\\s+(.+)$/i)?.[1];
+    const suppliedSecret = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
     const workerSecret = Deno.env.get("BOT_REPLY_WORKER_SECRET");
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceKey = readDefaultKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
