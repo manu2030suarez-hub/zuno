@@ -694,6 +694,7 @@ export default function App() {
   const [presenceClock,setPresenceClock]=useState(Date.now())
   const botChatMessagesContainerRef = useRef(null)
   const [botChatDraft, setBotChatDraft] = useState('')
+  const [botIsTyping, setBotIsTyping] = useState(false)
   const [otherUserTyping, setOtherUserTyping] = useState(false)
   const chatMessagesContainerRef = useRef(null)
   const chatChannelRef = useRef(null)
@@ -2170,10 +2171,12 @@ export default function App() {
       const { data:signed, error:signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(uploaded.path,3600)
       if (signedError) throw signedError
       setBotChatMessages(current=>[...current,{...data,media_url:signed.signedUrl}])
+      setBotIsTyping(true)
       const { data:replyData, error:replyError } = await supabase.functions.invoke('zuno-bot-reply',{body:{conversation_id:activeBotConversation.id}})
       if (replyError || replyData?.error) setPeopleError('La foto quedó enviada, pero el bot no pudo responder. '+(replyData?.error||replyError?.message||''))
       else if (activeBotConversationRef.current?.id===activeBotConversation.id) setBotChatMessages(current=>[...current,...(replyData?.messages || [replyData?.message]).filter(Boolean).map(message=>({...message,media_url:message.external_media_url||message.media_url||''}))])
     } catch (error) { setPeopleError('No pudimos enviar la foto. '+(error?.message||'')) }
+    setBotIsTyping(false)
     setChatMediaBusy(false)
   }
 
@@ -2204,9 +2207,11 @@ export default function App() {
     }).select('id,sender_type,body,created_at,delivered_at,read_at,expires_at').single()
     if(error){setPeopleError('No pudimos enviar el mensaje. '+error.message);setChatBusy(false);return}
     if(activeBotConversationRef.current?.id===conversationId){setBotChatMessages(current=>[...current,data]);setBotChatDraft('')}
+    setBotIsTyping(true)
     const {data:replyData,error:replyError}=await supabase.functions.invoke('zuno-bot-reply',{body:{conversation_id:conversationId}})
     if(replyError || replyData?.error){setPeopleError('Tu mensaje quedó enviado, pero el bot no pudo responder. '+(replyData?.error||replyError?.message||'Intentá nuevamente.'))}
     else if(activeBotConversationRef.current?.id===conversationId){setBotChatMessages(current=>[...current.map(message=>message.id===data.id?{...message,read_at:new Date().toISOString()}:message),...(replyData?.messages || [replyData?.message]).filter(Boolean).map(message=>({...message,media_url:message.external_media_url||message.media_url||''}))])}
+    setBotIsTyping(false)
     setChatBusy(false)
   }
 
@@ -3406,8 +3411,10 @@ export default function App() {
     return <main className="app-shell chat-fullscreen bot-chat-shell">{callOverlay}
       <section className="direct-chat bot-direct-chat"><header className="direct-chat-header bot-chat-header"><button type="button" className="logout-btn" onClick={()=>setView('chats')}>← Volver</button><ProfileAvatar person={bot} className="chat-header-avatar"/><div className="chat-header-person"><strong>{bot.display_name}</strong><small>Bot de ZUNO</small></div><div className="chat-call-actions"><button type="button" className="chat-call-button" title="Llamada de voz" aria-label="Llamada de voz" onClick={()=>botUnavailableAction('audio')}><Phone size={19}/></button><button type="button" className="chat-call-button" title="Videollamada" aria-label="Videollamada" onClick={()=>botUnavailableAction('video')}><Video size={19}/></button></div><div className="ephemeral-settings"><button type="button" className={'logout-btn '+(activeBotConversation.ephemeral_duration_minutes?'ephemeral-active':'')} onClick={()=>setShowEphemeralMenu(value=>!value)}><span>◷</span> {activeBotConversation.ephemeral_duration_minutes ? 'Mensajes efímeros' : 'Mensajes normales'}</button>{showEphemeralMenu && <div className="ephemeral-menu"><strong>Desaparición de mensajes</strong><p>Los mensajes nuevos se eliminarán para vos cuando venza el plazo.</p>{[{value:0,label:'Desactivado'},{value:10,label:'Después de 10 minutos'},{value:60,label:'Después de 1 hora'},{value:1440,label:'Después de 24 horas'},{value:10080,label:'Después de 7 días'}].map(option=><button key={option.value} type="button" disabled={ephemeralBusy} className={activeBotConversation.ephemeral_duration_minutes===option.value?'selected':''} onClick={()=>changeBotEphemeralDuration(option.value)}>{option.label}{activeBotConversation.ephemeral_duration_minutes===option.value?' ✓':''}</button>)}</div>}</div></header>
       <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'chat-bubble '+(message.sender_type==='user'?'own':'')} onTouchStart={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current);longPressTimerRef.current=window.setTimeout(()=>setActiveMessageMenu(message.id),550)}} onTouchEnd={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchMove={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchCancel={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onContextMenu={event=>{event.preventDefault();setActiveMessageMenu(message.id)}}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia"/>}{message.message_type==='location'&&<div className="chat-location-message"><MapPin size={20}/><strong>{message.location_label||'Ubicación compartida'}</strong><button type="button" onClick={()=>{setLocationMapTarget({latitude:message.location_latitude,longitude:message.location_longitude,label:message.location_label||'Ubicación compartida'});setLocationMapOpen(true)}}>Ver mapa</button></div>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{message.sender_type==='user'&&<span className={'message-ticks '+(message.read_at?'is-read':message.delivered_at?'is-delivered':'')}>{message.read_at?'✓✓':message.delivered_at?'✓✓':'✓'}</span>}{message.expires_at&&<small className="message-expiry-label"> · Se elimina {new Date(message.expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>}</time>{activeMessageMenu===message.id&&<div className="chat-message-menu"><button type="button" onClick={()=>{if(message.body)navigator.clipboard?.writeText(message.body);setActiveMessageMenu(null)}}>Copiar texto</button><button type="button" onClick={async()=>{const {error}=await supabase.rpc('hide_zuno_bot_message',{p_message_id:message.id});if(error)setPeopleError('No se pudo ocultar el mensaje. '+error.message);else setBotChatMessages(current=>current.filter(item=>item.id!==message.id));setActiveMessageMenu(null)}}>Eliminar para mí</button></div>}</div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
+      {botIsTyping && <div className="chat-typing-indicator bot-typing-indicator"><span/><span/><span/> Está escribiendo…</div>}
       <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy}/></label><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
       </section>
+      {locationMapOpen && <div className="zuno-location-map-backdrop" role="dialog" aria-modal="true" aria-label="Mapa de ubicación"><div className="zuno-location-map-panel"><header><div><strong>Ubicación en ZUNO</strong><small>{locationMapTarget?.label || 'Ubicación compartida'}</small></div><button type="button" onClick={()=>{setLocationMapOpen(false);setLocationMapTarget(null)}} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={locationMapContainerRef} className="zuno-location-map-canvas"/></div></div>}
     </main>
   }
 
