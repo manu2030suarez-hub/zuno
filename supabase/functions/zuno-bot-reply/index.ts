@@ -41,22 +41,28 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
   try {
     const authorization = req.headers.get("Authorization") || "";
-    const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
-    if (!accessToken) return json({ error: "Tenés que iniciar sesión." }, 401);
+    const accessToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1];
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const secret = readDefaultKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
-    const publishable = readDefaultKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
     const groqKey = Deno.env.get("GROQ_API_KEY");
-    if (!supabaseUrl || !secret || !publishable || !groqKey) {
-      console.error("Faltan secretos de Supabase u GROQ_API_KEY.");
+    const workerSecret = Deno.env.get("BOT_REPLY_WORKER_SECRET");
+    if (!supabaseUrl || !secret || !groqKey || !workerSecret) {
+      console.error("Faltan secretos de Supabase, GROQ_API_KEY o BOT_REPLY_WORKER_SECRET.");
       return json({ error: "El servicio de inteligencia artificial todavía no está configurado." }, 503);
     }
-    const authResponse = await fetch(supabaseUrl + "/auth/v1/user", {
-      headers: { apikey: publishable, Authorization: "Bearer " + accessToken },
-    });
-    if (!authResponse.ok) return json({ error: "Tu sesión no es válida. Volvé a iniciar sesión." }, 401);
-    const user = await authResponse.json();
-    if (!user?.id) return json({ error: "No pudimos validar tu cuenta." }, 401);
+    if (!accessToken || accessToken !== workerSecret) return json({ error: "Acceso interno no autorizado." }, 401);
+    const body = await req.json();
+    const jobId = String(body?.job_id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(jobId)) return json({ error: "El trabajo indicado no es válido." }, 400);
+    const jobResponse = await rest(supabaseUrl, secret, "zuno_bot_reply_jobs?select=id,conversation_id,user_id,bot_id,trigger_message_id,attempts&id=eq." + encodeURIComponent(jobId) + "&status=eq.processing&limit=1");
+    if (!jobResponse.ok) throw new Error("No pudimos validar el trabajo pendiente.");
+    const jobs = await jobResponse.json();
+    const job = jobs?.[0];
+    if (!job) return json({ error: "El trabajo ya no está disponible." }, 409);
+    const user = { id: job.user_id };
+    const conversationId = String(job.conversation_id);
+    const activeJobId = String(job.id);
+    if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return json({ error: "La conversación indicada no es válida." }, 400);
     // Perfil real de la cuenta autenticada; nunca se consulta un perfil indicado por el cliente.
     const [userProfileResponse, privateProfileResponse] = await Promise.all([
       rest(supabaseUrl, secret, "profiles?select=display_name,username,bio,city,region,interests,looking_for&id=eq." + encodeURIComponent(user.id) + "&limit=1"),
@@ -102,10 +108,6 @@ Deno.serve(async (req: Request) => {
       label + ": " + (Array.isArray(value) ? value.join(", ") : String(value))
     ).join("\n");
 
-    const body = await req.json();
-    const conversationId = String(body?.conversation_id || "");
-    if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return json({ error: "La conversación indicada no es válida." }, 400);
-
     // Verificamos ID Y propietario antes de usar la clave privilegiada.
     const conversationPath = "zuno_bot_conversations?select=id,user_id,bot_id,context_summary&id=eq." +
       encodeURIComponent(conversationId) + "&user_id=eq." + encodeURIComponent(user.id) + "&limit=1";
@@ -130,17 +132,30 @@ Deno.serve(async (req: Request) => {
     const persona = personas?.[0] || {};
 
     // El historial se filtra por el ID de esta conversación, nunca por otros chats.
+    const triggerResponse = await rest(supabaseUrl, secret, "zuno_bot_messages?select=id,sender_type,body,created_at,delivered_at&id=eq." + encodeURIComponent(job.trigger_message_id) + "&conversation_id=eq." + encodeURIComponent(conversation.id) + "&limit=1");
+    if (!triggerResponse.ok) throw new Error("No pudimos cargar el mensaje pendiente.");
+    const triggerRows = await triggerResponse.json();
+    const triggerMessage = triggerRows?.[0];
+    if (!triggerMessage || triggerMessage.sender_type !== "user") return json({ error: "El mensaje pendiente ya no existe." }, 409);
     const messagesPath = "zuno_bot_messages?select=id,sender_type,body,created_at&conversation_id=eq." +
-      encodeURIComponent(conversation.id) + "&or=(expires_at.is.null,expires_at.gt." +
-      encodeURIComponent(new Date().toISOString()) + ")&hidden_at=is.null&order=created_at.desc&limit=30";
+      encodeURIComponent(conversation.id) + "&created_at=lte." + encodeURIComponent(triggerMessage.created_at) +
+      "&or=(expires_at.is.null,expires_at.gt." + encodeURIComponent(new Date().toISOString()) +
+      ")&hidden_at=is.null&order=created_at.desc&limit=30";
     const messagesResponse = await rest(supabaseUrl, secret, messagesPath);
     if (!messagesResponse.ok) throw new Error("No pudimos cargar el historial.");
     const messages = (await messagesResponse.json()).reverse();
-    const lastMessage = messages[messages.length - 1];
+    const lastMessage = messages.find((message: any) => message.id === job.trigger_message_id);
     if (!lastMessage || lastMessage.sender_type !== "user") return json({ error: "No hay un mensaje nuevo para responder." }, 409);
+    const deliveredAt = triggerMessage.delivered_at || new Date().toISOString();
+    const deliveredReceipt = await rest(supabaseUrl, secret, "zuno_bot_messages?id=eq." + encodeURIComponent(lastMessage.id) + "&conversation_id=eq." + encodeURIComponent(conversation.id), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ delivered_at: deliveredAt }),
+    });
+    if (!deliveredReceipt.ok) console.warn("No se pudo actualizar el indicador de entrega del bot.");
+    await new Promise((resolve) => setTimeout(resolve, 1800 + Math.floor(Math.random() * 5200)));
     const readReceipt = await rest(supabaseUrl, secret, "zuno_bot_messages?id=eq." + encodeURIComponent(lastMessage.id) + "&conversation_id=eq." + encodeURIComponent(conversation.id), {
       method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ delivered_at: lastMessage.delivered_at || new Date().toISOString(), read_at: new Date().toISOString() }),
+      body: JSON.stringify({ read_at: new Date().toISOString() }),
     });
     if (!readReceipt.ok) console.warn("No se pudo actualizar el indicador de lectura del bot.");
 
@@ -394,6 +409,11 @@ Deno.serve(async (req: Request) => {
         if (rows?.[0]) botMessages.push(rows[0]);
       } else console.warn("No se pudo guardar la ubicación compartida:", locationSave.status);
     }
+    const completedJob = await rest(supabaseUrl, secret, "zuno_bot_reply_jobs?id=eq." + encodeURIComponent(activeJobId), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ status: "completed", completed_at: new Date().toISOString(), locked_at: null }),
+    });
+    if (!completedJob.ok) throw new Error("La respuesta se guardó, pero no pudimos cerrar el trabajo de la cola.");
     return json({ message: botMessages[0] || null, messages: botMessages });
   } catch (error) {
     console.error("Error en zuno-bot-reply:", error);
