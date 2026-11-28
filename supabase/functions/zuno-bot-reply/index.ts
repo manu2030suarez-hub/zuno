@@ -147,6 +147,13 @@ Deno.serve(async (req: Request) => {
     const jobs = await jobResponse.json();
     const job = jobs?.[0];
     if (!job) return json({ error: "El trabajo ya no está disponible." }, 409);
+    // Activamos el estado de escritura desde que el worker toma el trabajo,
+    // así aparece también mientras se analiza una foto o se transcribe un audio.
+    const typingStartedEarly = await rest(supabaseUrl, secret, "zuno_bot_reply_jobs?id=eq." + encodeURIComponent(job.id), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ typing_started_at: new Date().toISOString() }),
+    });
+    if (!typingStartedEarly.ok) console.warn("No se pudo activar el indicador inicial de escritura.");
     const user = { id: job.user_id };
     const conversationId = String(job.conversation_id);
     const activeJobId = String(job.id);
