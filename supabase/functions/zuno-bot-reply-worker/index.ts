@@ -89,6 +89,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({
           status: "pending",
           locked_at: null,
+          typing_started_at: null,
           run_after: new Date(Date.now() + 60000).toISOString(),
           attempts: Math.max(0, Number(job.attempts || 1) - 1),
         }),
@@ -113,6 +114,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({
           status: attempts >= 8 ? "failed" : "pending",
           locked_at: null,
+          typing_started_at: null,
           run_after: new Date(Date.now() + 120000).toISOString(),
         }),
       });
