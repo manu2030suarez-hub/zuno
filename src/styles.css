@@ -2390,3 +2390,64 @@ main.app-shell:has(> .zuno-stories) > .home-content > .empty-state{width:100%;ma
  .bot-chat-shell .chat-call-actions{gap:5px}
  .bot-chat-shell .chat-call-button{flex-basis:34px;width:34px;height:34px}
 }
+
+
+/* Bot chat: full viewport layout, independent from the page/container height chain */
+.bot-chat-shell{
+  position:fixed!important;inset:0!important;z-index:120!important;
+  display:block!important;width:100%!important;max-width:none!important;
+  height:100vh!important;height:100dvh!important;min-height:0!important;
+  margin:0!important;padding:0!important;overflow:hidden!important;
+  background:#100d18!important;
+}
+.bot-chat-shell>.direct-chat{
+  position:absolute!important;inset:0!important;bottom:0!important;
+  display:flex!important;flex-direction:column!important;
+  width:100%!important;height:100%!important;min-height:0!important;
+  max-width:none!important;margin:0!important;border:0!important;
+  border-radius:0!important;overflow:hidden!important;box-shadow:none!important;
+}
+.bot-chat-shell>.direct-chat>.direct-chat-header{
+  box-sizing:border-box;display:flex;flex:0 0 auto;align-items:center;
+  flex-wrap:nowrap!important;gap:10px;width:100%;min-height:66px;
+  padding: max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left));
+}
+.bot-chat-shell .zuno-avatar.chat-header-avatar{
+  display:inline-flex;flex:0 0 42px;width:42px;height:42px;min-width:42px;
+  align-items:center;justify-content:center;border-radius:50%;overflow:hidden;
+}
+.bot-chat-shell .chat-header-person{display:flex;flex:1 1 auto;min-width:0;flex-direction:column;gap:4px}
+.bot-chat-shell .chat-header-person strong,.bot-chat-shell .chat-header-person small{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.bot-chat-shell .chat-call-actions{
+  display:flex;flex:0 0 auto;flex-direction:row;align-items:center;
+  justify-content:center;gap:7px;margin-left:auto;margin-right:8px;white-space:nowrap;
+}
+.bot-chat-shell .chat-call-button{display:grid;flex:0 0 38px;place-items:center;width:38px;height:38px}
+.bot-chat-shell .ephemeral-settings{display:block;flex:0 0 auto;margin-left:0;position:relative}
+.bot-chat-shell .ephemeral-settings>.logout-btn{max-width:150px;white-space:nowrap}
+.bot-chat-shell>.direct-chat>.direct-chat-messages{
+  display:flex;flex:1 1 0%;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+}
+.bot-chat-shell .chat-bubble{max-width:min(78%,520px)}
+.bot-chat-shell .chat-image-upload{flex:0 0 46px}
+.bot-chat-shell .bot-chat-composer{
+  display:flex;flex:0 0 auto;align-items:center;
+  padding-bottom:max(13px,env(safe-area-inset-bottom));
+}
+.bot-chat-shell .bot-chat-composer>input{flex:1 1 auto;min-width:0}
+.bot-chat-shell .bot-chat-composer>button[type="submit"]{flex:0 0 46px}
+.bot-chat-shell .bot-chat-welcome{margin:auto}
+@media(max-width:600px){
+  .bot-chat-shell>.direct-chat>.direct-chat-header{gap:6px;padding: max(8px,env(safe-area-inset-top)) 8px 8px}
+  .bot-chat-shell>.direct-chat>.direct-chat-header>.logout-btn{flex:0 0 auto;padding:7px 8px;font-size:10px}
+  .bot-chat-shell .zuno-avatar.chat-header-avatar{flex-basis:36px;width:36px;height:36px;min-width:36px}
+  .bot-chat-shell .chat-header-person{flex:1 1 60px}
+  .bot-chat-shell .chat-header-person strong{font-size:12px}
+  .bot-chat-shell .chat-header-person small{font-size:9px}
+  .bot-chat-shell .chat-call-actions{gap:4px;margin-right:2px}
+  .bot-chat-shell .chat-call-button{flex-basis:32px;width:32px;height:32px}
+  .bot-chat-shell .ephemeral-settings>.logout-btn{max-width:88px;padding:7px 6px;font-size:9px;overflow:hidden;text-overflow:ellipsis}
+  .bot-chat-shell .chat-bubble{max-width:88%}
+}
