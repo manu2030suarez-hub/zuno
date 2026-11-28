@@ -31,6 +31,40 @@ function applyNoviceWritingStyle(value: string): string {
 }
 
 
+async function transcribeBotAudio(supabaseUrl: string, secret: string, groqKey: string, mediaPath: string) {
+  const encodedPath = mediaPath.split("/").map((part) => encodeURIComponent(part)).join("/");
+  const audioResponse = await fetch(supabaseUrl + "/storage/v1/object/zuno-chat-media/" + encodedPath, {
+    headers: { apikey: secret, Authorization: "Bearer " + secret },
+  });
+  if (!audioResponse.ok) throw new Error("No se pudo recuperar el audio privado.");
+  const mime = (audioResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
+  const extensions: Record<string, string> = {
+    "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4",
+    "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav",
+    "audio/flac": "flac", "audio/mp4a-latm": "m4a",
+  };
+  const extension = extensions[mime];
+  if (!extension) throw new Error("El formato de audio no es compatible para transcribir.");
+  const bytes = await audioResponse.arrayBuffer();
+  if (!bytes.byteLength || bytes.byteLength > 25 * 1024 * 1024) throw new Error("El audio está vacío o supera los 25 MB.");
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: mime }), "nota-de-voz." + extension);
+  form.append("model", "whisper-large-v3-turbo");
+  form.append("language", "es");
+  form.append("response_format", "json");
+  const transcriptionResponse = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + groqKey },
+    body: form,
+  });
+  const result = await transcriptionResponse.json();
+  if (!transcriptionResponse.ok) throw new Error(result?.error?.message || "No se pudo transcribir el audio.");
+  const transcript = String(result?.text || "").trim();
+  if (!transcript) throw new Error("No se detectó voz en el audio.");
+  return transcript.slice(0, 12000);
+}
+
+
 async function classifyBotImage(supabaseUrl: string, secret: string, groqKey: string, mediaPath: string) {
   const encodedPath = mediaPath.split("/").map((part) => encodeURIComponent(part)).join("/");
   const imageResponse = await fetch(supabaseUrl + "/storage/v1/object/zuno-chat-media/" + encodedPath, {
@@ -253,8 +287,19 @@ Deno.serve(async (req: Request) => {
       : "normal";
     const adultIntimacyAllowed = userAge !== null && userAge >= 18 && Number(bot.age) >= 18;
     let botImageContext = "";
+    let botAudioContext = "";
     let botImageAction = "";
     let botImageClassification = "";
+    if (lastMessage.message_type === "audio" && lastMessage.media_path) {
+      try {
+        const transcript = await transcribeBotAudio(supabaseUrl, secret, groqKey, String(lastMessage.media_path));
+        botAudioContext = "NOTA DE VOZ DEL USUARIO (transcripción automática, en español): " + transcript +
+          ". Respondé al contenido como si hubieras escuchado directamente su nota de voz. No menciones la transcripción ni el proceso técnico salvo que te lo pregunten.";
+      } catch (audioError) {
+        console.warn("No se pudo transcribir la nota de voz:", audioError);
+        botAudioContext = "El usuario envió una nota de voz, pero no se pudo transcribir. No inventes lo que dijo; pedile con naturalidad que la envíe nuevamente o que te lo escriba.";
+      }
+    }
     if (lastMessage.message_type === "image" && lastMessage.media_path) {
       try {
         const imageReview = await classifyBotImage(supabaseUrl, secret, groqKey, String(lastMessage.media_path));
@@ -310,6 +355,7 @@ Deno.serve(async (req: Request) => {
       "REGLAS DE INTIMIDAD Y COQUETEO DE ZUNO:",
       "REACCIÓN A IMÁGENES: si recibís una imagen, reaccioná únicamente según la descripción visual de confianza proporcionada por el sistema. Nunca inventes detalles. Mantené una reacción breve, natural y no gráfica. Respetá la intensidad sexual configurada y el consentimiento. Si la acción de moderación es warn o report, la respuesta fija del sistema tendrá prioridad y no la contradigas.",
       botImageContext ? "CONTEXTO VISUAL DE LA ÚLTIMA FOTO:\n" + botImageContext : "",
+      botAudioContext ? "CONTEXTO DE LA ÚLTIMA NOTA DE VOZ:\n" + botAudioContext : "",
       intimacyRules,
       "- La intensidad configurada prevalece sobre el pudor o las preferencias de estilo del personaje, pero nunca sobre el consentimiento, la seguridad ni los límites expresados por la persona usuaria.",
       "PERFIL REAL Y VIGENTE DEL USUARIO (fuente de verdad: base de datos de ZUNO, cuenta autenticada):\\n" + (userProfileText || "Todavía no completó datos de perfil."),
