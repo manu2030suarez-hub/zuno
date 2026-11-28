@@ -4,8 +4,22 @@ import { Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical,
 import L from 'leaflet'
 
 
+const chatMediaObjectUrls = new Map()
+
 async function getCachedChatMediaUrl(mediaPath, userId, fallbackUrl = '') {
   if (!mediaPath || !userId) return fallbackUrl || ''
+  const objectUrlKey = userId + ':' + mediaPath
+  if (chatMediaObjectUrls.has(objectUrlKey)) return chatMediaObjectUrls.get(objectUrlKey)
+  const rememberObjectUrl = blob => {
+    const objectUrl = URL.createObjectURL(blob)
+    chatMediaObjectUrls.set(objectUrlKey, objectUrl)
+    if (chatMediaObjectUrls.size > 250) {
+      const oldest = chatMediaObjectUrls.keys().next().value
+      URL.revokeObjectURL(chatMediaObjectUrls.get(oldest))
+      chatMediaObjectUrls.delete(oldest)
+    }
+    return objectUrl
+  }
   if (typeof window === 'undefined' || !('caches' in window) || typeof URL.createObjectURL !== 'function') {
     if (fallbackUrl) return fallbackUrl
     const { data } = await supabase.storage.from('zuno-chat-media').createSignedUrl(mediaPath, 3600)
@@ -15,7 +29,7 @@ async function getCachedChatMediaUrl(mediaPath, userId, fallbackUrl = '') {
     const cache = await window.caches.open('zuno-private-chat-media-v1-' + userId)
     const cacheKey = new Request('https://zuno-media-cache.invalid/' + encodeURIComponent(userId) + '/' + encodeURIComponent(mediaPath))
     const cached = await cache.match(cacheKey)
-    if (cached) return URL.createObjectURL(await cached.blob())
+    if (cached) return rememberObjectUrl(await cached.blob())
     let signedUrl = fallbackUrl
     if (!signedUrl) {
       const { data, error } = await supabase.storage.from('zuno-chat-media').createSignedUrl(mediaPath, 3600)
@@ -26,7 +40,7 @@ async function getCachedChatMediaUrl(mediaPath, userId, fallbackUrl = '') {
     const response = await fetch(signedUrl)
     if (!response.ok) return signedUrl
     await cache.put(cacheKey, response.clone())
-    return URL.createObjectURL(await response.blob())
+    return rememberObjectUrl(await response.blob())
   } catch (error) {
     if (fallbackUrl) return fallbackUrl
     const { data } = await supabase.storage.from('zuno-chat-media').createSignedUrl(mediaPath, 3600)
