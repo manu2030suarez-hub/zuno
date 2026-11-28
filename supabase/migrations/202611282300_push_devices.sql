@@ -14,7 +14,12 @@ create index if not exists push_devices_user_idx
 
 alter table public.push_devices enable row level security;
 revoke all on public.push_devices from anon, authenticated;
-grant insert, update, delete on public.push_devices to authenticated;
+grant select, insert, update, delete on public.push_devices to authenticated;
+
+drop policy if exists "Users read their own push devices" on public.push_devices;
+create policy "Users read their own push devices"
+  on public.push_devices for select to authenticated
+  using (auth.uid() = user_id);
 
 drop policy if exists "Users register their own push devices" on public.push_devices;
 create policy "Users register their own push devices"
