@@ -294,13 +294,31 @@ Deno.serve(async (req: Request) => {
     });
     if (!memoryResponse.ok) throw new Error("No pudimos guardar la memoria de la conversación.");
 
-    const saveResponse = await rest(supabaseUrl, secret, "zuno_bot_messages", {
-      method: "POST", headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ conversation_id: conversation.id, sender_type: "bot", body: reply }),
-    });
-    if (!saveResponse.ok) throw new Error("No pudimos guardar la respuesta del bot.");
-    const saved = await saveResponse.json();
-    const botMessages = [saved?.[0]].filter(Boolean);
+    // Simula el tiempo natural de lectura y escritura antes de responder.
+    await new Promise((resolve) => setTimeout(resolve, 900 + Math.floor(Math.random() * 1700)));
+    const replyParts: string[] = [];
+    if (reply.length > 125) {
+      const boundaries = [...reply.matchAll(/(?<=[.!?;,:])\\s+/g)].map((match) => (match.index ?? 0) + match[0].length);
+      const midpoint = Math.floor(reply.length * 0.52);
+      const splitAt = boundaries
+        .filter((index) => index >= 55 && reply.length - index >= 45)
+        .sort((a, b) => Math.abs(a - midpoint) - Math.abs(b - midpoint))[0];
+      if (splitAt) {
+        replyParts.push(reply.slice(0, splitAt).trim(), reply.slice(splitAt).trim());
+      }
+    }
+    if (!replyParts.length) replyParts.push(reply);
+    const botMessages: Record<string, unknown>[] = [];
+    for (let index = 0; index < replyParts.length; index++) {
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, 650 + Math.floor(Math.random() * 550)));
+      const saveResponse = await rest(supabaseUrl, secret, "zuno_bot_messages", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ conversation_id: conversation.id, sender_type: "bot", body: replyParts[index] }),
+      });
+      if (!saveResponse.ok) throw new Error("No pudimos guardar la respuesta del bot.");
+      const saved = await saveResponse.json();
+      if (saved?.[0]) botMessages.push(saved[0]);
+    }
     const imageQuery = String(generated.image_search_query || "").trim().slice(0, 100);
     if (imageQuery && adultIntimacyAllowed) {
       try {
