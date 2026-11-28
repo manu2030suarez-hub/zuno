@@ -2883,13 +2883,13 @@ export default function App() {
       let data, insertError
       if (isBotChat) {
         const result = await supabase.from('zuno_bot_messages').insert({
-          conversation_id: targetConversation.id, sender_type: 'user', body: null,
+          conversation_id: targetConversation.id, sender_type: 'user', body: '🎤 Audio',
           message_type: 'audio', media_path: storedPath
         }).select('id,conversation_id,sender_type,body,created_at,message_type,media_path,delivered_at,read_at,expires_at').single()
         data = result.data; insertError = result.error
       } else {
         const result = await supabase.from('messages').insert({
-          conversation_id: targetConversation.id, sender_id: session.user.id, body: null,
+          conversation_id: targetConversation.id, sender_id: session.user.id, body: '🎤 Audio',
           message_type: 'audio', media_path: storedPath
         }).select('id,conversation_id,sender_id,body,created_at,message_type,media_path,expires_at').single()
         data = result.data; insertError = result.error
@@ -3246,36 +3246,81 @@ export default function App() {
   useEffect(() => {
     if (!session?.user || view !== 'chats') return
     let active = true
-    const refreshBotInbox = async () => {
-      const ids = botChatConversations.map(item => item.id)
-      if (!ids.length) return
-      const [{ data: jobs, error: jobsError }, { data: messages, error: messagesError }] = await Promise.all([
-        supabase.from('zuno_bot_reply_jobs')
-          .select('conversation_id,status,typing_started_at')
-          .in('conversation_id', ids).in('status', ['pending','processing']),
-        supabase.from('zuno_bot_messages')
-          .select('id,conversation_id,sender_type,body,created_at,message_type,delivered_at,read_at')
-          .in('conversation_id', ids).order('created_at', { ascending: false }).limit(500)
-      ])
-      if (!active || jobsError || messagesError) return
-      const typingIds = new Set((jobs || []).filter(job =>
-        job.status === 'processing' && job.typing_started_at &&
-        Date.now() - new Date(job.typing_started_at).getTime() < 90000
-      ).map(job => job.conversation_id))
-      const latestByConversation = {}
-      for (const message of messages || []) {
-        if (!latestByConversation[message.conversation_id]) latestByConversation[message.conversation_id] = message
-      }
-      setBotChatConversations(current => current.map(item => ({
-        ...item,
-        isTyping: typingIds.has(item.id),
-        lastMessage: latestByConversation[item.id] || item.lastMessage || null,
-      })))
+    let refreshing = false
+    const refreshChatsInbox = async () => {
+      if (refreshing) return
+      refreshing = true
+      try {
+        const humanIds = conversations.map(item => item.id)
+        const botIds = botChatConversations.map(item => item.id)
+        const tasks = []
+        if (humanIds.length) tasks.push((async () => {
+          const { data: messages, error } = await supabase.from('messages')
+            .select('id,conversation_id,sender_id,body,created_at,message_type,location_expires_at,expires_at')
+            .in('conversation_id', humanIds).order('created_at', { ascending: false }).limit(500)
+          if (error || !active) return
+          const messageIds = (messages || []).map(message => message.id)
+          const [{ data: hidden }, { data: reads }] = await Promise.all([
+            messageIds.length ? supabase.from('message_hidden_for').select('message_id').eq('user_id', session.user.id).in('message_id', messageIds) : Promise.resolve({ data: [] }),
+            supabase.from('conversation_reads').select('conversation_id,last_read_at').eq('user_id', session.user.id).in('conversation_id', humanIds)
+          ])
+          if (!active) return
+          const hiddenIds = new Set((hidden || []).map(row => row.message_id))
+          const latest = {}
+          for (const message of messages || []) {
+            if ((!message.expires_at || new Date(message.expires_at).getTime() > Date.now()) && !hiddenIds.has(message.id) && !latest[message.conversation_id]) latest[message.conversation_id] = message
+          }
+          const ownIds = Object.values(latest).filter(message => message.sender_id === session.user.id).map(message => message.id)
+          const { data: receipts } = ownIds.length ? await supabase.from('message_receipts').select('message_id,delivered_at,read_at').in('message_id', ownIds).neq('user_id', session.user.id) : { data: [] }
+          if (!active) return
+          const receiptMap = Object.fromEntries((receipts || []).map(row => [row.message_id, row]))
+          setConversations(current => current.map(item => ({
+            ...item,
+            lastMessage: latest[item.id] || null,
+            lastReceipt: latest[item.id] ? receiptMap[latest[item.id].id] || null : null
+          })))
+          const readMap = Object.fromEntries((reads || []).map(row => [row.conversation_id, row.last_read_at]))
+          const counts = {}
+          await Promise.all(humanIds.map(async id => {
+            if (view === 'chat' && activeConversation?.id === id) { counts[id] = 0; return }
+            let query = supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', id).neq('sender_id', session.user.id)
+            if (readMap[id]) query = query.gt('created_at', readMap[id])
+            const { count } = await query
+            counts[id] = count || 0
+          }))
+          if (active) setUnreadCounts(current => ({ ...Object.fromEntries(Object.entries(current).filter(([key]) => key.startsWith('bot:'))), ...counts }))
+        })())
+        if (botIds.length) tasks.push((async () => {
+          const [{ data: jobs, error: jobsError }, { data: messages, error: messagesError }] = await Promise.all([
+            supabase.from('zuno_bot_reply_jobs').select('conversation_id,status,typing_started_at')
+              .in('conversation_id', botIds).in('status', ['pending','processing']),
+            supabase.from('zuno_bot_messages').select('id,conversation_id,sender_type,body,created_at,message_type,delivered_at,read_at')
+              .in('conversation_id', botIds).order('created_at', { ascending: false }).limit(500)
+          ])
+          if (!active || jobsError || messagesError) return
+          const typingIds = new Set((jobs || []).filter(job => job.status === 'processing' && job.typing_started_at &&
+            Date.now() - new Date(job.typing_started_at).getTime() < 90000).map(job => job.conversation_id))
+          const latest = {}
+          for (const message of messages || []) if (!latest[message.conversation_id]) latest[message.conversation_id] = message
+          setBotChatConversations(current => current.map(item => ({
+            ...item, isTyping: typingIds.has(item.id), lastMessage: latest[item.id] || null
+          })))
+          const botCounts = {}
+          await Promise.all(botIds.map(async id => {
+            if (view === 'bot-chat' && activeBotConversation?.id === id) { botCounts['bot:'+id] = 0; return }
+            const { count } = await supabase.from('zuno_bot_messages').select('id', { count: 'exact', head: true })
+              .eq('conversation_id', id).eq('sender_type', 'bot').is('read_at', null)
+            botCounts['bot:'+id] = count || 0
+          }))
+          if (active) setUnreadCounts(current => ({ ...Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith('bot:'))), ...botCounts }))
+        })())
+        await Promise.all(tasks)
+      } finally { refreshing = false }
     }
-    refreshBotInbox()
-    const timer = window.setInterval(refreshBotInbox, 1800)
+    refreshChatsInbox()
+    const timer = window.setInterval(refreshChatsInbox, 2200)
     return () => { active = false; window.clearInterval(timer) }
-  }, [view, session?.user?.id, botChatConversations.map(item => item.id).join(',')])
+  }, [view, session?.user?.id, conversations.map(item => item.id).join(','), botChatConversations.map(item => item.id).join(','), activeConversation?.id, activeBotConversation?.id])
 
   async function acceptRequiredTerms() {
     if (!session?.user || busy) return
@@ -3777,7 +3822,7 @@ export default function App() {
           <button type="button" role="tab" aria-selected={chatListTab==='archived'} className={chatListTab==='archived'?'active':''} onClick={()=>{setChatListTab('archived');setChatListLimit(10)}}><Archive size={16}/> Archivados <span>{conversations.filter(item=>item.member_one===session.user.id?item.archived_by_one:item.archived_by_two).length+botChatConversations.filter(item=>item.archived_at).length}</span></button>
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
-        <div className="chat-list">{(conversations.filter(item=>chatListTab==='archived'?(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two):!(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two)).length || botChatConversations.filter(item=>chatListTab==='archived'?Boolean(item.archived_at):!item.archived_at).length) ? <>{conversations.filter(item=>chatListTab==='archived'?(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two):!(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two)).map(item=><div className="chat-list-item" style={{order:-new Date(item.lastMessage?.created_at||item.last_message_at||0).getTime(),display:visibleChatKeys.has('human:'+item.id)?undefined:'none'}} key={item.id} role="button" tabIndex={0} onClick={()=>openChat({...item.person,id:item.member_one===session.user.id?item.member_two:item.member_one})} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openChat({...item.person,id:item.member_one===session.user.id?item.member_two:item.member_one})}}}><span className="chat-list-avatar"><ProfileAvatar person={item.person}/></span><span className="chat-list-name"><strong>{item.person?.display_name||'Miembro de ZUNO'}</strong>{chatListTyping[item.id] ? <small className="chat-list-typing">Está escribiendo…</small> : <small>{item.lastMessage ? (item.lastMessage.message_type==='image'?'📷 Foto':item.lastMessage.message_type==='audio'?'🎤 Audio':item.lastMessage.message_type==='location'?'📍 Ubicación':(item.lastMessage.body||'Mensaje').slice(0,90)) : 'Todavía no hay mensajes' }{item.lastMessage?.sender_id===session.user.id && <span className={'message-ticks '+(item.lastReceipt?.read_at?'is-read':item.lastReceipt?.delivered_at?'is-delivered':'')}>{item.lastReceipt?.delivered_at?'✓✓':'✓'}</span>}</small>}</span>{(unreadCounts[item.id]||0)>0 && <span className="chat-unread-count">{unreadCounts[item.id]}</span>}<span className="chat-row-actions"><button type="button" title="Chatear" aria-label="Chatear" onClick={event=>{event.stopPropagation();openChat({...item.person,id:item.member_one===session.user.id?item.member_two:item.member_one})}}><MessageCircle size={18}/></button><button type="button" title={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} aria-label={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} onClick={async event=>{event.stopPropagation();const side=item.member_one===session.user.id?'one':'two';const {error}=await supabase.from('conversations').update({['archived_by_'+side]:chatListTab!=='archived'}).eq('id',item.id);if(error){setPeopleError('No se pudo actualizar el chat: '+error.message);return}setConversations(current=>current.map(chat=>chat.id===item.id?{...chat,['archived_by_'+side]:chatListTab!=='archived'}:chat))}}>{chatListTab==='archived'?<ArchiveRestore size={18}/>:<Archive size={18}/>}</button><button type="button" title="Borrar chat" aria-label="Borrar chat" onClick={async event=>{event.stopPropagation();const side=item.member_one===session.user.id?'one':'two';const {error}=await supabase.from('conversations').update({['deleted_by_'+side]:true}).eq('id',item.id);if(error){setPeopleError('No se pudo borrar: '+error.message);return}setConversations(current=>current.filter(chat=>chat.id!==item.id))}}><Trash2 size={18}/></button></span></div>)}{botChatConversations.filter(item=>chatListTab==='archived'?Boolean(item.archived_at):!item.archived_at).map(item=><div className="chat-list-item" style={{order:-new Date(item.lastMessage?.created_at||item.updated_at||0).getTime(),display:visibleChatKeys.has('bot:'+item.id)?undefined:'none'}} key={'bot-chat-'+item.id} role="button" tabIndex={0} onClick={()=>openBotChat(item.bot)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openBotChat(item.bot)}}}><span className="chat-list-avatar"><span className="bot-chat-avatar"><Sparkles size={18}/></span></span><span className="chat-list-name"><strong>{item.bot.display_name}</strong>{item.isTyping ? <small className="chat-list-typing">Está escribiendo…</small> : <small><span>Bot de ZUNO · </span>{item.lastMessage ? (item.lastMessage.sender_type==='user'?'Vos: ':'')+(item.lastMessage.body|| (item.lastMessage.message_type==='image'?'📷 Foto':item.lastMessage.message_type==='audio'?'🎤 Audio':'Mensaje')).slice(0,90) : 'Todavía no hay mensajes'}{item.lastMessage?.sender_type==='user' && <span className={'message-ticks '+(item.lastMessage.read_at?'is-read':item.lastMessage.delivered_at?'is-delivered':'')}>{item.lastMessage.delivered_at?'✓✓':'✓'}</span>}</small>}</span><span className="chat-row-actions"><button type="button" title="Abrir conversación" aria-label="Abrir conversación" onClick={event=>{event.stopPropagation();openBotChat(item.bot)}}><MessageCircle size={18}/></button><button type="button" title={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} aria-label={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} onClick={async event=>{event.stopPropagation();const archivedAt=chatListTab==='archived'?null:new Date().toISOString();const {error}=await supabase.from('zuno_bot_conversations').update({archived_at:archivedAt}).eq('id',item.id).eq('user_id',session.user.id);if(error){setPeopleError('No se pudo actualizar el chat: '+error.message);return}setBotChatConversations(current=>current.map(chat=>chat.id===item.id?{...chat,archived_at:archivedAt}:chat))}}>{chatListTab==='archived'?<ArchiveRestore size={18}/>:<Archive size={18}/>}</button><button type="button" title="Borrar chat" aria-label="Borrar chat" onClick={async event=>{event.stopPropagation();if(!window.confirm('¿Eliminar esta conversación?'))return;const {error}=await supabase.from('zuno_bot_conversations').update({deleted_at:new Date().toISOString()}).eq('id',item.id).eq('user_id',session.user.id);if(error){setPeopleError('No se pudo borrar: '+error.message);return}setBotChatConversations(current=>current.filter(chat=>chat.id!==item.id))}}><Trash2 size={18}/></button></span></div>)}{orderedChatKeys.length > chatListLimit && chatListTab === 'messages' && <div className="chat-list-load-more"><button type="button" className="refresh-btn" onClick={()=>setChatListLimit(limit=>limit+10)}>Mostrar más</button></div>}</> : <div className="connections-empty chat-empty-state"><strong>{chatListTab==='archived'?'No hay mensajes archivados':'No hay chats'}</strong><span>{chatListTab==='archived'?'Los chats que archives aparecerán acá.':'Cuando quieras, podés iniciar una conversación con cualquier persona.'}</span>{chatListTab==='messages' && <button type="button" className="refresh-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir personas</button>}</div>}</div>
+        <div className="chat-list">{(conversations.filter(item=>chatListTab==='archived'?(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two):!(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two)).length || botChatConversations.filter(item=>chatListTab==='archived'?Boolean(item.archived_at):!item.archived_at).length) ? <>{conversations.filter(item=>chatListTab==='archived'?(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two):!(item.member_one===session.user.id?item.archived_by_one:item.archived_by_two)).map(item=><div className="chat-list-item" style={{order:-new Date(item.lastMessage?.created_at||item.last_message_at||0).getTime(),display:visibleChatKeys.has('human:'+item.id)?undefined:'none'}} key={item.id} role="button" tabIndex={0} onClick={()=>openChat({...item.person,id:item.member_one===session.user.id?item.member_two:item.member_one})} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openChat({...item.person,id:item.member_one===session.user.id?item.member_two:item.member_one})}}}><span className="chat-list-avatar"><ProfileAvatar person={item.person}/></span><span className="chat-list-name"><strong>{item.person?.display_name||'Miembro de ZUNO'}</strong>{chatListTyping[item.id] ? <small className="chat-list-typing">Está escribiendo…</small> : <small>{item.lastMessage ? (item.lastMessage.message_type==='image'?'📷 Foto':item.lastMessage.message_type==='audio'?'🎤 Audio':item.lastMessage.message_type==='location'?'📍 Ubicación':(item.lastMessage.body||'Mensaje').slice(0,90)) : 'Todavía no hay mensajes' }{item.lastMessage?.sender_id===session.user.id && <span className={'message-ticks '+(item.lastReceipt?.read_at?'is-read':item.lastReceipt?.delivered_at?'is-delivered':'')}>{item.lastReceipt?.delivered_at?'✓✓':'✓'}</span>}</small>}</span>{(unreadCounts[item.id]||0)>0 && <span className="chat-unread-count">{unreadCounts[item.id]}</span>}<span className="chat-row-actions"><button type="button" title="Chatear" aria-label="Chatear" onClick={event=>{event.stopPropagation();openChat({...item.person,id:item.member_one===session.user.id?item.member_two:item.member_one})}}><MessageCircle size={18}/></button><button type="button" title={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} aria-label={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} onClick={async event=>{event.stopPropagation();const side=item.member_one===session.user.id?'one':'two';const {error}=await supabase.from('conversations').update({['archived_by_'+side]:chatListTab!=='archived'}).eq('id',item.id);if(error){setPeopleError('No se pudo actualizar el chat: '+error.message);return}setConversations(current=>current.map(chat=>chat.id===item.id?{...chat,['archived_by_'+side]:chatListTab!=='archived'}:chat))}}>{chatListTab==='archived'?<ArchiveRestore size={18}/>:<Archive size={18}/>}</button><button type="button" title="Borrar chat" aria-label="Borrar chat" onClick={async event=>{event.stopPropagation();const side=item.member_one===session.user.id?'one':'two';const {error}=await supabase.from('conversations').update({['deleted_by_'+side]:true}).eq('id',item.id);if(error){setPeopleError('No se pudo borrar: '+error.message);return}setConversations(current=>current.filter(chat=>chat.id!==item.id))}}><Trash2 size={18}/></button></span></div>)}{botChatConversations.filter(item=>chatListTab==='archived'?Boolean(item.archived_at):!item.archived_at).map(item=><div className="chat-list-item" style={{order:-new Date(item.lastMessage?.created_at||item.updated_at||0).getTime(),display:visibleChatKeys.has('bot:'+item.id)?undefined:'none'}} key={'bot-chat-'+item.id} role="button" tabIndex={0} onClick={()=>openBotChat(item.bot)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openBotChat(item.bot)}}}><span className="chat-list-avatar"><span className="bot-chat-avatar"><Sparkles size={18}/></span></span><span className="chat-list-name"><strong>{item.bot.display_name}</strong>{item.isTyping ? <small className="chat-list-typing">Está escribiendo…</small> : <small><span>Bot de ZUNO · </span>{item.lastMessage ? (item.lastMessage.sender_type==='user'?'Vos: ':'')+(item.lastMessage.body|| (item.lastMessage.message_type==='image'?'📷 Foto':item.lastMessage.message_type==='audio'?'🎤 Audio':'Mensaje')).slice(0,90) : 'Todavía no hay mensajes'}{item.lastMessage?.sender_type==='user' && <span className={'message-ticks '+(item.lastMessage.read_at?'is-read':item.lastMessage.delivered_at?'is-delivered':'')}>{item.lastMessage.delivered_at?'✓✓':'✓'}</span>}</small>}</span>{(unreadCounts['bot:'+item.id]||0)>0 && <span className="chat-unread-count">{unreadCounts['bot:'+item.id]}</span>}<span className="chat-row-actions"><button type="button" title="Abrir conversación" aria-label="Abrir conversación" onClick={event=>{event.stopPropagation();openBotChat(item.bot)}}><MessageCircle size={18}/></button><button type="button" title={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} aria-label={chatListTab==='archived'?'Restaurar chat':'Archivar chat'} onClick={async event=>{event.stopPropagation();const archivedAt=chatListTab==='archived'?null:new Date().toISOString();const {error}=await supabase.from('zuno_bot_conversations').update({archived_at:archivedAt}).eq('id',item.id).eq('user_id',session.user.id);if(error){setPeopleError('No se pudo actualizar el chat: '+error.message);return}setBotChatConversations(current=>current.map(chat=>chat.id===item.id?{...chat,archived_at:archivedAt}:chat))}}>{chatListTab==='archived'?<ArchiveRestore size={18}/>:<Archive size={18}/>}</button><button type="button" title="Borrar chat" aria-label="Borrar chat" onClick={async event=>{event.stopPropagation();if(!window.confirm('¿Eliminar esta conversación?'))return;const {error}=await supabase.from('zuno_bot_conversations').update({deleted_at:new Date().toISOString()}).eq('id',item.id).eq('user_id',session.user.id);if(error){setPeopleError('No se pudo borrar: '+error.message);return}setBotChatConversations(current=>current.filter(chat=>chat.id!==item.id))}}><Trash2 size={18}/></button></span></div>)}{orderedChatKeys.length > chatListLimit && chatListTab === 'messages' && <div className="chat-list-load-more"><button type="button" className="refresh-btn" onClick={()=>setChatListLimit(limit=>limit+10)}>Mostrar más</button></div>}</> : <div className="connections-empty chat-empty-state"><strong>{chatListTab==='archived'?'No hay mensajes archivados':'No hay chats'}</strong><span>{chatListTab==='archived'?'Los chats que archives aparecerán acá.':'Cuando quieras, podés iniciar una conversación con cualquier persona.'}</span>{chatListTab==='messages' && <button type="button" className="refresh-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir personas</button>}</div>}</div>
       </section><ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={String(profile?.username||'').trim().toLowerCase()==='manu.german'} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer></main>
   )
   if (session?.user && view === 'admin' && String(profile?.username||'').trim().toLowerCase() === 'manu.german' && !adminVerificationComplete) {
