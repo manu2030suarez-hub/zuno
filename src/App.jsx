@@ -1728,7 +1728,7 @@ export default function App() {
         activityStatusByUser=(matches||[]).reduce((acc,row)=>{acc[row.user_id]=row.activity_status || null;return acc},{})
         if (!discoveryIds.length) discoveryIds = []
       }
-      let profileQuery=supabase.from('profiles').select('id, display_name, username, bio, avatar_url, zuno_verified, city, region, interests, looking_for, show_location, show_online, show_distance, created_at').neq('id', session.user.id).order('created_at', { ascending: false }).limit(100)
+      let profileQuery=supabase.from('profiles').select('id, display_name, username, bio, avatar_url, zuno_verified, city, region, interests, looking_for, show_location, show_online, show_distance, last_seen_at, created_at').neq('id', session.user.id).order('created_at', { ascending: false }).limit(100)
       if (discoveryIds) profileQuery=profileQuery.in('id',discoveryIds)
       const { data, error: listError } = await profileQuery
       if (!active) return
@@ -1759,7 +1759,7 @@ export default function App() {
           ...person,
           approximateDistanceKm:distanceByUser[person.id] ?? null,
           onlineRecently:onlineRecentlyByUser[person.id]===true,
-          activityStatus:person.show_online ? activityStatusByUser[person.id] : null,
+          activityStatus:person.show_online ? (person.last_seen_at ? (Date.now() - new Date(person.last_seen_at).getTime() <= 5*60*1000 ? 'active' : Date.now() - new Date(person.last_seen_at).getTime() <= 24*60*60*1000 ? 'recent' : 'offline') : activityStatusByUser[person.id] || 'offline') : null,
           photos: photosByUser[person.id] || [],
           visibleCity: person.show_location ? [person.city, person.region].filter(Boolean).join(', ') : ''
         }))
@@ -1783,7 +1783,9 @@ export default function App() {
             photos: bot.avatar_url ? [{ url: bot.avatar_url }] : [],
             visibleCity: [bot.neighborhood,bot.city].filter(Boolean).join(', '),
             show_location: false,
-            show_online: false,
+            show_online: true,
+            activityStatus: 'active',
+            last_seen_at: null,
             zuno_verified: false,
             created_at: bot.created_at
           })}).filter(bot => {
@@ -3870,9 +3872,9 @@ export default function App() {
               
             </div>
             <div className="person-info">
-              <div className="person-title-row"><div className="person-title-identity"><h3>{person.display_name || 'Usuario ZUNO'} {person.zuno_verified && <span className="verified-dot" title="Cuenta verificada">✓</span>}</h3>{person.isBot && <span className="zuno-bot-badge"><Sparkles size={12}/> Bot de ZUNO</span>}</div><button type="button" className={`favorite-btn ${(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'is-favorite' : ''}`} aria-label={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'Quitar de favoritos' : 'Agregar a favoritos'} title={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'Quitar de favoritos' : 'Agregar a favoritos'} disabled={favoriteBusy === person.id} onClick={event=>{event.stopPropagation();person.isBot ? toggleBotFavorite(person) : toggleFavorite(person.id)}}><Heart size={18} fill={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'currentColor' : 'none'}/></button></div>
+              <div className="person-title-row"><div className="person-title-identity"><h3>{person.display_name || 'Usuario ZUNO'} {person.zuno_verified && <span className="verified-dot" title="Cuenta verificada">✓</span>}</h3></div><button type="button" className={`favorite-btn ${(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'is-favorite' : ''}`} aria-label={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'Quitar de favoritos' : 'Agregar a favoritos'} title={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'Quitar de favoritos' : 'Agregar a favoritos'} disabled={favoriteBusy === person.id} onClick={event=>{event.stopPropagation();person.isBot ? toggleBotFavorite(person) : toggleFavorite(person.id)}}><Heart size={18} fill={(person.isBot ? botFavoriteIds : favoriteIds).includes(person.id) ? 'currentColor' : 'none'}/></button></div>
               {person.show_distance && person.approximateDistanceKm!==null && person.approximateDistanceKm!==undefined && <p className="person-distance-label"><MapPin size={12}/> A {formatApproxDistance(person.approximateDistanceKm)}</p>}
-              {person.show_online && person.activityStatus && <p className={`person-online-label ${person.activityStatus}`}><span/> {person.activityStatus === 'active' ? 'Activo ahora' : person.activityStatus === 'recent' ? 'En línea recientemente' : 'Desconectado'}</p>}
+              {person.show_online && person.activityStatus && <p className={`person-online-label ${person.activityStatus}`}><span/> {person.isBot || person.activityStatus === 'active' ? 'Activo ahora' : person.activityStatus === 'offline' ? 'Desconectado' : person.last_seen_at ? (()=>{const mins=Math.max(1,Math.floor((Date.now()-new Date(person.last_seen_at).getTime())/60000));return mins<60?`Activo hace ${mins} ${mins===1?'minuto':'minutos'}`:`Activo hace ${Math.floor(mins/60)} ${Math.floor(mins/60)===1?'hora':'horas'}`})() : 'Activo recientemente'}</p>}
               <div className="person-card-actions"><button type="button" className="chat-start-btn" onClick={event=>{event.stopPropagation();person.isBot ? openBotChat(person) : openChat(person)}}><MessageCircle size={15}/> Chatear</button>{!person.isBot && <ConnectionAction personId={person.id} currentUserId={session.user.id} rows={connectionRows} busy={connectionBusy} onSend={sendConnectionRequest} onRespond={respondToConnection}/>}</div>
             </div>
           </article>)}</div>
