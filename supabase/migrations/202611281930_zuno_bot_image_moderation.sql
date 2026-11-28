@@ -62,6 +62,7 @@ declare
   v_path text;
   v_existing public.zuno_bot_image_reviews%rowtype;
   v_count integer := 0;
+  v_warned boolean := false;
   v_action text;
   v_id uuid;
 begin
@@ -95,7 +96,8 @@ begin
     return;
   end if;
 
-  select count(*)::integer into v_count
+  select count(*)::integer, coalesce(bool_or(r.action = 'warn'),false)
+    into v_count, v_warned
   from public.zuno_bot_image_reviews r
   where r.conversation_id = p_conversation_id
     and r.classification in ('explicit_adult','suggestive','possible_minor');
@@ -106,10 +108,10 @@ begin
     v_action := 'neutral';
   elsif p_classification = 'possible_minor' then
     v_action := 'report';
-  elsif coalesce(p_sexual_intensity, 'normal') = 'poco' and v_count = 0 then
-    v_action := 'warn';
-  elsif coalesce(p_sexual_intensity, 'normal') = 'poco' then
+  elsif v_warned then
     v_action := 'report';
+  elsif coalesce(p_sexual_intensity, 'normal') = 'poco' then
+    v_action := 'warn';
   elsif coalesce(p_adult_allowed, false) then
     v_action := 'react';
   else
