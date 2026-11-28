@@ -38,6 +38,9 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Add Firebase Android configuration
+        run: cp google-services.json android/app/google-services.json
+
       - name: Sync Capacitor
         run: npx cap sync android
 
