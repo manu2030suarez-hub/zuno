@@ -3,10 +3,10 @@ begin;
 
 create table if not exists public.zuno_bot_image_reviews (
   id uuid primary key default gen_random_uuid(),
-  conversation_id uuid not null references public.zuno_bot_conversations(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
-  bot_id uuid not null references public.zuno_bots(id) on delete cascade,
-  message_id uuid not null unique references public.zuno_bot_messages(id) on delete cascade,
+  conversation_id uuid not null,
+  user_id uuid not null,
+  bot_id uuid not null,
+  message_id uuid not null unique,
   media_path text not null,
   classification text not null check (classification in ('explicit_adult','suggestive','non_intimate','possible_minor','uncertain')),
   visual_summary text not null default '',
@@ -155,12 +155,12 @@ begin
   select r.id, null::uuid, r.user_id,
     case when r.classification = 'possible_minor' then 'Imagen posiblemente asociada a una persona menor de edad'
          else 'Envío reiterado de imágenes íntimas a un bot' end,
-    'Bot: ' || b.display_name || '. Clasificación automática: ' || r.classification ||
+    'Bot: ' || coalesce(b.display_name,'Bot eliminado') || '. Clasificación automática: ' || r.classification ||
       case when r.visual_summary <> '' then '. Descripción neutral: ' || r.visual_summary else '' end,
     r.status, r.created_at, 'moderacion'::text, 'Moderación automática de ZUNO'::text,
     p.username::text, p.display_name::text, true, r.message_id, r.media_path, b.display_name, r.classification
   from public.zuno_bot_image_reviews r
-  join public.zuno_bots b on b.id = r.bot_id
+  left join public.zuno_bots b on b.id = r.bot_id
   left join public.profiles p on p.id = r.user_id
   where r.action = 'report' and (p_status is null or r.status = p_status)
   order by r.created_at desc
