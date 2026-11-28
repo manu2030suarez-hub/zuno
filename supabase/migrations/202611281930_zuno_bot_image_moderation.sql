@@ -25,6 +25,24 @@ alter table public.zuno_bot_image_reviews enable row level security;
 revoke all on public.zuno_bot_image_reviews from public, anon, authenticated;
 grant all on public.zuno_bot_image_reviews to service_role;
 
+-- Owners of bot conversations and authorized administrators can open the private image
+-- only through short-lived signed URLs; no public bucket access is introduced.
+drop policy if exists "Bot chat owners and admins can view bot chat media" on storage.objects;
+create policy "Bot chat owners and admins can view bot chat media"
+on storage.objects for select to authenticated
+using (
+  bucket_id = 'zuno-chat-media'
+  and (
+    exists (
+      select 1
+      from public.zuno_bot_messages m
+      join public.zuno_bot_conversations c on c.id = m.conversation_id
+      where m.media_path = name and c.user_id = auth.uid()
+    )
+    or public.zuno_is_admin()
+  )
+);
+
 create or replace function public.zuno_record_bot_image_review(
   p_conversation_id uuid,
   p_user_id uuid,
