@@ -1883,10 +1883,17 @@ export default function App() {
         if (ids.length) {
           const { data: photoRows, error: photoError } = await supabase.from('profile_photos').select('id,user_id,storage_path,sort_order').in('user_id', ids).order('sort_order')
           if (!photoError && photoRows?.length) {
-            const signedRows = await Promise.all(photoRows.map(async photo => ({ ...photo, url: await getCachedProfilePhotoUrl(photo.storage_path, session.user.id) })))
+            const firstPhotoRows = []
+            const seenPhotoUsers = new Set()
+            for (const photo of photoRows) {
+              if (!seenPhotoUsers.has(photo.user_id)) {
+                seenPhotoUsers.add(photo.user_id)
+                firstPhotoRows.push(photo)
+              }
+            }
+            const signedRows = await Promise.all(firstPhotoRows.map(async photo => ({ ...photo, url: await getCachedProfilePhotoUrl(photo.storage_path, session.user.id) })))
             photosByUser = signedRows.reduce((groups, photo) => {
-              if (!groups[photo.user_id]) groups[photo.user_id] = []
-              if (photo.url) groups[photo.user_id].push(photo)
+              if (photo.url) groups[photo.user_id] = [photo]
               return groups
             }, {})
           }
@@ -3679,6 +3686,11 @@ export default function App() {
     setPrivateAlbumMessage('')
     if(person.isBot){setSelectedProfile(selected);setView('detail');return}
     if(!isOwn && session?.user){
+      const {data:publicPhotoRows,error:publicPhotoError}=await supabase.from('profile_photos').select('id,storage_path,sort_order').eq('user_id',person.id).order('sort_order')
+      if(!publicPhotoError && publicPhotoRows?.length) {
+        selected.photos=await Promise.all(publicPhotoRows.map(async photo=>({...photo,url:await getCachedProfilePhotoUrl(photo.storage_path,session.user.id)})))
+        selected.photos=selected.photos.filter(photo=>photo.url)
+      }
       const {data:request,error:requestError}=await supabase.from('private_album_access_requests').select('id,status').eq('requester_id',session.user.id).eq('owner_id',person.id).maybeSingle()
       if(!requestError)setPrivateAlbumRequestStatus(request?.status||'')
       if(request?.status==='approved'){
