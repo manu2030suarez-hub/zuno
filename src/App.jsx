@@ -2178,29 +2178,46 @@ export default function App() {
     setActiveBotConversation({...conversation,bot});activeBotConversationRef.current={...conversation,bot};setBotChatMessages(displayMessages);setShowEphemeralMenu(false);setChatBusy(false);setView('bot-chat')
   }
 
-  async function sendBotChatImage(event) {
+  function sendBotChatImage(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file || !activeBotConversation || chatMediaBusy) return
-    if (!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      setPeopleError('Elegí una imagen JPG, PNG, WEBP o GIF de hasta 10 MB.')
-      return
-    }
+    addChatImages([file])
+  }
+
+  async function sendPreparedBotImages() {
+    if (!activeBotConversation || !chatDraftImages.length || chatMediaBusy) return
     setChatMediaBusy(true); setPeopleError('')
-    const extension = ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[file.type]
-    const path = activeBotConversation.id + '/' + session.user.id + '/' + crypto.randomUUID() + '.' + extension
-    try {
-      const { data:uploaded, error:uploadError } = await supabase.storage.from('zuno-chat-media').upload(path,file,{contentType:file.type,upsert:false})
-      if (uploadError) throw uploadError
-      const { data, error } = await supabase.from('zuno_bot_messages').insert({
-        conversation_id:activeBotConversation.id,sender_type:'user',body:'📷 Foto adjunta',message_type:'image',media_path:uploaded.path
-      }).select('id,sender_type,body,created_at,message_type,media_path,expires_at').single()
-      if (error) { await supabase.storage.from('zuno-chat-media').remove([uploaded.path]); throw error }
-      const { data:signed, error:signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(uploaded.path,3600)
-      if (signedError) throw signedError
-      setBotChatMessages(current=>[...current,{...data,media_url:signed.signedUrl}])
-      setBotIsTyping(false)
-    } catch (error) { setPeopleError('No pudimos enviar la foto. '+(error?.message||'')) }
+    for (const item of chatDraftImages) {
+      let uploadedPath = ''
+      try {
+        const file = await prepareEditedImage(item)
+        uploadedPath = activeBotConversation.id + '/' + session.user.id + '/' + crypto.randomUUID() + '.jpg'
+        const { data: uploaded, error: uploadError } = await supabase.storage.from('zuno-chat-media').upload(uploadedPath, file, { contentType: 'image/jpeg', upsert: false })
+        if (uploadError) throw uploadError
+        const { data, error: insertError } = await supabase.from('zuno_bot_messages').insert({
+          conversation_id: activeBotConversation.id,
+          sender_type: 'user',
+          body: '📷 Foto adjunta',
+          message_type: 'image',
+          media_path: uploaded?.path || uploadedPath
+        }).select('id,sender_type,body,created_at,message_type,media_path,expires_at').single()
+        if (insertError) {
+          await supabase.storage.from('zuno-chat-media').remove([uploadedPath])
+          throw insertError
+        }
+        const { data: signed, error: signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(uploadedPath, 3600)
+        if (signedError) throw signedError
+        setBotChatMessages(current => [...current, { ...data, media_url: signed.signedUrl }])
+      } catch (error) {
+        setPeopleError('No pudimos enviar la foto. ' + (error?.message || ''))
+        break
+      }
+    }
+    setChatDraftImages(current => {
+      current.forEach(item => { if (item.url?.startsWith('blob:')) URL.revokeObjectURL(item.url) })
+      return []
+    })
     setBotIsTyping(false)
     setChatMediaBusy(false)
   }
@@ -3506,7 +3523,8 @@ export default function App() {
       {peopleError && <div className="notice error" role="alert">{peopleError}</div>}
       <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'chat-bubble '+(message.sender_type==='user'?'own':'')} onTouchStart={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current);longPressTimerRef.current=window.setTimeout(()=>setActiveMessageMenu(message.id),550)}} onTouchEnd={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchMove={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchCancel={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onContextMenu={event=>{event.preventDefault();setActiveMessageMenu(message.id)}}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia"/>}{message.message_type==='location'&&<div className="chat-location-message"><MapPin size={20}/><strong>{message.location_label||'Ubicación compartida'}</strong><button type="button" onClick={()=>{setLocationMapTarget({latitude:message.location_latitude,longitude:message.location_longitude,label:message.location_label||'Ubicación compartida'});setLocationMapOpen(true)}}>Ver mapa</button></div>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{message.sender_type==='user'&&<span className={'message-ticks '+(message.read_at?'is-read':message.delivered_at?'is-delivered':'')}>{message.delivered_at?'✓✓':'✓'}</span>}{message.expires_at&&<small className="message-expiry-label"> · Se elimina {new Date(message.expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>}</time>{activeMessageMenu===message.id&&<div className="chat-message-menu"><button type="button" onClick={()=>{if(message.body)navigator.clipboard?.writeText(message.body);setActiveMessageMenu(null)}}>Copiar texto</button><button type="button" onClick={async()=>{const {error}=await supabase.rpc('hide_zuno_bot_message',{p_message_id:message.id});if(error)setPeopleError('No se pudo ocultar el mensaje. '+error.message);else setBotChatMessages(current=>current.filter(item=>item.id!==message.id));setActiveMessageMenu(null)}}>Eliminar para mí</button></div>}</div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
       {botIsTyping && <div className="chat-typing-indicator bot-typing-indicator"><span/><span/><span/> Está escribiendo…</div>}
-      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy}/></label><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
+      {chatDraftImages.length > 0 && <div className="chat-image-editor"><div className="chat-editor-heading"><strong>Prepará tus fotos ({chatDraftImages.length}/5)</strong><span>Se enviarán solo cuando pulses Enviar fotos</span></div><div className="chat-editor-grid">{chatDraftImages.map(item=><div className="chat-editor-card" key={item.id}><div className="chat-editor-preview" onPointerDown={event=>startCropDrag(event,item)} title={item.zoom>1?"Arrastrá para elegir el recorte":"Acercá la imagen para poder moverla"}><img src={item.url} alt="Vista previa" draggable="false" style={{transform:`translate(${(item.offsetX||0)*((item.zoom-1)/(2*item.zoom))*100}%, ${(item.offsetY||0)*((item.zoom-1)/(2*item.zoom))*100}%) rotate(${item.rotation}deg) scale(${item.zoom})`}}/></div><div className="chat-editor-controls"><button type="button" onClick={()=>updateDraftImage(item.id,{rotation:(item.rotation+270)%360})}>↶ Girar</button><button type="button" onClick={()=>updateDraftImage(item.id,{rotation:(item.rotation+90)%360})}>↷</button><label>Recorte <input type="range" min="1" max="2.5" step="0.05" value={item.zoom} onChange={event=>updateDraftImage(item.id,{zoom:Number(event.target.value),offsetX:0,offsetY:0})}/></label><button type="button" className="chat-editor-remove" onClick={()=>removeDraftImage(item.id)}>Quitar</button></div></div>)}</div><button type="button" className="chat-send-images" onClick={sendPreparedBotImages} disabled={chatMediaBusy}>{chatMediaBusy?'Enviando…':`Enviar ${chatDraftImages.length} foto(s)`}</button></div>}
+      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy||chatDraftImages.length>=5}/></label><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
       </section>
       {locationMapOpen && <div className="zuno-location-map-backdrop" role="dialog" aria-modal="true" aria-label="Mapa de ubicación"><div className="zuno-location-map-panel"><header><div><strong>Ubicación en ZUNO</strong><small>{locationMapTarget?.label || 'Ubicación compartida'}</small></div><button type="button" onClick={()=>{setLocationMapOpen(false);setLocationMapTarget(null)}} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={locationMapContainerRef} className="zuno-location-map-canvas"/></div></div>}
     </main>
