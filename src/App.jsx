@@ -2168,9 +2168,8 @@ export default function App() {
     if(messagesError){setChatBusy(false);setPeopleError('No pudimos cargar el chat. '+messagesError.message);return}
 
     const displayMessages = await Promise.all((messages||[]).map(async message => {
-      if (message.message_type !== 'image') return message
-      if (message.external_media_url) return { ...message, media_url:message.external_media_url }
-      if (!message.media_path) return message
+      if (message.message_type === 'image' && message.external_media_url) return { ...message, media_url:message.external_media_url }
+      if (!['image','audio'].includes(message.message_type) || !message.media_path) return message
       const { data:signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(message.media_path,3600)
       return { ...message, media_url:signed?.signedUrl || '' }
     }))
@@ -2266,9 +2265,8 @@ export default function App() {
       ])
       if (!active) return
       const displayMessages = await Promise.all((messages || []).map(async message => {
-        if (message.message_type !== 'image') return message
-        if (message.external_media_url) return { ...message, media_url: message.external_media_url }
-        if (!message.media_path) return message
+        if (message.message_type === 'image' && message.external_media_url) return { ...message, media_url: message.external_media_url }
+        if (!['image','audio'].includes(message.message_type) || !message.media_path) return message
         const { data: signed } = await supabase.storage.from('zuno-chat-media').createSignedUrl(message.media_path, 3600)
         return { ...message, media_url: signed?.signedUrl || '' }
       }))
@@ -2804,7 +2802,8 @@ export default function App() {
   }
 
   async function startChatRecording(event) {
-    if (!activeConversation || isRecording || audioDraft || chatMediaBusy) return
+    const recordingConversation = view === 'bot-chat' ? activeBotConversation : activeConversation
+    if (!recordingConversation || isRecording || audioDraft || chatMediaBusy) return
     event?.preventDefault?.()
     recordingRequestedRef.current = true
     try {
@@ -2860,7 +2859,9 @@ export default function App() {
   }
 
   async function sendChatAudio() {
-    if (!audioDraft || !activeConversation || chatMediaBusy) return
+    const isBotChat = view === 'bot-chat' && Boolean(activeBotConversation)
+    const targetConversation = isBotChat ? activeBotConversation : activeConversation
+    if (!audioDraft || !targetConversation || chatMediaBusy) return
     setChatMediaBusy(true)
     setPeopleError('')
     const mime = audioDraft.mimeType
@@ -2871,33 +2872,46 @@ export default function App() {
       setChatMediaBusy(false)
       return
     }
-    const path = `${activeConversation.id}/${session.user.id}/${crypto.randomUUID()}.${extension}`
+    const path = `${targetConversation.id}/${session.user.id}/${crypto.randomUUID()}.${extension}`
     try {
       const file = new File([audioDraft.blob], `zuno-audio.${extension}`, { type: mime })
       const { data: uploadedAudio, error: uploadError } = await supabase.storage.from('zuno-chat-media').upload(path, file, { contentType: mime, upsert: false })
       if (uploadError) throw uploadError
       const storedPath = uploadedAudio?.path
       if (!storedPath) throw new Error('Supabase no confirmó la ruta del archivo subido.')
-      const { data, error: insertError } = await supabase.from('messages').insert({
-        conversation_id: activeConversation.id,
-        sender_id: session.user.id,
-        body: null,
-        message_type: 'audio',
-        media_path: storedPath
-      }).select('id,conversation_id,sender_id,body,created_at,message_type,media_path,expires_at').single()
+      let data, insertError
+      if (isBotChat) {
+        const result = await supabase.from('zuno_bot_messages').insert({
+          conversation_id: targetConversation.id, sender_type: 'user', body: null,
+          message_type: 'audio', media_path: storedPath
+        }).select('id,conversation_id,sender_type,body,created_at,message_type,media_path,delivered_at,read_at,expires_at').single()
+        data = result.data; insertError = result.error
+      } else {
+        const result = await supabase.from('messages').insert({
+          conversation_id: targetConversation.id, sender_id: session.user.id, body: null,
+          message_type: 'audio', media_path: storedPath
+        }).select('id,conversation_id,sender_id,body,created_at,message_type,media_path,expires_at').single()
+        data = result.data; insertError = result.error
+      }
       if (insertError) {
         await supabase.storage.from('zuno-chat-media').remove([storedPath])
         throw insertError
       }
-      const [displayMessage] = await resolveChatMedia([data])
-      setChatMessages(current => current.some(message => message.id === data.id) ? current : [...current, displayMessage])
+      if (isBotChat) {
+        const { data: signed, error: signedError } = await supabase.storage.from('zuno-chat-media').createSignedUrl(storedPath,3600)
+        if (signedError) throw signedError
+        const displayMessage = { ...data, media_url: signed?.signedUrl || '' }
+        setBotChatMessages(current => current.some(message => message.id === data.id) ? current : [...current, displayMessage])
+      } else {
+        const [displayMessage] = await resolveChatMedia([data])
+        setChatMessages(current => current.some(message => message.id === data.id) ? current : [...current, displayMessage])
+      }
       discardAudioDraft()
     } catch (error) {
       setPeopleError('No pudimos enviar el audio. ' + error.message)
     }
     setChatMediaBusy(false)
   }
-
   function addChatImages(files) {
     const accepted = Array.from(files || [])
     if (!accepted.length) return
@@ -3567,12 +3581,15 @@ export default function App() {
     return <main className="app-shell chat-fullscreen bot-chat-shell">{callOverlay}
       <section className="direct-chat bot-direct-chat"><header className="direct-chat-header bot-chat-header"><button type="button" className="logout-btn" onClick={()=>setView('chats')}>← Volver</button><ProfileAvatar person={bot} className="chat-header-avatar"/><div className="chat-header-person"><strong>{bot.display_name}</strong><small>Bot de ZUNO</small></div><div className="chat-call-actions"><button type="button" className="chat-call-button" title="Llamada de voz" aria-label="Llamada de voz" onClick={()=>botUnavailableAction('audio')}><Phone size={19}/></button><button type="button" className="chat-call-button" title="Videollamada" aria-label="Videollamada" onClick={()=>botUnavailableAction('video')}><Video size={19}/></button></div><div className="ephemeral-settings"><button type="button" className={'logout-btn '+(activeBotConversation.ephemeral_duration_minutes?'ephemeral-active':'')} onClick={()=>setShowEphemeralMenu(value=>!value)}><span>◷</span> {activeBotConversation.ephemeral_duration_minutes ? 'Mensajes efímeros' : 'Mensajes normales'}</button>{showEphemeralMenu && <div className="ephemeral-menu"><strong>Desaparición de mensajes</strong><p>Los mensajes nuevos se eliminarán para vos cuando venza el plazo.</p>{[{value:0,label:'Desactivado'},{value:10,label:'Después de 10 minutos'},{value:60,label:'Después de 1 hora'},{value:1440,label:'Después de 24 horas'},{value:10080,label:'Después de 7 días'}].map(option=><button key={option.value} type="button" disabled={ephemeralBusy} className={activeBotConversation.ephemeral_duration_minutes===option.value?'selected':''} onClick={()=>changeBotEphemeralDuration(option.value)}>{option.label}{activeBotConversation.ephemeral_duration_minutes===option.value?' ✓':''}</button>)}</div>}</div></header>
       {peopleError && <div className="notice error" role="alert">{peopleError}</div>}
-      <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'chat-bubble '+(message.sender_type==='user'?'own':'')} onTouchStart={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current);longPressTimerRef.current=window.setTimeout(()=>setActiveMessageMenu(message.id),550)}} onTouchEnd={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchMove={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchCancel={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onContextMenu={event=>{event.preventDefault();setActiveMessageMenu(message.id)}}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia"/>}{message.message_type==='location'&&<div className="chat-location-message"><MapPin size={20}/><strong>{message.location_label||'Ubicación compartida'}</strong><button type="button" onClick={()=>{setLocationMapTarget({latitude:message.location_latitude,longitude:message.location_longitude,label:message.location_label||'Ubicación compartida'});setLocationMapOpen(true)}}>Ver mapa</button></div>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{message.sender_type==='user'&&<span className={'message-ticks '+(message.read_at?'is-read':message.delivered_at?'is-delivered':'')}>{message.delivered_at?'✓✓':'✓'}</span>}{message.expires_at&&<small className="message-expiry-label"> · Se elimina {new Date(message.expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>}</time>{activeMessageMenu===message.id&&<div className="chat-message-menu"><button type="button" onClick={()=>{if(message.body)navigator.clipboard?.writeText(message.body);setActiveMessageMenu(null)}}>Copiar texto</button><button type="button" onClick={async()=>{const {error}=await supabase.rpc('hide_zuno_bot_message',{p_message_id:message.id});if(error)setPeopleError('No se pudo ocultar el mensaje. '+error.message);else setBotChatMessages(current=>current.filter(item=>item.id!==message.id));setActiveMessageMenu(null)}}>Eliminar para mí</button></div>}</div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
+      <div className="direct-chat-messages bot-chat-messages" ref={botChatMessagesContainerRef}>{botChatMessages.length?botChatMessages.map(message=><div key={message.id} className={'chat-bubble '+(message.sender_type==='user'?'own':'')} onTouchStart={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current);longPressTimerRef.current=window.setTimeout(()=>setActiveMessageMenu(message.id),550)}} onTouchEnd={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchMove={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onTouchCancel={()=>{if(longPressTimerRef.current)window.clearTimeout(longPressTimerRef.current)}} onContextMenu={event=>{event.preventDefault();setActiveMessageMenu(message.id)}}>{message.message_type==='image'&&message.media_url&&<img className="bot-chat-image" src={message.media_url} alt="Imagen de referencia" onClick={()=>{setChatImageZoom(1);setChatImageFullscreen(message.media_url)}}/>}{message.message_type==='audio'&&message.media_url&&<ChatAudioPlayer src={message.media_url}/ >}{message.message_type==='location'&&<div className="chat-location-message"><MapPin size={20}/><strong>{message.location_label||'Ubicación compartida'}</strong><button type="button" onClick={()=>{setLocationMapTarget({latitude:message.location_latitude,longitude:message.location_longitude,label:message.location_label||'Ubicación compartida'});setLocationMapOpen(true)}}>Ver mapa</button></div>}{message.body&&<span>{message.body}</span>}{message.media_source_url&&<a className="bot-chat-source" href={message.media_source_url} target="_blank" rel="noreferrer">Ver fuente</a>}<time>{new Date(message.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{message.sender_type==='user'&&<span className={'message-ticks '+(message.read_at?'is-read':message.delivered_at?'is-delivered':'')}>{message.delivered_at?'✓✓':'✓'}</span>}{message.expires_at&&<small className="message-expiry-label"> · Se elimina {new Date(message.expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>}</time>{activeMessageMenu===message.id&&<div className="chat-message-menu"><button type="button" onClick={()=>{if(message.body)navigator.clipboard?.writeText(message.body);setActiveMessageMenu(null)}}>Copiar texto</button><button type="button" onClick={async()=>{const {error}=await supabase.rpc('hide_zuno_bot_message',{p_message_id:message.id});if(error)setPeopleError('No se pudo ocultar el mensaje. '+error.message);else setBotChatMessages(current=>current.filter(item=>item.id!==message.id));setActiveMessageMenu(null)}}>Eliminar para mí</button></div>}</div>):<div className="bot-chat-welcome">¡Hola! Ya podés escribirle a {bot.display_name}.</div>}</div>
       {botIsTyping && <div className="chat-typing-indicator bot-typing-indicator"><span/><span/><span/> Está escribiendo…</div>}
       {chatDraftImages.length > 0 && <div className="chat-image-editor"><div className="chat-editor-heading"><strong>Prepará tus fotos ({chatDraftImages.length}/5)</strong><span>Se enviarán solo cuando pulses Enviar fotos</span></div><div className="chat-editor-grid">{chatDraftImages.map(item=><div className="chat-editor-card" key={item.id}><div className="chat-editor-preview" onPointerDown={event=>startCropDrag(event,item)} title={item.zoom>1?"Arrastrá para elegir el recorte":"Acercá la imagen para poder moverla"}><img src={item.url} alt="Vista previa" draggable="false" style={{transform:`translate(${(item.offsetX||0)*((item.zoom-1)/(2*item.zoom))*100}%, ${(item.offsetY||0)*((item.zoom-1)/(2*item.zoom))*100}%) rotate(${item.rotation}deg) scale(${item.zoom})`}}/></div><div className="chat-editor-controls"><button type="button" onClick={()=>updateDraftImage(item.id,{rotation:(item.rotation+270)%360})}>↶ Girar</button><button type="button" onClick={()=>updateDraftImage(item.id,{rotation:(item.rotation+90)%360})}>↷</button><label>Recorte <input type="range" min="1" max="2.5" step="0.05" value={item.zoom} onChange={event=>updateDraftImage(item.id,{zoom:Number(event.target.value),offsetX:0,offsetY:0})}/></label><button type="button" className="chat-editor-remove" onClick={()=>removeDraftImage(item.id)}>Quitar</button></div></div>)}</div><button type="button" className="chat-send-images" onClick={sendPreparedBotImages} disabled={chatMediaBusy}>{chatMediaBusy?'Enviando…':`Enviar ${chatDraftImages.length} foto(s)`}</button></div>}
       {showChatGallery && chatGallery.length > 0 && <div className="chat-gallery-strip"><strong>Fotos que ya enviaste</strong><div>{chatGallery.map(item=><button type="button" key={item.id} onClick={()=>addGalleryImage(item)} disabled={chatDraftImages.length>=5} title="Volver a usar esta foto"><img src={item.url} alt="Foto anterior"/><span>+</span></button>)}</div></div>}
-      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy||chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
+      {audioDraft && <div className="chat-audio-draft"><strong>Escuchá tu audio antes de enviarlo</strong><audio controls preload="metadata" src={audioDraft.url}/><div><button type="button" onClick={discardAudioDraft} disabled={chatMediaBusy}>Eliminar</button><button type="button" onClick={sendChatAudio} disabled={chatMediaBusy}>{chatMediaBusy?'Enviando…':'Enviar audio'}</button></div></div>}
+      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy||chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="button" className={`chat-mic-button ${isRecording?'recording':''}`} title={isRecording?'Soltá para terminar':'Mantené presionado para grabar'} aria-label="Mantener presionado para grabar audio" disabled={!!audioDraft||chatMediaBusy} onPointerDown={startChatRecording} onPointerUp={stopChatRecording} onPointerCancel={stopChatRecording} onContextMenu={event=>event.preventDefault()}><Mic size={19}/></button><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
+      {isRecording && <div className="chat-recording-hint">Grabando… soltá el micrófono para terminar.</div>}
       </section>
+      {chatImageFullscreen && <div className="chat-image-fullscreen" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick={()=>{setChatImageFullscreen(null);setChatImageZoom(1)}} onWheel={event=>{event.preventDefault();event.stopPropagation();setChatImageZoom(value=>Math.max(1,Math.min(4,value+(event.deltaY<0?0.2:-0.2))))}}><button type="button" className="chat-image-fullscreen-close" onClick={()=>{setChatImageFullscreen(null);setChatImageZoom(1)}} aria-label="Cerrar foto"><X size={25}/></button><img src={chatImageFullscreen} alt="Foto del chat ampliada" style={{transform:`scale(${chatImageZoom})`}} onClick={event=>event.stopPropagation()} onTouchStart={event=>{if(event.touches.length===2){event.preventDefault();const dx=event.touches[0].clientX-event.touches[1].clientX;const dy=event.touches[0].clientY-event.touches[1].clientY;chatPinchDistanceRef.current=Math.hypot(dx,dy)}}} onTouchMove={event=>{if(event.touches.length===2&&chatPinchDistanceRef.current){event.preventDefault();const dx=event.touches[0].clientX-event.touches[1].clientX;const dy=event.touches[0].clientY-event.touches[1].clientY;const nextDistance=Math.hypot(dx,dy);setChatImageZoom(value=>Math.max(1,Math.min(4,value*(nextDistance/chatPinchDistanceRef.current))));chatPinchDistanceRef.current=nextDistance}}} onTouchEnd={()=>{chatPinchDistanceRef.current=0}}/> </div>}
       {locationMapOpen && <div className="zuno-location-map-backdrop" role="dialog" aria-modal="true" aria-label="Mapa de ubicación"><div className="zuno-location-map-panel"><header><div><strong>Ubicación en ZUNO</strong><small>{locationMapTarget?.label || 'Ubicación compartida'}</small></div><button type="button" onClick={()=>{setLocationMapOpen(false);setLocationMapTarget(null)}} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={locationMapContainerRef} className="zuno-location-map-canvas"/></div></div>}
     </main>
   }
