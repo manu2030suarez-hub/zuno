@@ -2416,7 +2416,8 @@ export default function App() {
     const currentTarget = locationMapTarget?.id ? (active.find(item => item.id === locationMapTarget.id) || locationMapTarget) : locationMapTarget
     if (currentTarget?.latitude != null && currentTarget?.longitude != null && !currentTarget.id) {
       const point = [Number(currentTarget.latitude), Number(currentTarget.longitude)]
-      L.marker(point).bindPopup(currentTarget.label || 'Ubicación compartida').addTo(layer)
+      const botPinIcon = L.divIcon({className:'zuno-bot-map-pin-wrap',html:'<span class="zuno-bot-map-pin"><span></span></span>',iconSize:[30,42],iconAnchor:[15,40]})
+      L.marker(point,{icon:botPinIcon,zIndexOffset:1000}).bindPopup(currentTarget.label || 'Ubicación compartida').addTo(layer)
       map.setView(point, 16)
     }
     active.forEach(item => {
