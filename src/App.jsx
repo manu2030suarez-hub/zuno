@@ -3231,6 +3231,35 @@ export default function App() {
     return () => { active = false }
   }, [session, view])
   useEffect(() => {
+    if (!session?.user || view !== 'chats') return
+    const channel = supabase.channel('zuno-new-conversations-' + session.user.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, async payload => {
+        const row = payload.new
+        const userId = session.user.id
+        if (row.member_one !== userId && row.member_two !== userId) return
+        const hiddenForMe = row.member_one === userId ? row.deleted_by_one : row.deleted_by_two
+        if (hiddenForMe) return
+        const otherId = row.member_one === userId ? row.member_two : row.member_one
+        const [{ data: person }, { data: latest }] = await Promise.all([
+          supabase.from('profiles').select('id,display_name,username,avatar_url').eq('id', otherId).maybeSingle(),
+          supabase.from('messages').select('id,conversation_id,sender_id,body,created_at,message_type,location_expires_at,expires_at')
+            .eq('conversation_id', row.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        ])
+        if (!person) return
+        let lastReceipt = null
+        if (latest?.sender_id === userId) {
+          const { data } = await supabase.from('message_receipts').select('message_id,delivered_at,read_at')
+            .eq('message_id', latest.id).neq('user_id', userId).maybeSingle()
+          lastReceipt = data || null
+        }
+        setConversations(current => current.some(item => item.id === row.id) ? current : [
+          { ...row, person, lastMessage: latest || null, lastReceipt }, ...current
+        ])
+      }).subscribe()
+    return () => { supabase.removeChannel(channel) }
+  }, [view, session?.user?.id])
+ 
+  useEffect(() => {
     if (!session?.user || view !== 'chats') { setChatListTyping({}); return }
     const channels = conversations.map(conversation => {
       const channel = supabase.channel('zuno-chat-' + conversation.id)
