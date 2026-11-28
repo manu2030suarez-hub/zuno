@@ -38,6 +38,32 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Declare Android runtime permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          permissions = [
+              '    <uses-permission android:name="android.permission.CAMERA" />',
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+              '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+              '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+              '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+              '    <uses-permission android:name="android.permission.VIBRATE" />',
+              '    <uses-feature android:name="android.hardware.camera" android:required="false" />',
+              '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
+          ]
+          missing = [item for item in permissions if item.split(' android:')[0].strip() not in content]
+          if missing:
+              anchor = '    <application'
+              if anchor not in content:
+                  raise SystemExit("No se encontró la etiqueta application en AndroidManifest.xml")
+              content = content.replace(anchor, "\\n".join(missing) + "\\n\\n" + anchor, 1)
+              manifest.write_text(content)
+          PY
+
       - name: Add Firebase Android configuration
         run: cp google-services.json android/app/google-services.json
 
