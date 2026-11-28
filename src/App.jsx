@@ -2216,7 +2216,17 @@ export default function App() {
         return { ...message, media_url: signed?.signedUrl || '' }
       }))
       if (!active) return
-      setBotChatMessages(displayMessages)
+      setBotChatMessages(current => {
+        const unchanged = current.length === displayMessages.length && current.every((message, index) => {
+          const next = displayMessages[index]
+          return message.id === next.id &&
+            message.delivered_at === next.delivered_at &&
+            message.read_at === next.read_at &&
+            message.body === next.body &&
+            message.expires_at === next.expires_at
+        })
+        return unchanged ? current : displayMessages
+      })
       setBotIsTyping((jobs || []).some(job => job.status === 'processing'))
     }
     refreshBotChat()
