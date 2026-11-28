@@ -397,9 +397,9 @@ Deno.serve(async (req: Request) => {
 
     const chatMessages = [
       { role: "system", content: systemPrompt },
-      ...messages.map((message: { sender_type: string; body: string }) => ({
+      ...messages.map((message: { sender_type: string; body: string | null; message_type?: string }) => ({
         role: message.sender_type === "bot" ? "assistant" : "user",
-        content: message.body,
+        content: message.body || (message.message_type === "audio" ? "Envió una nota de voz." : message.message_type === "image" ? "Envió una imagen." : ""),
       })),
     ];
     // Groq ofrece un nivel gratuito y una API compatible con OpenAI.
