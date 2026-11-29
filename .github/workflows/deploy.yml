@@ -1,9 +1,8 @@
-# Story editor branch is deployed to the same GitHub Pages site for web testing.
 name: Deploy ZUNO to GitHub Pages
 
 on:
   push:
-    branches: ['main', 'feature/livekit-host-broadcast', 'feature/instagram-style-story-editor']
+    branches: ['main']
   workflow_dispatch:
 
 permissions:
@@ -12,7 +11,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: 'pages'
+  group: 'pages-production'
   cancel-in-progress: true
 
 jobs:
