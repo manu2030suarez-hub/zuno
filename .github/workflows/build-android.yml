@@ -214,6 +214,23 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Use a single Firebase message receiver
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          if 'xmlns:tools=' not in source:
+              source = source.replace('xmlns:android="http://schemas.android.com/apk/res/android"', 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"', 1)
+          removal = '        <service android:name="io.capawesome.capacitorjs.plugins.firebase.messaging.MessagingService" tools:node="remove" />'
+          if removal not in source:
+              if '</application>' not in source:
+                  raise SystemExit("No se encontró application en AndroidManifest.xml")
+              source = source.replace('</application>', removal + '\\n    </application>', 1)
+          manifest.write_text(source)
+          print("Receptor FCM de Capacitor Firebase retirado; se conserva el receptor de llamadas, que también entrega notificaciones comunes.")
+          PY
+
       - name: Build APK
         working-directory: android
         run: |
