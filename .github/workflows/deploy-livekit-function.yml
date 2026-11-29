@@ -1,4 +1,4 @@
-name: Deploy ZUNO LiveKit token function
+name: Deploy ZUNO LiveKit functions
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy zuno-live-token to Supabase
+    name: Deploy ZUNO LiveKit functions to Supabase
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -19,7 +19,7 @@ jobs:
         with:
           version: latest
 
-      - name: Deploy LiveKit token function
+      - name: Deploy LiveKit functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -28,3 +28,5 @@ jobs:
             exit 1
           fi
           supabase functions deploy zuno-live-token --project-ref tlmrzzcbbogddqkjfjzc --yes
+          supabase functions deploy zuno-live-start --project-ref tlmrzzcbbogddqkjfjzc --yes
+          supabase functions deploy zuno-live-end --project-ref tlmrzzcbbogddqkjfjzc --yes
