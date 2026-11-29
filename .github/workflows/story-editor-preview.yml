@@ -1,0 +1,37 @@
+name: Build ZUNO story editor web preview
+
+on:
+  push:
+    branches: ['feature/instagram-style-story-editor']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 'story-editor-preview'
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Build web preview
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      - name: Upload web preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZUNO-Story-Editor-Web-Preview
+          path: dist/
+          retention-days: 7
