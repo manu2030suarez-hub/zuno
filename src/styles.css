@@ -2690,3 +2690,23 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 
 /* Calculated age shown in Explore without exposing the full birth date. */
 .person-age-label{display:inline-flex;align-items:center;margin-left:7px;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.09);color:var(--muted,#c8bfd4);font-size:12px;font-weight:650;vertical-align:middle}
+
+
+/* Public Instagram-style notes */
+.zuno-notes{margin:0 0 14px;padding:15px 18px 13px;border:1px solid #8f65b54a;border-radius:20px;background:linear-gradient(130deg,#21152ddd,#120e1bea);box-shadow:0 10px 28px #0003}
+.notes-rail{display:flex;align-items:flex-start;gap:13px;overflow-x:auto;padding:3px 2px 8px;scrollbar-width:thin;scrollbar-color:#743b9a transparent}
+.note-create,.public-note-card{display:flex;flex:0 0 76px;min-width:0;flex-direction:column;align-items:center;gap:6px;padding:0;border:0;background:none;color:#e9d8f3;font:600 10px 'DM Sans',sans-serif;text-align:center;cursor:pointer}
+.note-create-bubble,.public-note-bubble{display:grid;place-items:center;box-sizing:border-box;width:66px;height:66px;flex:0 0 66px;padding:7px;border:1px solid #b66bdb80;border-radius:50%;background:linear-gradient(145deg,#3b2451,#21152e);color:#f4b6e9;box-shadow:0 5px 18px #0003}
+.public-note-bubble{border-color:#8f69c9a0;background:linear-gradient(145deg,#49305e,#29203e);color:#fff;font-size:10px;line-height:1.2;overflow:hidden;overflow-wrap:anywhere}
+.public-note-card>span:last-child,.note-create>span:last-child{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.own-public-note .public-note-bubble{border-color:#ed72bd;background:linear-gradient(145deg,#71335f,#3d2450)}
+.note-composer-backdrop{position:fixed;inset:0;z-index:1700;display:grid;place-items:center;padding:18px;background:#07040bd9;backdrop-filter:blur(8px)}
+.note-composer{display:flex;width:min(100%,390px);flex-direction:column;gap:14px;padding:20px;border:1px solid #a66bc477;border-radius:22px;background:linear-gradient(145deg,#24152f,#100d19);box-shadow:0 24px 80px #0009}
+.note-composer-heading{display:flex;align-items:center;justify-content:space-between;color:#fff;font-size:16px}
+.note-composer-heading button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:#ffffff12;color:#fff}
+.note-composer textarea{width:100%;min-height:105px;resize:vertical;box-sizing:border-box;padding:14px;border:1px solid #a56cc477;border-radius:14px;outline:none;background:#100b18;color:#fff;font:500 15px 'DM Sans',sans-serif}
+.note-composer textarea:focus{border-color:#ed6ab9}
+.note-composer-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#bba8ca;font-size:10px}
+.note-composer-footer button{padding:10px 16px;border:0;border-radius:999px;background:linear-gradient(110deg,#e64d9e,#8849df);color:#fff;font-weight:700}
+.note-composer-footer button:disabled{opacity:.45}
+.note-delete-button{align-self:flex-start;padding:5px 0;border:0;background:none;color:#f39ab8;font-size:12px}
