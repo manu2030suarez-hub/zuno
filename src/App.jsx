@@ -835,6 +835,13 @@ export default function App() {
   const [showNoteComposer, setShowNoteComposer] = useState(false)
   const [noteBusy, setNoteBusy] = useState(false)
   const [noteMessage, setNoteMessage] = useState('')
+  const [musicSearchOpen, setMusicSearchOpen] = useState(false)
+  const [musicSearchQuery, setMusicSearchQuery] = useState('')
+  const [musicSearchResults, setMusicSearchResults] = useState([])
+  const [musicSearchLoading, setMusicSearchLoading] = useState(false)
+  const [musicSearchError, setMusicSearchError] = useState('')
+  const [selectedNoteMusic, setSelectedNoteMusic] = useState(null)
+  const [previewNoteMusic, setPreviewNoteMusic] = useState(null)
   const [storyViewer, setStoryViewer] = useState(null)
   const [storyQueue, setStoryQueue] = useState([])
   const [archivedStories, setArchivedStories] = useState([])
@@ -1418,7 +1425,7 @@ export default function App() {
     const loadStories = async () => {
       const [{ data: storyRows, error: storyError }, { data: noteRows, error: noteError }, { data: nearbyRows }] = await Promise.all([
         supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').is('archived_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }),
-        supabase.from('zuno_notes').select('user_id,note_text,created_at,expires_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }),
+        supabase.from('zuno_notes').select('user_id,note_text,created_at,expires_at,music_id,music_title,music_artist,music_url,music_thumbnail,music_license,music_license_url,music_attribution,music_source,music_foreign_landing_url').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }),
         supabase.rpc('get_nearby_map_users', { p_radius_km: 50 })
       ])
       if (!active) return
@@ -1448,19 +1455,51 @@ export default function App() {
     return () => { active = false; supabase.removeChannel(storyChannel); supabase.removeChannel(noteChannel) }
   }, [session?.user?.id, view])
 
+  useEffect(() => {
+    if (!musicSearchOpen) return
+    const query = musicSearchQuery.trim()
+    if (query.length < 2) { setMusicSearchResults([]); setMusicSearchLoading(false); setMusicSearchError(''); return }
+    let active = true
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      setMusicSearchLoading(true); setMusicSearchError('')
+      try {
+        const params = new URLSearchParams({ q: query, page: '1', page_size: '20', license_type: 'commercial', category: 'music', mature: 'false', filter_dead: 'true' })
+        const response = await fetch('https://api.openverse.org/v1/audio/?' + params.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } })
+        if (!response.ok) throw new Error(response.status === 429 ? 'El buscador está recibiendo muchas consultas. Esperá unos segundos y probá de nuevo.' : 'No se pudo buscar música (' + response.status + ').')
+        const payload = await response.json()
+        if (active) setMusicSearchResults((payload.results || []).filter(track => track.url && track.license && ['cc0','by','by-sa','pdm'].includes(String(track.license).toLowerCase())))
+      } catch (error) {
+        if (active && error?.name !== 'AbortError') { setMusicSearchResults([]); setMusicSearchError(error?.message || 'No se pudo conectar con el catálogo musical.') }
+      } finally { if (active) setMusicSearchLoading(false) }
+    }, 850)
+    return () => { active = false; window.clearTimeout(timer); controller.abort() }
+  }, [musicSearchQuery, musicSearchOpen])
+
   async function publishPublicNote(event) {
     event?.preventDefault?.()
     const noteText = noteDraft.trim()
     if (!noteText || !session?.user?.id || noteBusy) return
     setNoteBusy(true); setNoteMessage('')
+    const music = selectedNoteMusic
     const { error } = await supabase.from('zuno_notes').upsert({
       user_id: session.user.id,
       note_text: noteText,
       created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 86400000).toISOString()
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      music_id: music?.id || null,
+      music_title: music?.title || null,
+      music_artist: music?.creator || null,
+      music_url: music?.url || null,
+      music_thumbnail: music?.thumbnail || null,
+      music_license: music?.license || null,
+      music_license_url: music?.license_url || null,
+      music_attribution: music?.attribution || null,
+      music_source: music?.source || null,
+      music_foreign_landing_url: music?.foreign_landing_url || null
     }, { onConflict: 'user_id' })
     if (error) setNoteMessage('No se pudo publicar la nota: ' + error.message)
-    else { setNoteDraft(''); setShowNoteComposer(false); setNoteMessage('¡Tu nota ya está publicada!') }
+    else { setNoteDraft(''); setSelectedNoteMusic(null); setShowNoteComposer(false); setMusicSearchOpen(false); setNoteMessage('¡Tu nota ya está publicada!') }
     setNoteBusy(false)
   }
 
