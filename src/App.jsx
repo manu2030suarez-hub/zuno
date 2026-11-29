@@ -153,7 +153,7 @@ export default function App() {
         if (cancelled) remove?.()
         else removeListener = remove
       })
-      .catch(error => console.error('ZUNO: no se pudieron activar las notificaciones push.', error))
+      .catch(error => { console.error('ZUNO: no se pudieron activar las notificaciones push.', error); window.alert('ZUNO no pudo activar las notificaciones. Detalle: ' + (error?.message || String(error))) })
     return () => {
       cancelled = true
       removeListener?.()
