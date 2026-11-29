@@ -69,7 +69,7 @@ Deno.serve(async (request: Request) => {
     const roomService = new RoomServiceClient(livekitHttpUrl(livekitUrl), livekitApiKey, livekitApiSecret);
     await roomService.createRoom({
       name: roomName,
-      emptyTimeout: 60,
+      emptyTimeout: 300,
       maxParticipants: 100,
     });
     roomCreated = true;
