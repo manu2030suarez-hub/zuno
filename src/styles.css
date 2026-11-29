@@ -2814,3 +2814,7 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .lives-start-modal-actions .lives-start-button{min-height:40px;padding:0 13px;font-size:11px}
 @media(max-width:600px){.discovery-topbar-actions{gap:12px}.discovery-top-notifications{margin-right:6px}.lives-heading{align-items:flex-start;gap:14px}.lives-heading-actions{flex-direction:column;align-items:flex-end;gap:9px}.lives-start-button{min-height:40px;padding:0 13px;font-size:12px}.lives-live-count{font-size:10px}.lives-start-modal-actions{flex-wrap:wrap}}
 @media(max-width:380px){.lives-heading-actions{gap:7px}.lives-start-button{padding:0 10px;font-size:11px}}
+
+
+/* LiveKit host broadcast */
+.lives-broadcast-backdrop{z-index:1200}.lives-broadcast-modal{width:min(560px,calc(100vw - 32px));max-width:560px}.lives-local-preview{width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:16px;background:#08070b;border:1px solid #ffffff20;margin:20px 0 12px}.lives-local-preview video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1)}.lives-camera-hint{color:#aaa2b2;font-size:12px;line-height:1.6;margin:0 0 18px}.lives-end-button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 18px;border:1px solid #f06b7b55;border-radius:11px;background:#a92d4333;color:#ffb2bb;font:700 13px 'DM Sans';cursor:pointer}.lives-end-button:disabled{opacity:.6;cursor:wait}
