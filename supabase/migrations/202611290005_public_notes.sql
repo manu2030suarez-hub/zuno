@@ -13,7 +13,7 @@ grant select, insert, update, delete on public.zuno_notes to authenticated;
 drop policy if exists "Members can read active public notes" on public.zuno_notes;
 create policy "Members can read active public notes"
 on public.zuno_notes for select to authenticated
-using (expires_at > now() and not public.zuno_is_blocked_between(auth.uid(), user_id));
+using (auth.uid() = user_id or (expires_at > now() and not public.zuno_is_blocked_between(auth.uid(), user_id)));
 
 drop policy if exists "Members can create their own public note" on public.zuno_notes;
 create policy "Members can create their own public note"
