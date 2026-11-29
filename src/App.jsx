@@ -965,6 +965,8 @@ export default function App() {
   const [liveStreams, setLiveStreams] = useState([])
   const [liveStreamsLoading, setLiveStreamsLoading] = useState(false)
   const [liveStreamsError, setLiveStreamsError] = useState('')
+  const [liveStartOpen, setLiveStartOpen] = useState(false)
+  const [liveTitleDraft, setLiveTitleDraft] = useState('')
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
   const [profilePhotoFullscreen, setProfilePhotoFullscreen] = useState(false)
   const [showProfileAlbum, setShowProfileAlbum] = useState(false)
@@ -4241,7 +4243,7 @@ export default function App() {
     <main className="app-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="lives-page">
-        <div className="home-heading lives-heading"><div><h1>Personas <span>en vivo.</span></h1><p>Encontrá transmisiones que están ocurriendo ahora.</p></div><span className="lives-live-count"><i/>{liveStreams.length} EN VIVO</span></div>
+        <div className="home-heading lives-heading"><div><h1>Personas <span>en vivo.</span></h1><p>Encontrá transmisiones que están ocurriendo ahora.</p></div><div className="lives-heading-actions"><span className="lives-live-count"><i/>{liveStreams.length} EN VIVO</span><button type="button" className="lives-start-button" onClick={()=>setLiveStartOpen(true)}><Video size={17}/> Iniciar Live</button></div></div>
         {liveStreamsError && <div className="notice error" role="alert">No se pudieron cargar los lives: {liveStreamsError}</div>}
         {liveStreamsLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Buscando transmisiones…</strong></div>
           : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>stream.host&&openMemberProfile(stream.host)}>
@@ -4250,6 +4252,7 @@ export default function App() {
             </button>)}</div>
           : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p><button type="button" className="refresh-btn" onClick={()=>setView('home')}><Compass size={15}/> Explorar ZUNO</button></div>}
       </section>
+      {liveStartOpen && <div className="zuno-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setLiveStartOpen(false)}}><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="lives-start-title"><div className="lives-start-modal-icon"><Video size={25}/></div><div className="zuno-modal-heading"><div><h2 id="lives-start-title">Prepará tu Live</h2><p>Elegí un título para que la gente sepa de qué trata tu transmisión.</p></div><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} aria-label="Cerrar"><X size={18}/></button></div><label htmlFor="lives-title-input">Título del Live</label><input id="lives-title-input" type="text" maxLength={100} value={liveTitleDraft} onChange={event=>setLiveTitleDraft(event.target.value)} placeholder="Ej. Charlando un rato con ustedes"/><div className="lives-provider-note"><span><ShieldCheck size={17}/></span><p><strong>Transmisiones con LiveKit</strong><small>Estamos preparando la conexión segura de cámara y micrófono. La emisión se habilitará cuando terminemos de conectar el servicio gratuito.</small></p></div><div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)}>Cerrar</button><button type="button" className="lives-start-button" disabled={!liveTitleDraft.trim()} onClick={()=>setLiveStartOpen(false)}>Continuar próximamente</button></div></section></div>}
       <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
       <footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
     </main>
