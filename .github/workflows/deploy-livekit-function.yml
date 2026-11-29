@@ -2,6 +2,11 @@ name: Deploy ZUNO LiveKit functions
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'supabase/config.toml'
+      - 'supabase/functions/zuno-live-start/**'
+      - '.github/workflows/deploy-livekit-function.yml'
 
 permissions:
   contents: read
