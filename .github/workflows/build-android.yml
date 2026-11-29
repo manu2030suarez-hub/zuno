@@ -8,6 +8,7 @@ on:
       - notifications-native-reset
       - feature/zuno-lives-directory
       - feature/lives-start-button-spacing
+      - feature/lives-livekit-token
     paths:
       - 'package.json'
       - 'src/**'
