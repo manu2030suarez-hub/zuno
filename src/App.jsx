@@ -4074,6 +4074,7 @@ export default function App() {
     const mediaContainer = liveViewerMediaRef.current
     const attachTrack = track => {
       if (!active || !mediaContainer) return
+      mediaContainer.querySelector('.live-viewer-placeholder')?.remove()
       const element = track.attach()
       element.autoplay = true
       if (element instanceof HTMLVideoElement) {
