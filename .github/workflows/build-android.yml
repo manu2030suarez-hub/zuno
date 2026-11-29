@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - notifications-native-reset
     paths:
       - 'package.json'
       - 'src/**'
