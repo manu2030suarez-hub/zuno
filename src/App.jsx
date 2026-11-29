@@ -1904,10 +1904,6 @@ export default function App() {
         if (!discoveryIds.length) discoveryIds = []
       }
       let ageByUser = {}
-      if (discoveryIds?.length) {
-        const { data: ageRows, error: ageError } = await supabase.rpc('get_discovery_profile_ages', { p_user_ids: discoveryIds })
-        if (!ageError) ageByUser = (ageRows || []).reduce((acc, row) => { acc[row.user_id] = row.age_years; return acc }, {})
-      }
       let profileQuery=supabase.from('profiles').select('id, display_name, username, bio, avatar_url, zuno_verified, city, region, interests, looking_for, show_location, show_online, show_distance, last_seen_at, created_at').neq('id', session.user.id).order('created_at', { ascending: false }).limit(100)
       if (discoveryIds) profileQuery=profileQuery.in('id',discoveryIds)
       const { data, error: listError } = await profileQuery
@@ -1919,6 +1915,10 @@ export default function App() {
         }
         const profiles = data || []
         const ids = profiles.map(person => person.id)
+        if (ids.length) {
+          const { data: ageRows, error: ageError } = await supabase.rpc('get_discovery_profile_ages', { p_user_ids: ids })
+          if (!ageError) ageByUser = (ageRows || []).reduce((acc, row) => { acc[row.user_id] = row.age_years; return acc }, {})
+        }
         let photosByUser = {}
         if (ids.length) {
           const { data: photoRows, error: photoError } = await supabase.from('profile_photos').select('id,user_id,storage_path,sort_order').in('user_id', ids).order('sort_order')
