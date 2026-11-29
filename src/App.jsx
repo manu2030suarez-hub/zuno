@@ -3622,7 +3622,12 @@ export default function App() {
         ])
         setBusy(false)
         if (profileCreateError || birthDateError) setError('La cuenta se creó, pero no pudimos completar el perfil inicial: ' + (profileCreateError?.message || birthDateError?.message || 'error desconocido'))
-        else setMessage('¡Cuenta creada! Tu fecha de nacimiento quedó guardada de forma privada.')
+        else {
+          setProfile({ id: newUserId, display_name: displayName.trim() })
+          setBirthDate(birthDate)
+          setView('home')
+          setMessage('¡Cuenta creada! Tu fecha de nacimiento quedó guardada de forma privada.')
+        }
       }
       return
     }
