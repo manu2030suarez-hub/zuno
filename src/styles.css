@@ -2831,3 +2831,5 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .story-rendered-sticker{position:absolute;z-index:2;transform:translate(-50%,-50%);max-width:85%;padding:7px 11px;border-radius:9px;background:rgba(255,255,255,.94);color:#171923;font-size:16px;font-weight:750;line-height:1.25;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;text-align:center}
 
 .story-viewer-media-stage{position:relative;overflow:hidden}.story-rendered-drawings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.story-rendered-sticker{position:absolute;z-index:2;max-width:85%;white-space:pre-wrap;text-shadow:0 2px 5px #000b;font-weight:800;transform-origin:center;background:rgba(15,15,20,.42);padding:6px 10px;border-radius:8px}
+
+.story-viewer-audio{position:absolute;z-index:3;left:12px;right:12px;bottom:12px;display:grid;gap:4px;padding:8px 10px;border-radius:12px;background:#111827d9;color:#fff}.story-viewer-audio audio{width:100%;height:34px}.story-viewer-audio small{font-size:10px;color:#e5e7eb;overflow-wrap:anywhere}
