@@ -223,11 +223,11 @@ jobs:
       - name: Verify final Android notification manifest
         run: |
           echo "=== MERGED MANIFESTS ==="
-          find app/build/intermediates -type f -name AndroidManifest.xml -print
+          find android/app/build/intermediates -type f -name AndroidManifest.xml -print
           python3 - <<'PY'
           from pathlib import Path
           needles = ('FirebaseMessagingService', 'FirebaseMessagingReceiver', 'POST_NOTIFICATIONS', 'default_notification_channel_id', 'com.google.firebase.messaging')
-          files = list(Path('app/build/intermediates').rglob('AndroidManifest.xml'))
+          files = list(Path('android/app/build/intermediates').rglob('AndroidManifest.xml'))
           for path in files:
               try:
                   content = path.read_text(errors='ignore')
@@ -239,7 +239,7 @@ jobs:
                       if any(n in line for n in needles):
                           print(line.strip())
           PY
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort | tail -n 1)"
           if [ -n "$AAPT" ]; then
             echo "=== APK FIREBASE COMPONENTS ==="
