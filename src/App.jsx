@@ -1472,9 +1472,9 @@ export default function App() {
       } catch (error) {
         if (active && error?.name !== 'AbortError') { setMusicSearchResults([]); setMusicSearchError(error?.message || 'No se pudo conectar con el catálogo musical.') }
       } finally { if (active) setMusicSearchLoading(false) }
-    }, 850)
+    }, 350)
     return () => { active = false; window.clearTimeout(timer); controller.abort() }
-  }, [musicSearchQuery, musicSearchOpen])
+  }, [musicSearchQuery, musicSearchOpen]
 
   async function publishPublicNote(event) {
     event?.preventDefault?.()
