@@ -2780,3 +2780,10 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 @keyframes zunoLiveSpin{to{transform:rotate(360deg)}}
 @keyframes zunoLivePulse{50%{opacity:.4;transform:scale(.82)}}
 @media(max-width:520px){.lives-page{width:min(100% - 22px,1050px);margin-top:20px}.lives-grid{grid-template-columns:1fr 1fr;gap:10px}.live-stream-host{gap:7px;padding:9px}.live-stream-host>.zuno-avatar{width:34px;height:34px;flex-basis:34px}.live-stream-host strong{font-size:11px}.live-stream-host small{font-size:10px}.lives-heading{align-items:flex-start}.lives-live-count{font-size:9px;padding:5px 7px}}
+
+
+/* Notificaciones junto a los filtros en la barra superior */
+.discovery-top-notifications{position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:0 0 38px;border:1px solid #ffffff20;border-radius:11px;background:#211829;color:#f6d7ed;cursor:pointer;transition:background .18s,border-color .18s}
+.discovery-top-notifications:hover{background:#38213b;border-color:#bd68bd88}
+.discovery-top-notifications i{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;padding:0 4px;display:grid;place-items:center;border:2px solid #0c0b10;border-radius:99px;background:#ed4f9d;color:white;font:700 9px 'DM Sans';font-style:normal}
+@media(max-width:520px){.discovery-top-notifications{width:34px;height:34px;flex-basis:34px;border-radius:10px}}
