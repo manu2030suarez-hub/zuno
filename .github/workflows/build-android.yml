@@ -62,7 +62,7 @@ jobs:
               source = source.replace("public class MainActivity extends BridgeActivity {", """public class MainActivity extends BridgeActivity {
               private void createZunoNotificationChannel() {
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                      NotificationChannel channel = new NotificationChannel("zuno_default", "Notificaciones de ZUNO", NotificationManager.IMPORTANCE_HIGH);
+                      NotificationChannel channel = new NotificationChannel("zuno_alerts_v2", "Notificaciones de ZUNO", NotificationManager.IMPORTANCE_HIGH);
                       channel.setDescription("Mensajes y actividad de ZUNO");
                       channel.enableVibration(true);
                       NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -154,7 +154,7 @@ jobs:
               end = content.find('>', content.find(marker))
               if end < 0:
                   raise SystemExit("No se encontró el inicio de application")
-              meta = '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="zuno_default" />'
+              meta = '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="zuno_alerts_v2" />'
               content = content[:end + 1] + "\\n        " + meta + content[end + 1:]
           manifest.write_text(content)
           PY
