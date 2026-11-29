@@ -17,8 +17,6 @@ export async function registerPushNotifications(supabase, userId) {
   if (permission.receive !== 'granted') return null
 
   await FirebaseMessaging.createChannel({ id: 'zuno_default', name: 'Notificaciones de ZUNO', description: 'Avisos y actividad de ZUNO', importance: 4, sound: 'default' })
-  const callPermission = await PhoneCallPushNotification.requestNotificationsPermission()
-  if (callPermission.notifications !== 'granted') console.warn('ZUNO: las notificaciones de llamadas no están habilitadas.')
   await PhoneCallPushNotification.register({
     channelName: 'ZUNO - Llamadas',
     channelDescription: 'Llamadas entrantes de ZUNO',
