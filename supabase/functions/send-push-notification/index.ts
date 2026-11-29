@@ -139,7 +139,12 @@ Deno.serve(async (request) => {
                 'call-id': String(notification.entity_id || ''),
               } : {}),
             },
-            android: { priority: 'HIGH' },
+            android: {
+              priority: 'HIGH',
+              ...(notification.notification_type === 'incoming_call' ? {} : {
+                notification: { channel_id: 'zuno_default' },
+              }),
+            },
           },
         }),
       })
