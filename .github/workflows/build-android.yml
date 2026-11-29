@@ -56,8 +56,8 @@ jobs:
           source = main.read_text()
           registration = "registerPlugin(NotificationSettingsPlugin.class);"
           if registration not in source:
-              source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\\nimport com.zuno.app.NotificationSettingsPlugin;")
-              source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(android.os.Bundle savedInstanceState) {\\n        registerPlugin(NotificationSettingsPlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }")
+              source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport com.zuno.app.NotificationSettingsPlugin;")
+              source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(NotificationSettingsPlugin.class);\n        super.onCreate(savedInstanceState);\n    }")
               main.write_text(source)
           plugin = Path("android/app/src/main/java/com/zuno/app/NotificationSettingsPlugin.java")
           plugin.parent.mkdir(parents=True, exist_ok=True)
