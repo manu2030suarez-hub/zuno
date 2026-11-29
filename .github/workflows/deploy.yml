@@ -1,3 +1,4 @@
+# Story editor branch is deployed to the same GitHub Pages site for web testing.
 name: Deploy ZUNO to GitHub Pages
 
 on:
