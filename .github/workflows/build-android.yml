@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - notifications-native-reset
+      - feature/zuno-lives-directory
     paths:
       - 'package.json'
       - 'src/**'
