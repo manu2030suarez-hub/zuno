@@ -829,6 +829,12 @@ export default function App() {
   const [unreadCounts, setUnreadCounts] = useState({})
   const [notifications, setNotifications] = useState([])
   const [stories, setStories] = useState([])
+  const [storyVisibleCount, setStoryVisibleCount] = useState(10)
+  const [notes, setNotes] = useState([])
+  const [noteDraft, setNoteDraft] = useState('')
+  const [showNoteComposer, setShowNoteComposer] = useState(false)
+  const [noteBusy, setNoteBusy] = useState(false)
+  const [noteMessage, setNoteMessage] = useState('')
   const [storyViewer, setStoryViewer] = useState(null)
   const [storyQueue, setStoryQueue] = useState([])
   const [archivedStories, setArchivedStories] = useState([])
@@ -1410,25 +1416,62 @@ export default function App() {
     if (!session?.user || view !== 'home') return
     let active = true
     const loadStories = async () => {
-      const { data, error: storyError } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').is('archived_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true })
+      const [{ data: storyRows, error: storyError }, { data: noteRows, error: noteError }, { data: nearbyRows }] = await Promise.all([
+        supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').is('archived_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }),
+        supabase.from('zuno_notes').select('user_id,note_text,created_at,expires_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }),
+        supabase.rpc('get_nearby_map_users', { p_radius_km: 50 })
+      ])
       if (!active) return
       if (storyError) { setStoryMessage('No pudimos cargar las historias: ' + storyError.message); return }
-      const rows = data || [], userIds = [...new Set(rows.map(row => row.user_id))]
+      if (noteError) console.warn('No se pudieron cargar las notas:', noteError.message)
+      const rows = storyRows || [], activeNotes = noteRows || []
+      const userIds = [...new Set([...rows.map(row => row.user_id), ...activeNotes.map(row => row.user_id)])]
       const names = await loadStoryPeople(userIds)
       if (session.user.id && !names[session.user.id]) names[session.user.id] = profile || null
+      const proximity = new Map((nearbyRows || []).map(person => [person.user_id, Number(person.approximate_distance_km ?? 999999)]))
       const signed = await Promise.all(rows.map(async row => {
         const { data: link } = await supabase.storage.from('zuno-stories').createSignedUrl(row.media_path, 86400)
-        return { ...row, url: link?.signedUrl || '', owner: names[row.user_id] || null }
+        return { ...row, url: link?.signedUrl || '', owner: names[row.user_id] || null, nearbyDistanceKm: proximity.get(row.user_id) ?? 999999 }
       }))
-      if (active) setStories(signed.filter(row => row.url))
+      const enrichedNotes = activeNotes.map(row => ({ ...row, owner: names[row.user_id] || null, nearbyDistanceKm: proximity.get(row.user_id) ?? 999999 }))
+      if (active) {
+        setStories(signed.filter(row => row.url).sort((x,y) => x.nearbyDistanceKm-y.nearbyDistanceKm || new Date(y.created_at)-new Date(x.created_at)))
+        setNotes(enrichedNotes)
+      }
       const { data: archived } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').eq('user_id', session.user.id).not('archived_at', 'is', null).order('archived_at', { ascending: false })
       const archivedSigned = await Promise.all((archived || []).map(async row => { const { data: link } = await supabase.storage.from('zuno-stories').createSignedUrl(row.media_path, 86400); return { ...row, url: link?.signedUrl || '', owner: profile } }))
       if (active) setArchivedStories(archivedSigned.filter(row => row.url))
     }
     loadStories()
-    const channel = supabase.channel('zuno-stories-' + session.user.id).on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => loadStories()).subscribe()
-    return () => { active = false; supabase.removeChannel(channel) }
+    const storyChannel = supabase.channel('zuno-stories-' + session.user.id).on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => loadStories()).subscribe()
+    const noteChannel = supabase.channel('zuno-notes-' + session.user.id).on('postgres_changes', { event: '*', schema: 'public', table: 'zuno_notes' }, () => loadStories()).subscribe()
+    return () => { active = false; supabase.removeChannel(storyChannel); supabase.removeChannel(noteChannel) }
   }, [session?.user?.id, view])
+
+  async function publishPublicNote(event) {
+    event?.preventDefault?.()
+    const noteText = noteDraft.trim()
+    if (!noteText || !session?.user?.id || noteBusy) return
+    setNoteBusy(true); setNoteMessage('')
+    const { error } = await supabase.from('zuno_notes').upsert({
+      user_id: session.user.id,
+      note_text: noteText,
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString()
+    }, { onConflict: 'user_id' })
+    if (error) setNoteMessage('No se pudo publicar la nota: ' + error.message)
+    else { setNoteDraft(''); setShowNoteComposer(false); setNoteMessage('¡Tu nota ya está publicada!') }
+    setNoteBusy(false)
+  }
+
+  async function deletePublicNote() {
+    if (!session?.user?.id || noteBusy) return
+    setNoteBusy(true)
+    const { error } = await supabase.from('zuno_notes').delete().eq('user_id', session.user.id)
+    if (error) setNoteMessage('No se pudo eliminar la nota: ' + error.message)
+    else setNoteMessage('Eliminaste tu nota.')
+    setNoteBusy(false)
+  }
 
   async function uploadStory(event) {
     const file = event.target.files?.[0]
@@ -4419,17 +4462,35 @@ export default function App() {
     <main className="app-shell">{callOverlay}
       <header className="topbar discovery-topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="discovery-topbar-actions"><span className="verification-badge">{profile?.zuno_verified ? "✓ Cuenta verificada" : "Cuenta no verificada"}</span>{view === "home" && <><button type="button" className="discovery-filter-trigger discovery-top-filter" onClick={()=>setShowDiscoveryFilters(true)} aria-label="Abrir filtros y secciones"><SlidersHorizontal size={17}/> Filtros{discoveryFiltersActive && <span className="filter-active-dot" aria-label="Filtros activos"/>}</button><button type="button" className="discovery-top-refresh" onClick={()=>setPeopleRefresh(value=>value+1)} disabled={peopleLoading} aria-label="Actualizar perfiles"><RefreshCw size={16} className={peopleLoading?"discovery-refresh-icon":""}/> <span>Actualizar</span></button></>}</div></header>
       {view === 'home' && (
+        <>
+        <section className="zuno-notes" aria-label="Notas públicas">
+          <div className="stories-heading"><strong>Notas</strong><span>Visibles para todos · 24 horas</span></div>
+          <div className="notes-rail">
+            <button type="button" className="note-create" onClick={()=>{setNoteMessage('');setNoteDraft('');setShowNoteComposer(true)}}><span className="note-create-bubble"><Pencil size={18}/></span><span>Tu nota</span></button>
+            {notes.filter(note=>note.user_id!==session.user.id).sort((x,y)=>x.nearbyDistanceKm-y.nearbyDistanceKm).map(note=><button type="button" className="public-note-card" key={note.user_id} onClick={()=>note.owner&&openMemberProfile(note.owner)}><span className="public-note-bubble">{note.note_text}</span><span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span></button>)}
+            {notes.filter(note=>note.user_id===session.user.id).map(note=><button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span><span>Tu nota · editar</span></button>)}
+          </div>
+          {noteMessage && <p className="story-feedback">{noteMessage}</p>}
+        </section>
+        {showNoteComposer && <div className="note-composer-backdrop" role="presentation" onClick={()=>setShowNoteComposer(false)}><form className="note-composer" role="dialog" aria-modal="true" aria-label="Crear nota pública" onClick={event=>event.stopPropagation()} onSubmit={publishPublicNote}>
+          <div className="note-composer-heading"><strong>Compartí una nota</strong><button type="button" onClick={()=>setShowNoteComposer(false)} aria-label="Cerrar"><X size={18}/></button></div>
+          <textarea value={noteDraft} onChange={event=>setNoteDraft(event.target.value)} maxLength={60} rows={3} placeholder="¿Qué estás pensando?" autoFocus/>
+          <div className="note-composer-footer"><span>{noteDraft.length}/60 · Visible para todos por 24 horas</span><button type="submit" disabled={!noteDraft.trim()||noteBusy}>{noteBusy?'Publicando…':'Publicar'}</button></div>
+          {notes.some(note=>note.user_id===session.user.id)&&<button type="button" className="note-delete-button" onClick={deletePublicNote} disabled={noteBusy}>Eliminar mi nota</button>}
+          {noteMessage && <p className="story-feedback">{noteMessage}</p>}
+        </form></div>}
         <section className="zuno-stories" aria-label="Historias de 24 horas">
           <div className="stories-heading"><strong>Historias</strong><span>Desaparecen en 24 horas</span></div>
-          <div className="stories-rail">
+          <div className="stories-rail" onScroll={event=>{const el=event.currentTarget;if(el.scrollLeft+el.clientWidth>=el.scrollWidth-100&&storyVisibleCount<stories.length+2)setStoryVisibleCount(value=>Math.min(stories.length+2,value+10))}}>
             <label className="story-create"><span className="story-create-avatar"><ImagePlus size={23}/></span><span>{storyBusy ? 'Subiendo…' : 'Agregar'}</span><input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={uploadStory} disabled={storyBusy}/></label>
             <button type="button" className="story-person story-archive-shortcut" onClick={() => setShowStoryArchive(true)}><span className="story-create-avatar"><Archive size={21}/></span><span>Archivo</span></button>
             {(()=>{const own=stories.filter(story=>story.user_id===session.user.id).sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));if(!own.length)return null;const latest=own[own.length-1];return <button type="button" className="story-person own-story" onClick={()=>openStory(own[0],own)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt="Tus historias"/>}</span><span>Tu historia</span></button>})()}
-            {Array.from(stories.filter(story=>story.user_id!==session.user.id).reduce((groups,story)=>{if(!groups.has(story.user_id))groups.set(story.user_id,{user_id:story.user_id,owner:story.owner,items:[]});groups.get(story.user_id).items.push(story);return groups},new Map()).values()).map(group=>{const items=[...group.items].sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));const latest=items[items.length-1];return <button type="button" className="story-person" key={group.user_id} onClick={()=>openStory(items[0],items)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt={`Historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>}</span><span>{group.owner?.display_name||group.owner?.username||'Usuario'}</span></button>})}
+            {Array.from(stories.filter(story=>story.user_id!==session.user.id).reduce((groups,story)=>{if(!groups.has(story.user_id))groups.set(story.user_id,{user_id:story.user_id,owner:story.owner,items:[],nearbyDistanceKm:story.nearbyDistanceKm});groups.get(story.user_id).items.push(story);return groups},new Map()).values()).sort((a,b)=>a.nearbyDistanceKm-b.nearbyDistanceKm).slice(0,storyVisibleCount).map(group=>{const items=[...group.items].sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));const latest=items[items.length-1];return <button type="button" className="story-person" key={group.user_id} onClick={()=>openStory(items[0],items)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt={`Historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>}</span><span>{group.owner?.display_name||group.owner?.username||'Usuario'}</span></button>})}
 
           </div>
           {storyMessage && <p className="story-feedback">{storyMessage}</p>}
         </section>
+        </>
       )}
       <section className="home-content">
         {view !== 'home' && <div className="home-heading"><div><div className="eyebrow"><span/> {view === 'favorites' ? 'TUS PERSONAS GUARDADAS' : 'TUS CONEXIONES'}</div><h1>{view === 'favorites' ? <>Tus <span>favoritos.</span></> : <>Tus <span>conexiones.</span></>}</h1><p>{view === 'favorites' ? 'Perfiles que guardaste para volver a encontrarlos.' : 'Solicitudes recibidas, enviadas y conexiones aceptadas.'}</p></div><div className="home-actions"><button className="refresh-btn" onClick={()=>setView('home')}><Compass size={16}/> Descubrir</button></div></div>}
