@@ -21,7 +21,7 @@ Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return jsonResponse(405, { error: "Método no permitido." });
 
   try {
-    const accessToken = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+    const accessToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!accessToken) return jsonResponse(401, { error: "Iniciá sesión para continuar." });
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
