@@ -913,6 +913,8 @@ export default function App() {
   const profileTouchStartX = useRef(null)
   const profileTouchStartY = useRef(null)
   const [mapVisible, setMapVisible] = useState(true)
+  const [mapEncountersEnabled, setMapEncountersEnabled] = useState(true)
+  const [mapEncounterBusy, setMapEncounterBusy] = useState(false)
   const [mapBusy, setMapBusy] = useState(false)
   const [mapUsers, setMapUsers] = useState([])
   const [mapCenter, setMapCenter] = useState(null)
@@ -1334,6 +1336,18 @@ export default function App() {
     if (view === 'profile') loadPrivateAlbumOwnerData()
   }, [session, view])
 
+  // Los avisos de cruces están activados por defecto; no hacen visible el perfil en el mapa.
+  useEffect(() => {
+    if (!session?.user || !profile) return
+    let active = true
+    supabase.rpc('get_my_map_encounters_enabled').then(({ data, error }) => {
+      if (!active) return
+      if (error) { console.warn('No se pudo cargar la preferencia de cruces:', error.message); return }
+      setMapEncountersEnabled(data !== false)
+    })
+    return () => { active = false }
+  }, [session?.user?.id, Boolean(profile)])
+
   // Cargar preferencia del mapa una vez; la ubicación se actualiza por el watcher independiente.
   useEffect(() => {
     if (!session?.user || !profile) return
@@ -1674,7 +1688,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -1701,7 +1715,7 @@ export default function App() {
     const channel = supabase.channel('zuno-notifications-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + session.user.id }, async payload => {
         const item = payload.new
-        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)) return
+        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)) return
         const peerId = activeConversation?.person?.id
         if (item.notification_type === 'message' && view === 'chat' && peerId === item.actor_id) return
         setNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 100))
@@ -1782,6 +1796,11 @@ export default function App() {
           }
         }
       }
+      return
+    }
+    if (item.notification_type === 'map_encounter' && actor) {
+      await markNotificationRead(item.id)
+      await openMemberProfile(actor)
       return
     }
     if (item.notification_type === 'connection_request') {
@@ -2940,6 +2959,15 @@ export default function App() {
     setMapBusy(false)
   }
 
+  async function setMyMapEncountersEnabled(enabled) {
+    if (!session?.user || mapEncounterBusy) return
+    setMapEncounterBusy(true)
+    const { error } = await supabase.rpc('set_my_map_encounters_enabled', { p_enabled: enabled })
+    if (error) setPeopleError('No pudimos guardar la preferencia de cruces. ' + error.message)
+    else { setMapEncountersEnabled(enabled); setPeopleError(enabled ? 'Avisos de cruces activados.' : 'Avisos de cruces desactivados.') }
+    setMapEncounterBusy(false)
+  }
+
   async function hideMessageForMe(message) {
     const { error: hideError } = await supabase.from('message_hidden_for').insert({ message_id: message.id, user_id: session.user.id })
     if (hideError && hideError.code !== '23505') { setPeopleError('No pudimos eliminar el mensaje de tu chat. ' + hideError.message); return }
@@ -4032,7 +4060,7 @@ export default function App() {
           </div>}
         </section></div>}
         {reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}
-        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
       </main>
     )
   }
@@ -4075,11 +4103,11 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="notifications-page">
         <div className="home-heading notifications-heading"><div><h1>Notificaciones</h1></div>
-          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
+          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
         <div className="notifications-list">
-          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
+          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
             <button type="button" className="notification-main" onClick={()=>openNotification(item)}>
               <span className={'notification-symbol '+item.notification_type}>{['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:item.notification_type==='map_meetup_request'?<MapPin size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
               <span className="notification-copy"><strong>{item.title}</strong><span>{['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name} · {item.body}</span><time>{new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
@@ -4506,7 +4534,7 @@ export default function App() {
             <div className="profile-section"><h3>Datos personales</h3><label htmlFor="birthDate">Fecha de nacimiento (privada)</label><input id="birthDate" type="date" value={birthDate} max={new Date().toISOString().slice(0,10)} onChange={e=>setBirthDate(e.target.value)}/><p className="field-hint">Tu fecha completa no se muestra públicamente. ZUNO es solo para mayores de 18 años.</p><label htmlFor="city">Ciudad o localidad aproximada</label><input id="city" value={city} onChange={e=>setCity(e.target.value)} placeholder="Ej. Montevideo"/><label htmlFor="region">Departamento / región</label><input id="region" value={region} onChange={e=>setRegion(e.target.value)} placeholder="Ej. Montevideo"/></div>
             <div className="profile-section"><h3>Intereses y gustos</h3><div className="choice-chips">{interestOptions.map(item=><button type="button" key={item} className={interests.includes(item)?'selected':''} onClick={()=>setInterests(cur=>cur.includes(item)?cur.filter(x=>x!==item):[...cur,item])}>{item}</button>)}</div></div>
             <div className="profile-section"><h3>¿Qué estás buscando?</h3><div className="choice-chips">{lookingOptions.map(item=><button type="button" key={item} className={lookingFor.includes(item)?'selected':''} onClick={()=>setLookingFor(cur=>cur.includes(item)?cur.filter(x=>x!==item):[...cur,item])}>{item}</button>)}</div><label htmlFor="ageMin">Edad mínima</label><input id="ageMin" type="number" min="18" max="99" value={ageMin} onChange={e=>setAgeMin(e.target.value)}/><label htmlFor="ageMax">Edad máxima</label><input id="ageMax" type="number" min="18" max="99" value={ageMax} onChange={e=>setAgeMax(e.target.value)}/><label htmlFor="distanceKm">Distancia máxima aproximada (km)</label><input id="distanceKm" type="number" min="1" max="500" value={distanceKm} onChange={e=>setDistanceKm(e.target.value)}/></div>
-            <div className="profile-section"><h3><ShieldCheck size={17}/> Privacidad</h3><div className="privacy-options"><p className="detail-private-note">Aceptaste los términos y condiciones al registrarte. Desde Explorar podés activar o desactivar la visibilidad de tu ubicación y distancia cuando quieras.</p><label className="privacy-toggle"><span>Aparecer en el mapa</span><input type="checkbox" checked={mapVisible} disabled={mapBusy || !locationTermsAccepted} onChange={e=>setMyMapVisibility(e.target.checked)}/></label>{[['show_online','Mostrar cuando estoy conectado'],['show_distance','Mostrar distancia en perfiles'],['show_age','Permitir mostrar mi edad'],['show_location','Mostrar ciudad o región']].map(([key,label])=><label className="privacy-toggle" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(privacy[key])} onChange={e=>setPrivacy(cur=>({...cur,[key]:e.target.checked}))}/></label>)}</div><p className="detail-private-note">Para mostrar la distancia, ambos usuarios deben aceptar estos términos, activar “Mostrar distancia en perfiles” y compartir una ubicación reciente. La opción “Aparecer en el mapa” es independiente. Si desactivás ambas opciones, ZUNO deja de usar tu ubicación para estas funciones.</p></div>
+            <div className="profile-section"><h3><ShieldCheck size={17}/> Privacidad</h3><div className="privacy-options"><p className="detail-private-note">Aceptaste los términos y condiciones al registrarte. Desde Explorar podés activar o desactivar la visibilidad de tu ubicación y distancia cuando quieras.</p><label className="privacy-toggle"><span>Aparecer en el mapa</span><input type="checkbox" checked={mapVisible} disabled={mapBusy || !locationTermsAccepted} onChange={e=>setMyMapVisibility(e.target.checked)}/></label><label className="privacy-toggle"><span>Avisarme cuando me cruce con alguien</span><input type="checkbox" checked={mapEncountersEnabled} disabled={mapEncounterBusy} onChange={e=>setMyMapEncountersEnabled(e.target.checked)}/></label>{[['show_online','Mostrar cuando estoy conectado'],['show_distance','Mostrar distancia en perfiles'],['show_age','Permitir mostrar mi edad'],['show_location','Mostrar ciudad o región']].map(([key,label])=><label className="privacy-toggle" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(privacy[key])} onChange={e=>setPrivacy(cur=>({...cur,[key]:e.target.checked}))}/></label>)}</div><p className="detail-private-note">Para mostrar la distancia, ambos usuarios deben aceptar estos términos, activar “Mostrar distancia en perfiles” y compartir una ubicación reciente. La opción “Aparecer en el mapa” es independiente. Si desactivás ambas opciones, ZUNO deja de usar tu ubicación para estas funciones.</p></div>
             <div className="profile-section"><h3><Ban size={17}/> Cuentas bloqueadas</h3>{blockedUsers.length ? <div className="blocked-users-list">{blockedUsers.map(item=><div className="blocked-user-row" key={item.id}><span><strong>{item.person?.display_name || 'Usuario ZUNO'}</strong><small>{item.person?.username ? '@'+item.person.username : 'Cuenta bloqueada'}</small></span><button type="button" className="logout-btn" disabled={blockBusy===item.blocked_id} onClick={()=>unblockUser(item.blocked_id)}>Desbloquear</button></div>)}</div> : <p className="detail-private-note">Todavía no bloqueaste ninguna cuenta.</p>}</div>
             {error && <div className="notice error">{error}</div>}{message && <div className="notice success">{message}</div>}
             <button className="submit-btn" type="submit" disabled={busy}>{busy ? 'Guardando…' : profile?.display_name ? 'Guardar cambios' : 'Guardar perfil'} <span>→</span></button>
