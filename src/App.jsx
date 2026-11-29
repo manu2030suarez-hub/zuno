@@ -144,20 +144,8 @@ function ChatAudioPlayer({ src, error }) {
 function getBotPresence(botId,frequency,now=Date.now()){const percent=Math.max(0,Math.min(100,Number(frequency??70)));if(percent<=0)return{activityStatus:'offline',last_seen_at:null};if(percent>=100)return{activityStatus:'active',last_seen_at:new Date(now).toISOString()};const slotMs=900000,slotFor=slot=>{let hash=2166136261;const seed=String(botId)+':'+String(slot);for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619)}return(hash>>>0)%100<percent};const current=Math.floor(now/slotMs);if(slotFor(current))return{activityStatus:'active',last_seen_at:new Date(current*slotMs).toISOString()};for(let back=1;back<=96;back++)if(slotFor(current-back)){const last=(current-back)*slotMs+slotMs-60000;return{activityStatus:now-last<=86400000?'recent':'offline',last_seen_at:new Date(last).toISOString()}}return{activityStatus:'offline',last_seen_at:null}}
 export default function App() {
   const [session, setSession] = useState(null)
-  const [devicePermissionSetupOpen, setDevicePermissionSetupOpen] = useState(false)
-  const [devicePermissionSetupBusy, setDevicePermissionSetupBusy] = useState(false)
-  const [devicePermissionsConfigured, setDevicePermissionsConfigured] = useState(false)
   useEffect(() => {
     if (!session?.user?.id || !Capacitor.isNativePlatform()) return
-    const setupKey = 'zuno-device-permissions-v1:' + session.user.id
-    if (window.localStorage.getItem(setupKey) !== 'done') setDevicePermissionSetupOpen(true)
-  }, [session?.user?.id])
-  useEffect(() => {
-    if (!session?.user?.id) return
-    if (Capacitor.isNativePlatform()) {
-      const setupKey = 'zuno-device-permissions-v1:' + session.user.id
-      if (window.localStorage.getItem(setupKey) !== 'done') return
-    }
     let cancelled = false
     let removeListener = null
     registerPushNotifications(supabase, session.user.id)
@@ -170,7 +158,7 @@ export default function App() {
       cancelled = true
       removeListener?.()
     }
-  }, [session?.user?.id, devicePermissionsConfigured])
+  }, [session?.user?.id])
   const [authLoading, setAuthLoading] = useState(true)
   const [profile, setProfile] = useState(null)
   const CURRENT_POLICY_VERSION = '2026-11-28-v3'
@@ -1348,7 +1336,7 @@ export default function App() {
 
   // watchPosition obtiene una primera ubicación y continúa actualizando mientras ZUNO está en primer plano.
   useEffect(() => {
-    if (!session?.user || !profile || !locationTermsAccepted || (!privacy.show_distance && !mapVisible)) return
+    if (!session?.user || view !== 'map' || !profile || !locationTermsAccepted || (!privacy.show_distance && !mapVisible)) return
     if (!navigator.geolocation) { setMapStatus('Este navegador no permite actualizar la ubicación automáticamente.'); return }
     let active = true
     let lastSentAt = 0
@@ -3606,18 +3594,30 @@ export default function App() {
     if (password.length < 8) { setError('La contraseña debe tener al menos 8 caracteres.'); return }
     if (mode === 'signup' && publicPlatformSettings?.registration_enabled === false) { setError('En este momento ZUNO no está aceptando nuevos registros.'); return }
     if (mode === 'signup' && !displayName.trim()) { setError('Escribí cómo querés que te llamemos.'); return }
+    if (mode === 'signup' && !birthDate) { setError('Ingresá tu fecha de nacimiento.'); return }
+    if (mode === 'signup' && new Date(birthDate + 'T00:00:00') > new Date(new Date().getFullYear() - 18, new Date().getMonth(), new Date().getDate())) { setError('ZUNO es exclusivo para mayores de 18 años.'); return }
     if (mode === 'signup' && !locationTermsAccepted) { setError('Para crear tu cuenta tenés que aceptar los términos y condiciones.'); return }
     const identifier = email.trim()
     if (!identifier) { setError(mode === 'signup' ? 'Ingresá tu correo electrónico.' : 'Ingresá tu correo electrónico.'); return }
     setBusy(true)
     if (mode === 'signup') {
-      const result = await supabase.auth.signUp({ email: identifier, password, options: { data: { display_name: displayName.trim(), location_terms_accepted: true, location_terms_accepted_at: new Date().toISOString() } } })
-      setBusy(false)
+      const result = await supabase.auth.signUp({ email: identifier, password, options: { data: { display_name: displayName.trim(), birth_date: birthDate, location_terms_accepted: true, location_terms_accepted_at: new Date().toISOString() } } })
       if (result.error) {
+        setBusy(false)
         setError(result.error.message)
       } else if (!result.data.session) {
+        setBusy(false)
         setError('Supabase todavía exige confirmar el correo. Desactivá Confirm email en la configuración de autenticación del proyecto para habilitar el registro directo.')
-      } else setMessage('¡Cuenta creada! Bienvenido a ZUNO.')
+      } else {
+        const newUserId = result.data.user.id
+        const [{ error: profileCreateError }, { error: birthDateError }] = await Promise.all([
+          supabase.from('profiles').upsert({ id: newUserId, display_name: displayName.trim() }, { onConflict: 'id' }),
+          supabase.from('private_profiles').upsert({ user_id: newUserId, birth_date: birthDate, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+        ])
+        setBusy(false)
+        if (profileCreateError || birthDateError) setError('La cuenta se creó, pero no pudimos completar el perfil inicial: ' + (profileCreateError?.message || birthDateError?.message || 'error desconocido'))
+        else setMessage('¡Cuenta creada! Tu fecha de nacimiento quedó guardada de forma privada.')
+      }
       return
     }
     const result = await supabase.auth.signInWithPassword({ email: identifier, password })
@@ -3778,66 +3778,10 @@ export default function App() {
   const interestOptions=['Música','Cine','Deportes','Viajes','Gastronomía','Videojuegos','Arte','Naturaleza','Fitness','Lectura','Series','Tecnología']
   const lookingOptions=['Amistad','Citas','Relación seria','Conocer personas','Charlar']
 
-  async function logout() { await unregisterPushNotifications(supabase, session?.user?.id); await supabase.auth.signOut(); setSession(null); setProfile(null); setDevicePermissionsConfigured(false); setMessage('') }
-
-  async function configureDevicePermissions() {
-    if (!session?.user?.id || devicePermissionSetupBusy) return
-    setDevicePermissionSetupBusy(true)
-    const permissionResults = []
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('El dispositivo no permite solicitar cámara y micrófono desde ZUNO.')
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
-      mediaStream.getTracks().forEach(track => track.stop())
-      permissionResults.push('cámara y micrófono')
-    } catch (error) {
-      permissionResults.push('cámara/micrófono: ' + (error?.name === 'NotAllowedError' ? 'permiso no concedido' : (error?.message || 'no disponible')))
-    }
-    try {
-      if (!navigator.geolocation?.getCurrentPosition) throw new Error('La ubicación no está disponible en este dispositivo.')
-      await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
-        enableHighAccuracy: true, maximumAge: 300000, timeout: 12000
-      }))
-      permissionResults.push('ubicación')
-    } catch (error) {
-      permissionResults.push('ubicación: ' + (error?.code === 1 ? 'permiso no concedido' : (error?.message || 'no disponible')))
-    }
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const { FirebaseMessaging } = await import('@capacitor-firebase/messaging')
-        let notificationPermission = await FirebaseMessaging.checkPermissions()
-        if (notificationPermission.receive !== 'granted') {
-          notificationPermission = await FirebaseMessaging.requestPermissions()
-        }
-        if (notificationPermission.receive === 'granted') {
-          permissionResults.push('notificaciones')
-        } else {
-          permissionResults.push('notificaciones: permiso no concedido')
-        }
-      } catch (error) {
-        permissionResults.push('notificaciones: ' + (error?.message || 'no se pudo solicitar el permiso'))
-      }
-    }
-    window.localStorage.setItem('zuno-device-permissions-v1:' + session.user.id, 'done')
-    setDevicePermissionsConfigured(true)
-    setDevicePermissionSetupOpen(false)
-    setDevicePermissionSetupBusy(false)
-    const denied = permissionResults.filter(item => item.includes(':'))
-    if (denied.length) setCallError('Algunos permisos no se activaron. Podés habilitarlos después desde Ajustes de Android: ' + denied.join(' · '))
-  }
+  async function logout() { await unregisterPushNotifications(supabase, session?.user?.id); await supabase.auth.signOut(); setSession(null); setProfile(null); setMessage('') }
 
   const callOverlay = session?.user ? (
     <>
-      {devicePermissionSetupOpen && <div className="zuno-policy-gate" role="dialog" aria-modal="true" aria-labelledby="zuno-device-permissions-title">
-        <section className="zuno-policy-card">
-          <div className="zuno-policy-mark"><ShieldCheck size={24}/></div>
-          <span className="eyebrow">ZUNO · CONFIGURACIÓN INICIAL</span>
-          <h2 id="zuno-device-permissions-title">Activá los permisos de tu dispositivo</h2>
-          <p>Para usar llamadas y videollamadas necesitamos cámara y micrófono. La ubicación permite compartir tu posición y usar el mapa. Las notificaciones te avisan cuando recibís mensajes de personas o bots.</p>
-          <p>Android te va a mostrar sus ventanas oficiales de permiso. Podés rechazar cualquiera y activarlo más tarde desde Ajustes. Esta comprobación no guarda tu ubicación.</p>
-          <button type="button" className="submit-btn" onClick={configureDevicePermissions} disabled={devicePermissionSetupBusy}>{devicePermissionSetupBusy ? 'Solicitando permisos…' : 'Activar permisos'}</button>
-          <button type="button" className="logout-btn" onClick={() => setDevicePermissionSetupOpen(false)} disabled={devicePermissionSetupBusy}>Ahora no</button>
-        </section>
-      </div>}
       {accountStatus.blocked && <div className="zuno-policy-gate" role="dialog" aria-modal="true"><section className="zuno-policy-card"><div className="zuno-policy-mark"><ShieldAlert size={24}/></div><span className="eyebrow">ZUNO · ESTADO DE CUENTA</span><h2>{accountStatus.permanent ? 'Cuenta desactivada' : 'Cuenta suspendida'}</h2><p>{accountStatus.reason || 'Tu cuenta tiene una restricción administrativa activa.'}</p><p>{accountStatus.permanent ? 'No podés continuar usando ZUNO. Si creés que se trata de un error, contactá al equipo de soporte.' : 'La suspensión estará vigente hasta '+new Date(accountStatus.expires_at).toLocaleString('es-UY')+'.'}</p><button type="button" className="submit-btn" onClick={logout}>Cerrar sesión</button></section></div>}
       {session?.user && (policyStatus === 'required' || policyStatus === 'error') && <div className="zuno-policy-gate" role="dialog" aria-modal="true" aria-labelledby="zuno-policy-title">
         <section className="zuno-policy-card">
@@ -4525,7 +4469,7 @@ export default function App() {
         <div className="auth-wrap"><div className="auth-card auth-card-neon"><div className="card-icon"><Heart size={21} fill="currentColor"/></div><h2>{mode === 'signup' ? 'Creá tu cuenta' : 'Bienvenido de nuevo'}</h2><p className="card-sub">{mode === 'signup' ? 'Tu próxima conexión empieza acá.' : 'Iniciá sesión para continuar.'}</p>
           <div className="mode-switch" role="tablist" aria-label="Acceso a ZUNO"><button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'active' : ''} onClick={()=>{if(publicPlatformSettings?.registration_enabled===false)return;setMode('signup');setError('');setMessage('')}} disabled={publicPlatformSettings?.registration_enabled===false}>Crear cuenta</button><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={()=>{setMode('login');setError('');setMessage('')}}>Iniciar sesión</button></div>
           <form onSubmit={handleSubmit}>
-            {mode === 'signup' && publicPlatformSettings?.registration_enabled === false ? <div className="notice error">ZUNO no está aceptando nuevos registros en este momento.</div> : mode === 'signup' && <><label htmlFor="displayName">¿Cómo querés que te llamemos?</label><input id="displayName" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Tu nombre para mostrar" required maxLength={40}/></>}
+            {mode === 'signup' && publicPlatformSettings?.registration_enabled === false ? <div className="notice error">ZUNO no está aceptando nuevos registros en este momento.</div> : mode === 'signup' && <><label htmlFor="displayName">¿Cómo querés que te llamemos?</label><input id="displayName" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Tu nombre para mostrar" required maxLength={40}/><label htmlFor="signupBirthDate">Fecha de nacimiento</label><input id="signupBirthDate" type="date" value={birthDate} max={new Date(new Date().getFullYear()-18,new Date().getMonth(),new Date().getDate()).toISOString().slice(0,10)} onChange={e=>setBirthDate(e.target.value)} required/><small className="field-hint">Tu fecha completa es privada. Solo se utilizará para verificar que tengas 18 años o más y calcular tu edad en Explorar.</small></>}
             <label htmlFor="email">Correo electrónico</label><input id="email" type="email" autoComplete="email" placeholder="tu@email.com" value={email} onChange={e=>setEmail(e.target.value)} required/>
             <label htmlFor="password">Contraseña</label><div className="password-field"><input id="password" type={showPassword?'text':'password'} autoComplete={mode==='signup'?'new-password':'current-password'} placeholder="Mínimo 8 caracteres" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8}/><button type="button" aria-label={showPassword?'Ocultar contraseña':'Mostrar contraseña'} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
             {mode === 'signup' && <label className="signup-terms-check"><input type="checkbox" checked={locationTermsAccepted} onChange={e=>setLocationTermsAccepted(e.target.checked)}/><span>Acepto los <button type="button" className="terms-inline-link" onClick={()=>setShowTermsModal(true)}>términos y condiciones</button> de ZUNO.</span></label>}
