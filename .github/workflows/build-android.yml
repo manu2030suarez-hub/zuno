@@ -226,7 +226,7 @@ jobs:
           if removal not in source:
               if '</application>' not in source:
                   raise SystemExit("No se encontró application en AndroidManifest.xml")
-              source = source.replace('</application>', removal + '\\n    </application>', 1)
+              source = source.replace('</application>', removal + '\n    </application>', 1)
           manifest.write_text(source)
           print("Receptor FCM de Capacitor Firebase retirado; se conserva el receptor de llamadas, que también entrega notificaciones comunes.")
           PY
