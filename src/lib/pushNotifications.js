@@ -47,7 +47,7 @@ export async function registerPushNotifications(supabase, userId) {
   // El registro principal de Firebase se completa antes de inicializar
   // cualquier complemento opcional de llamadas.
   await FirebaseMessaging.createChannel({
-    id: 'zuno_default',
+    id: 'zuno_alerts_v2',
     name: 'Notificaciones de ZUNO',
     description: 'Mensajes, avisos y actividad de ZUNO',
     importance: 4,
@@ -72,7 +72,7 @@ export async function registerPushNotifications(supabase, userId) {
     const body = event.notification?.body || 'Tenés una nueva notificación.'
     try {
       const { LocalNotifications } = await import('@capacitor/local-notifications')
-      await LocalNotifications.schedule({ notifications: [{ id: Math.floor(Date.now() % 2147483647), title, body, channelId: 'zuno_default', extra: data }] })
+      await LocalNotifications.schedule({ notifications: [{ id: Math.floor(Date.now() % 2147483647), title, body, channelId: 'zuno_alerts_v2', extra: data }] })
     } catch (error) {
       console.error('ZUNO: no se pudo mostrar la notificación en primer plano.', error)
       window.dispatchEvent(new CustomEvent('zuno-push-error', { detail: { message: error.message || String(error) } }))
