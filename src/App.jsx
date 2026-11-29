@@ -920,6 +920,7 @@ export default function App() {
   const locationMapLayerRef = useRef(null)
   const locationWatchRef = useRef(null)
   const [selectedProfile, setSelectedProfile] = useState(null)
+  const [profileVisitStats, setProfileVisitStats] = useState({ total_visits: 0, unique_visitors: 0 })
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
   const [profilePhotoFullscreen, setProfilePhotoFullscreen] = useState(false)
   const [showProfileAlbum, setShowProfileAlbum] = useState(false)
@@ -1770,7 +1771,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -1797,7 +1798,7 @@ export default function App() {
     const channel = supabase.channel('zuno-notifications-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + session.user.id }, async payload => {
         const item = payload.new
-        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)) return
+        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)) return
         const peerId = activeConversation?.person?.id
         if (item.notification_type === 'message' && view === 'chat' && peerId === item.actor_id) return
         setNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 100))
@@ -1878,6 +1879,11 @@ export default function App() {
           }
         }
       }
+      return
+    }
+    if (item.notification_type === 'profile_visit' && actor) {
+      await markNotificationRead(item.id)
+      await openMemberProfile(actor)
       return
     }
     if (item.notification_type === 'map_encounter' && actor) {
@@ -3891,6 +3897,19 @@ export default function App() {
   }
   async function openMemberProfile(person,isOwn=false) {
     const selected={...person,isOwn}
+    if (!person.isBot && session?.user && !isOwn && person.id !== session.user.id) {
+      // Una visita por persona cada 24 horas genera un aviso; el registro es privado.
+      supabase.rpc('zuno_record_profile_visit', { p_profile_owner_id: person.id })
+        .then(({ error }) => { if (error) console.warn('No se pudo registrar la visita al perfil:', error.message) })
+    }
+    if (isOwn && session?.user) {
+      const { data: stats, error: statsError } = await supabase.rpc('zuno_get_my_profile_visit_stats')
+      if (!statsError && stats) setProfileVisitStats({
+        total_visits: Number(stats.total_visits || 0),
+        unique_visitors: Number(stats.unique_visitors || 0)
+      })
+      else if (statsError) console.warn('No se pudieron cargar las visitas del perfil:', statsError.message)
+    }
     setProfilePhotoIndex(0);setProfilePhotoFullscreen(false);setShowProfileAlbum(false);setProfileMessageDraft('')
     setPrivateAlbumRequestStatus('')
     setPrivateAlbumMessage('')
@@ -4110,6 +4129,14 @@ export default function App() {
             </div>
           </div>
           <div className="detail-content profile-detail-content">
+            {selectedProfile.isOwn && <section className="detail-section profile-visit-stats">
+              <h2>VISITAS A TU PERFIL</h2>
+              <div className="profile-visit-stats-grid">
+                <div><strong>{profileVisitStats.total_visits.toLocaleString()}</strong><span>Visitas registradas</span></div>
+                <div><strong>{profileVisitStats.unique_visitors.toLocaleString()}</strong><span>Personas distintas</span></div>
+              </div>
+              <p>Se cuenta una visita por persona cada 24 horas.</p>
+            </section>}
             <section className="detail-section profile-stats-section"><h2>ESTADÍSTICAS</h2>
               <div className="profile-stat-row"><Ruler size={18}/><span>{selectedProfile.height_cm ? selectedProfile.height_cm+' cm' : 'Altura no especificada'}</span>{selectedProfile.weight_kg ? <><i/> <span>{selectedProfile.weight_kg+' kg'}</span></> : null}{selectedProfile.body_type ? <><i/> <span>{selectedProfile.body_type}</span></> : null}</div>
               {selectedProfile.gender && <div className="profile-stat-row"><Users size={18}/><span>{selectedProfile.gender}</span></div>}
@@ -4142,7 +4169,7 @@ export default function App() {
           </div>}
         </section></div>}
         {reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}
-        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
       </main>
     )
   }
@@ -4185,13 +4212,13 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="notifications-page">
         <div className="home-heading notifications-heading"><div><h1>Notificaciones</h1></div>
-          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
+          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
         <div className="notifications-list">
-          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
+          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
             <button type="button" className="notification-main" onClick={()=>openNotification(item)}>
-              <span className={'notification-symbol '+item.notification_type}>{['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
+              <span className={'notification-symbol '+item.notification_type}>{['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='profile_visit'?<Users size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
               <span className="notification-copy"><strong>{item.title}</strong><span>{['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name} · {item.body}</span><time>{item.notification_type==='map_encounter'?(Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))<60?'Hace '+Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))+' min':'Hace '+Math.floor((Date.now()-new Date(item.created_at).getTime())/3600000)+' h'):new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
               {!item.read_at && <i className="notification-unread-dot"/>}
             </button>
