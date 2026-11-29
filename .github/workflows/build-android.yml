@@ -58,7 +58,23 @@ jobs:
           registration = "registerPlugin(NotificationSettingsPlugin.class);"
           if registration not in source:
               source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport com.zuno.app.NotificationSettingsPlugin;")
-              source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(NotificationSettingsPlugin.class);\n        super.onCreate(savedInstanceState);\n    }")
+              source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport android.app.NotificationChannel;\nimport android.app.NotificationManager;\nimport android.content.Context;\nimport android.os.Build;")
+              source = source.replace("public class MainActivity extends BridgeActivity {", """public class MainActivity extends BridgeActivity {
+              private void createZunoNotificationChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel channel = new NotificationChannel("zuno_default", "Notificaciones de ZUNO", NotificationManager.IMPORTANCE_HIGH);
+                      channel.setDescription("Mensajes y actividad de ZUNO");
+                      channel.enableVibration(true);
+                      NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      manager.createNotificationChannel(channel);
+                  }
+              }
+              @Override
+              public void onCreate(android.os.Bundle savedInstanceState) {
+                  createZunoNotificationChannel();
+                  registerPlugin(NotificationSettingsPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }""")
               main.write_text(source)
           plugin = Path("android/app/src/main/java/com/zuno/app/NotificationSettingsPlugin.java")
           plugin.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +149,14 @@ jobs:
               if anchor not in content:
                   raise SystemExit("No se encontró la etiqueta application en AndroidManifest.xml")
               content = content.replace(anchor, "\n".join(missing) + "\n\n" + anchor, 1)
-              manifest.write_text(content)
+          if 'com.google.firebase.messaging.default_notification_channel_id' not in content:
+              marker = '<application'
+              end = content.find('>', content.find(marker))
+              if end < 0:
+                  raise SystemExit("No se encontró el inicio de application")
+              meta = '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="zuno_default" />'
+              content = content[:end + 1] + "\\n        " + meta + content[end + 1:]
+          manifest.write_text(content)
           PY
 
       - name: Force Android 13+ notification permission support
