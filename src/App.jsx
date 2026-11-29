@@ -4052,6 +4052,21 @@ export default function App() {
     </>
   ) : null
 
+  useEffect(() => {
+    const room = liveRoomRef.current
+    const video = livePreviewRef.current
+    if (!room || !video || !liveBroadcast) return
+    const publication = [...room.localParticipant.videoTrackPublications.values()].find(item => item.track)
+    if (!publication?.track) return
+    const element = publication.track.attach(video)
+    return () => { publication.track?.detach(element) }
+  }, [liveBroadcast])
+
+  useEffect(() => () => {
+    liveRoomRef.current?.disconnect()
+    liveRoomRef.current = null
+  }, [])
+
   if (authLoading) return (
     <main className="app-shell zuno-startup-screen"><div className="zuno-startup-content"><span className="zuno-startup-mark">Z</span><h1>ZUNO</h1><p>Conectando personas, creando conexiones.</p><span className="zuno-startup-spinner" aria-label="Cargando"/></div></main>
   )
@@ -4312,20 +4327,6 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    const room = liveRoomRef.current
-    const video = livePreviewRef.current
-    if (!room || !video || !liveBroadcast) return
-    const publication = [...room.localParticipant.videoTrackPublications.values()].find(item => item.track)
-    if (!publication?.track) return
-    const element = publication.track.attach(video)
-    return () => { publication.track?.detach(element) }
-  }, [liveBroadcast])
-
-  useEffect(() => () => {
-    liveRoomRef.current?.disconnect()
-    liveRoomRef.current = null
-  }, [])
 
   if (session?.user && view === 'lives') return (
     <main className="app-shell">{callOverlay}
