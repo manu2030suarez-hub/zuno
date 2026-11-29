@@ -8,15 +8,48 @@ async function saveDeviceToken(supabase, userId, token) {
   if (error) throw error
 }
 
+async function requestNotificationPermission() {
+  // LocalNotifications usa la API nativa POST_NOTIFICATIONS de Android 13+.
+  // FirebaseMessaging se consulta después para confirmar el permiso de FCM.
+  const { LocalNotifications } = await import('@capacitor/local-notifications')
+  let localPermission = await LocalNotifications.checkPermissions()
+  if (localPermission.display !== 'granted') {
+    localPermission = await LocalNotifications.requestPermissions()
+  }
+  if (localPermission.display !== 'granted') {
+    console.warn('ZUNO: Android no concedió el permiso de notificaciones.')
+    return false
+  }
+
+  const { FirebaseMessaging } = await import('@capacitor-firebase/messaging')
+  let pushPermission = await FirebaseMessaging.checkPermissions()
+  if (pushPermission.receive !== 'granted') {
+    pushPermission = await FirebaseMessaging.requestPermissions()
+  }
+  if (pushPermission.receive !== 'granted') {
+    console.warn('ZUNO: Firebase Messaging no tiene permiso para recibir notificaciones.')
+    return false
+  }
+  return true
+}
+
 export async function registerPushNotifications(supabase, userId) {
   if (!Capacitor.isNativePlatform() || !userId || !supabase) return null
+
+  const allowed = await requestNotificationPermission()
+  if (!allowed) return null
+
   const { FirebaseMessaging } = await import('@capacitor-firebase/messaging')
   const { PhoneCallPushNotification } = await import('@anuradev/capacitor-phone-call-push-notification')
-  const currentPermission = await FirebaseMessaging.checkPermissions()
-  const permission = currentPermission.receive === 'granted' ? currentPermission : await FirebaseMessaging.requestPermissions()
-  if (permission.receive !== 'granted') return null
 
-  await FirebaseMessaging.createChannel({ id: 'zuno_default', name: 'Notificaciones de ZUNO', description: 'Avisos y actividad de ZUNO', importance: 4, sound: 'default' })
+  await FirebaseMessaging.createChannel({
+    id: 'zuno_default',
+    name: 'Notificaciones de ZUNO',
+    description: 'Mensajes, avisos y actividad de ZUNO',
+    importance: 4,
+    sound: 'default'
+  })
+
   await PhoneCallPushNotification.register({
     channelName: 'ZUNO - Llamadas',
     channelDescription: 'Llamadas entrantes de ZUNO',
@@ -60,11 +93,15 @@ export async function registerPushNotifications(supabase, userId) {
       window.dispatchEvent(new CustomEvent('zuno-native-call-action', { detail: action }))
     }
   } catch (error) {
-    await tokenListener.remove(); await notificationListener.remove(); await callDataListener.remove()
+    await tokenListener.remove()
+    await notificationListener.remove()
+    await callDataListener.remove()
     throw error
   }
   return async () => {
-    await tokenListener.remove(); await notificationListener.remove(); await callDataListener.remove()
+    await tokenListener.remove()
+    await notificationListener.remove()
+    await callDataListener.remove()
   }
 }
 
