@@ -199,7 +199,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         <div className="zuno-story-stage-wrap">
           <div className="zuno-story-stage" ref={stageRef} onPointerDown={startDraw} onPointerMove={pointerMove} onPointerUp={finishPointer} onPointerCancel={finishPointer}
             onTouchStart={event => { touchStart.current = event.touches[0].clientY }}
-            onTouchEnd={event => { if (touchStart.current != null && touchStart.current - event.changedTouches[0].clientY > 45) setPanel('stickers'); touchStart.current = null }}>
+            onTouchEnd={event => { if (touchStart.current != null && touchStart.current - event.changedTouches[0].clientY > 45) setPanel('stickers'); touchStart.current = null }} style={{ touchAction: drawMode ? 'none' : 'pan-y' }}>
             {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia"/>}
             <canvas ref={canvasRef} className="zuno-story-drawing" style={{ pointerEvents: drawMode ? 'auto' : 'none' }}/>
             {stickers.map(item => <button type="button" key={item.id} className={'zuno-story-sticker'+(activeId === item.id ? ' active' : '')} style={{ left: item.x+'%', top: item.y+'%', color: item.color, transform: 'translate(-50%,-50%) scale('+item.scale+') rotate('+item.rotation+'deg)' }} onPointerDown={event => pointerDown(event, item)} onClick={() => { setActiveId(item.id); setDraft(item.value); setPanel('edit') }}>{item.value}</button>)}
