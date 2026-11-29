@@ -31,6 +31,9 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   const [paths, setPaths] = useState([])
   const [musicQuery, setMusicQuery] = useState('')
   const [music, setMusic] = useState(null)
+  const [musicResults, setMusicResults] = useState([])
+  const [musicLoading, setMusicLoading] = useState(false)
+  const [musicError, setMusicError] = useState('')
   const [drag, setDrag] = useState(null)
   const inputRef = useRef(null)
   const cameraRef = useRef(null)
@@ -69,6 +72,27 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       ctx.stroke()
     }
   }, [paths, file, drawMode])
+
+  useEffect(() => {
+    if (panel !== 'music') return
+    const query = musicQuery.trim()
+    if (query.length < 2) { setMusicResults([]); setMusicLoading(false); setMusicError(''); return }
+    let active = true
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      setMusicLoading(true); setMusicError('')
+      try {
+        const params = new URLSearchParams({ q: query, page: '1', page_size: '20', license_type: 'commercial', category: 'music', mature: 'false', filter_dead: 'true' })
+        const response = await fetch('https://api.openverse.org/v1/audio/?' + params.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } })
+        if (!response.ok) throw new Error(response.status === 429 ? 'Demasiadas búsquedas. Esperá unos segundos.' : 'No se pudo buscar música (' + response.status + ').')
+        const payload = await response.json()
+        if (active) setMusicResults((payload.results || []).filter(track => track.url && track.license && ['cc0','by','by-sa','pdm'].includes(String(track.license).toLowerCase())))
+      } catch (error) {
+        if (active && error?.name !== 'AbortError') { setMusicResults([]); setMusicError(error?.message || 'No se pudo conectar con el catálogo musical.') }
+      } finally { if (active) setMusicLoading(false) }
+    }, 350)
+    return () => { active = false; window.clearTimeout(timer); controller.abort() }
+  }, [musicQuery, panel])
 
   function chooseFile(next) {
     if (!next) return
@@ -147,7 +171,6 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
 
   const active = stickers.find(item => item.id === activeId)
   const isVideo = file?.type.startsWith('video/')
-  const filteredTracks = ['Golden Hour · JVKE','Flowers · Miley Cyrus','Espresso · Sabrina Carpenter','Birds of a Feather · Billie Eilish','Unwritten · Natasha Bedingfield','A Sky Full of Stars · Coldplay'].filter(x => x.toLowerCase().includes(musicQuery.toLowerCase()))
 
   return <div className="zuno-story-composer-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <section className="zuno-story-composer" role="dialog" aria-modal="true" aria-label="Crear historia">
@@ -181,7 +204,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
             <canvas ref={canvasRef} className="zuno-story-drawing" style={{ pointerEvents: drawMode ? 'auto' : 'none' }}/>
             {stickers.map(item => <button type="button" key={item.id} className={'zuno-story-sticker'+(activeId === item.id ? ' active' : '')} style={{ left: item.x+'%', top: item.y+'%', color: item.color, transform: 'translate(-50%,-50%) scale('+item.scale+') rotate('+item.rotation+'deg)' }} onPointerDown={event => pointerDown(event, item)} onClick={() => { setActiveId(item.id); setDraft(item.value); setPanel('edit') }}>{item.value}</button>)}
             {!stickers.length && !drawMode && <div className="zuno-story-stage-hint" onClick={() => setPanel('stickers')}>Deslizá hacia arriba para agregar stickers ↑</div>}
-            {music && <div className="zuno-story-music-chip"><Music2 size={14}/>{music}</div>}
+            {music && <div className="zuno-story-music-chip"><Music2 size={14}/>{music.title}</div>}
           </div>
         </div>
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
@@ -203,8 +226,11 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         {panel === 'music' && <div className="zuno-story-bottom-sheet">
           <div className="zuno-story-sheet-head"><span/><strong>Agregar música</strong><button onClick={() => setPanel('')}><X size={18}/></button></div>
           <div className="zuno-story-music-search"><Search size={18}/><input value={musicQuery} onChange={e => setMusicQuery(e.target.value)} placeholder="Buscar una canción"/></div>
-          <small className="zuno-story-music-note">Elegí una canción para mostrarla en tu historia. La reproducción musical requiere conectar un catálogo con licencia.</small>
-          {filteredTracks.map(track => <button className="zuno-story-track" key={track} onClick={() => { setMusic(track); setPanel('') }}><span><Music2/></span>{track}<Plus size={17}/></button>)}
+          <small className="zuno-story-music-note">Buscá audio con licencias Creative Commons disponibles para reutilización. Se mostrará la atribución correspondiente.</small>
+          {musicLoading && <p className="zuno-story-music-note">Buscando canciones…</p>}{musicError && <p className="zuno-story-music-note">{musicError}</p>}
+          {musicResults.map(track => <button className="zuno-story-track" key={track.id} onClick={() => { setMusic({ title: track.title, artist: track.creator || '', url: track.url, license: track.license, attribution: track.attribution || '', landingUrl: track.foreign_landing_url || '' }); setPanel('') }}><span><Music2/></span><span className="zuno-story-track-copy"><strong>{track.title}</strong><small>{track.creator || 'Artista'} · {track.license}</small></span><Plus size={17}/></button>)}
+          {!musicLoading && musicQuery.trim().length >= 2 && !musicResults.length && !musicError && <p className="zuno-story-music-note">No encontramos canciones con esa búsqueda.</p>}
+          {music && <div className="zuno-story-selected-music"><strong>Seleccionada: {music.title}</strong><audio controls preload="none" src={music.url}/><small>{music.attribution}</small></div>}
         </div>}
         <div className="zuno-story-bottom-controls">
           <button className="zuno-story-gallery-mini" onClick={() => inputRef.current?.click()} aria-label="Cambiar foto"><ImagePlus/></button>
@@ -250,7 +276,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       .zuno-story-draw-tools{flex:none;display:flex;align-items:center;justify-content:center;gap:9px;padding:10px;background:#191b25}.zuno-story-draw-tools>button:not(:last-child){width:20px;height:20px;border-radius:50%;border:1px solid #fff7}.zuno-story-draw-tools>button.active{outline:2px solid white;outline-offset:2px}.zuno-story-draw-tools span{font-size:12px}.zuno-story-draw-tools input{width:70px}
       .zuno-story-music-search{display:flex;align-items:center;gap:9px;background:#30313c;border-radius:12px;padding:10px}.zuno-story-music-search input{background:transparent;border:0;outline:0;color:#fff;flex:1;min-width:0}
       .zuno-story-music-note{display:block;color:#b6b7c3;margin:10px 2px;font-size:11px;line-height:1.4}
-      .zuno-story-track{width:100%;display:flex;align-items:center;gap:12px;padding:11px 2px;background:transparent;color:#fff;border:0;border-bottom:1px solid #ffffff12;text-align:left}.zuno-story-track span{width:38px;height:38px;border-radius:8px;background:linear-gradient(135deg,#9333ea,#ec4899);display:grid;place-items:center}.zuno-story-track svg:last-child{margin-left:auto}
+      .zuno-story-track{width:100%;display:flex;align-items:center;gap:12px;padding:11px 2px;background:transparent;color:#fff;border:0;border-bottom:1px solid #ffffff12;text-align:left}.zuno-story-track>span:first-child{width:38px;height:38px;flex:none;border-radius:8px;background:linear-gradient(135deg,#9333ea,#ec4899);display:grid;place-items:center}.zuno-story-track-copy{display:flex;flex-direction:column;gap:3px;min-width:0}.zuno-story-track-copy strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zuno-story-track-copy small{font-size:10px;color:#b6b7c3}.zuno-story-track>svg:last-child{margin-left:auto;flex:none}.zuno-story-selected-music{display:grid;gap:8px;padding:10px;background:#2a2c38;border-radius:12px;font-size:12px}.zuno-story-selected-music audio{width:100%;height:36px}.zuno-story-selected-music small{color:#c3c4ce}
       .zuno-story-error{color:#fda4af;font-size:12px;margin:0 14px 8px}
       @media(min-width:700px){.zuno-story-composer{height:min(94dvh,900px);border-radius:22px;border:1px solid #ffffff24}.zuno-story-composer-backdrop{background:#000c;padding:18px}.zuno-story-stage-wrap{padding-bottom:8px}}
     `}</style>
