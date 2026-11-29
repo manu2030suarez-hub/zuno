@@ -27,6 +27,8 @@ create trigger zuno_map_location_capture_previous
 before update of latitude, longitude, updated_at on public.user_map_locations
 for each row execute function public.zuno_capture_previous_map_location();
 
+revoke all on function public.zuno_capture_previous_map_location() from public, anon, authenticated;
+
 create or replace function public.zuno_detect_map_encounter()
 returns trigger
 language plpgsql
@@ -164,6 +166,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.zuno_detect_map_encounter() from public, anon, authenticated;
 
 drop trigger if exists zuno_map_location_detect_encounter on public.user_map_locations;
 create trigger zuno_map_location_detect_encounter
