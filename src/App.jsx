@@ -4336,16 +4336,26 @@ export default function App() {
     setLiveBroadcastError('')
     let streamId = null
     let room = null
+    let authHeaders = null
     try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+      const currentAccessToken = sessionData?.session?.access_token || session?.access_token
+      if (sessionError || !currentAccessToken) {
+        throw new Error('Tu sesión venció. Cerrá sesión y volvé a ingresar para iniciar un Live.')
+      }
+      authHeaders = { Authorization: `Bearer ${currentAccessToken}` }
+
       const { data: started, error: startError } = await supabase.functions.invoke('zuno-live-start', {
-        body: { title: liveTitleDraft.trim() }
+        body: { title: liveTitleDraft.trim() },
+        headers: authHeaders
       })
       if (startError) throw startError
       if (!started?.stream_id) throw new Error(started?.error || 'No se pudo crear la transmisión.')
       streamId = started.stream_id
 
       const { data: credentials, error: tokenError } = await supabase.functions.invoke('zuno-live-token', {
-        body: { streamId, role: 'host' }
+        body: { streamId, role: 'host' },
+        headers: authHeaders
       })
       if (tokenError) throw tokenError
       if (!credentials?.server_url || !credentials?.participant_token) throw new Error(credentials?.error || 'No se recibió el acceso seguro a LiveKit.')
@@ -4368,7 +4378,10 @@ export default function App() {
       console.error('ZUNO Live start:', error)
       try { room?.disconnect() } catch {}
       if (streamId) {
-        await supabase.functions.invoke('zuno-live-end', { body: { streamId } }).catch(() => {})
+        await supabase.functions.invoke('zuno-live-end', {
+          body: { streamId },
+          ...(authHeaders ? { headers: authHeaders } : {})
+        }).catch(() => {})
       }
       setLiveBroadcastError(error?.message || 'No pudimos iniciar el Live. Revisá los permisos de cámara y micrófono.')
     } finally {
