@@ -1375,7 +1375,7 @@ export default function App() {
 
   // watchPosition obtiene una primera ubicación y continúa actualizando mientras ZUNO está en primer plano.
   useEffect(() => {
-    if (!session?.user || view !== 'map' || !profile || !locationTermsAccepted || (!privacy.show_distance && !mapVisible)) return
+    if (!session?.user || !profile || !locationTermsAccepted || !mapVisible) return
     if (!navigator.geolocation) { setMapStatus('Este navegador no permite actualizar la ubicación automáticamente.'); return }
     let active = true
     let lastSentAt = 0
