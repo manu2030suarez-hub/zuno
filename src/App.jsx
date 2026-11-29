@@ -973,6 +973,11 @@ export default function App() {
   const [liveBroadcastError, setLiveBroadcastError] = useState('')
   const liveRoomRef = useRef(null)
   const livePreviewRef = useRef(null)
+  const [selectedLiveStream, setSelectedLiveStream] = useState(null)
+  const [liveViewerStatus, setLiveViewerStatus] = useState('Conectando al Live…')
+  const [liveViewerError, setLiveViewerError] = useState('')
+  const liveViewerRoomRef = useRef(null)
+  const liveViewerMediaRef = useRef(null)
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
   const [profilePhotoFullscreen, setProfilePhotoFullscreen] = useState(false)
   const [showProfileAlbum, setShowProfileAlbum] = useState(false)
@@ -4062,9 +4067,73 @@ export default function App() {
     return () => { publication.track?.detach(element) }
   }, [liveBroadcast])
 
+  useEffect(() => {
+    if (!selectedLiveStream?.id) return
+    let active = true
+    let room = null
+    const mediaContainer = liveViewerMediaRef.current
+    const attachTrack = track => {
+      if (!active || !mediaContainer) return
+      const element = track.attach()
+      element.autoplay = true
+      if (element instanceof HTMLVideoElement) {
+        element.playsInline = true
+        element.className = 'live-viewer-video'
+      } else {
+        element.className = 'live-viewer-audio'
+      }
+      mediaContainer.appendChild(element)
+    }
+    const connectViewer = async () => {
+      try {
+        setLiveViewerError('')
+        setLiveViewerStatus('Conectando al Live…')
+        const { data: credentials, error: tokenError } = await supabase.functions.invoke('zuno-live-token', {
+          body: { streamId: selectedLiveStream.id, role: 'viewer' }
+        })
+        if (tokenError) throw tokenError
+        if (!credentials?.server_url || !credentials?.participant_token) {
+          throw new Error(credentials?.error || 'No se pudo obtener acceso a esta transmisión.')
+        }
+        room = new Room({ adaptiveStream: true, dynacast: true })
+        liveViewerRoomRef.current = room
+        room.on(RoomEvent.TrackSubscribed, track => attachTrack(track))
+        room.on(RoomEvent.TrackUnsubscribed, track => {
+          track.detach().forEach(element => element.remove())
+        })
+        room.on(RoomEvent.Disconnected, () => {
+          if (active) setLiveViewerStatus('La conexión con el Live se interrumpió.')
+        })
+        await room.connect(credentials.server_url, credentials.participant_token)
+        if (!active) { room.disconnect(); return }
+        for (const participant of room.remoteParticipants.values()) {
+          for (const publication of participant.trackPublications.values()) {
+            if (publication.isSubscribed && publication.track) attachTrack(publication.track)
+          }
+        }
+        setLiveViewerStatus('Estás viendo en vivo')
+      } catch (error) {
+        console.error('ZUNO Live viewer:', error)
+        if (active) {
+          setLiveViewerError(error?.message || 'No se pudo abrir esta transmisión. Intentá nuevamente.')
+          setLiveViewerStatus('No se pudo conectar')
+        }
+      }
+    }
+    connectViewer()
+    return () => {
+      active = false
+      room?.disconnect()
+      if (liveViewerRoomRef.current === room) liveViewerRoomRef.current = null
+      if (mediaContainer) mediaContainer.replaceChildren()
+    }
+  }, [selectedLiveStream?.id])
+
   useEffect(() => () => {
     liveRoomRef.current?.disconnect()
     liveRoomRef.current = null
+    liveViewerRoomRef.current?.disconnect()
+    liveViewerRoomRef.current = null
   }, [])
 
   if (authLoading) return (
@@ -4335,12 +4404,13 @@ export default function App() {
         <div className="home-heading lives-heading"><div><h1>Personas <span>en vivo.</span></h1><p>Encontrá transmisiones que están ocurriendo ahora.</p></div><div className="lives-heading-actions"><span className="lives-live-count"><i/>{liveStreams.length} EN VIVO</span><button type="button" className="lives-start-button" onClick={()=>setLiveStartOpen(true)}><Video size={17}/> Iniciar Live</button></div></div>
         {liveStreamsError && <div className="notice error" role="alert">No se pudieron cargar los lives: {liveStreamsError}</div>}
         {liveStreamsLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Buscando transmisiones…</strong></div>
-          : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>stream.host&&openMemberProfile(stream.host)}>
+          : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>{setSelectedLiveStream(stream);setLiveViewerStatus('Conectando al Live…');setLiveViewerError('')}}>
               <span className="live-stream-cover">{stream.thumbnail_url ? <img src={stream.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Video size={34}/></span>}<span className="live-stream-badge"><i/> EN VIVO</span></span>
               <span className="live-stream-host"><ProfileAvatar person={stream.host || {display_name:'Usuario'}}/><span><strong>{stream.host?.display_name || stream.host?.username || 'Usuario de ZUNO'}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span><ChevronRight size={18}/></span>
             </button>)}</div>
           : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p><button type="button" className="refresh-btn" onClick={()=>setView('home')}><Compass size={15}/> Explorar ZUNO</button></div>}
       </section>
+      {selectedLiveStream && <div className="zuno-modal-backdrop lives-broadcast-backdrop live-viewer-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedLiveStream(null)}}><section className="zuno-modal lives-broadcast-modal live-viewer-modal" role="dialog" aria-modal="true" aria-label="Transmisión en vivo"><div className="zuno-modal-heading"><div><h2>{selectedLiveStream.title || 'Live de ZUNO'}</h2><p>{selectedLiveStream.host?.display_name || selectedLiveStream.host?.username || 'Usuario de ZUNO'}</p></div><span className="live-stream-badge"><i/> EN VIVO</span><button type="button" className="logout-btn" onClick={()=>setSelectedLiveStream(null)} aria-label="Cerrar Live"><X size={18}/></button></div><div className="live-viewer-media" ref={liveViewerMediaRef}><div className="live-viewer-placeholder"><Video size={34}/><strong>{liveViewerError ? 'No se pudo reproducir' : liveViewerStatus}</strong>{liveViewerError && <small>{liveViewerError}</small>}</div></div><div className="live-viewer-footer"><ProfileAvatar person={selectedLiveStream.host || {display_name:'Usuario'}}/><span><strong>{selectedLiveStream.host?.display_name || selectedLiveStream.host?.username || 'Usuario de ZUNO'}</strong><small>{liveViewerError ? 'Probá cerrar y volver a entrar.' : 'Transmisión en directo'}</small></span><button type="button" className="logout-btn" onClick={()=>setSelectedLiveStream(null)}>Salir</button></div></section></div>}
       {liveStartOpen && <div className="zuno-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!liveBroadcastBusy)setLiveStartOpen(false)}}><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="lives-start-title"><div className="lives-start-modal-icon"><Video size={25}/></div><div className="zuno-modal-heading"><div><h2 id="lives-start-title">Prepará tu Live</h2><p>Elegí un título para que la gente sepa de qué trata tu transmisión.</p></div><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} aria-label="Cerrar" disabled={liveBroadcastBusy}><X size={18}/></button></div><label htmlFor="lives-title-input">Título del Live</label><input id="lives-title-input" type="text" maxLength={100} value={liveTitleDraft} onChange={event=>setLiveTitleDraft(event.target.value)} placeholder="Ej. Charlando un rato con ustedes"/><div className="lives-provider-note"><span><ShieldCheck size={17}/></span><p><strong>Antes de salir en vivo</strong><small>ZUNO va a pedir permiso para usar tu cámara y micrófono. Podés finalizar la transmisión cuando quieras.</small></p></div>{liveBroadcastError && <div className="notice error" role="alert">{liveBroadcastError}</div>}<div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} disabled={liveBroadcastBusy}>Cerrar</button><button type="button" className="lives-start-button" disabled={!liveTitleDraft.trim()||liveBroadcastBusy} onClick={startLiveBroadcast}>{liveBroadcastBusy?'Conectando…':'Iniciar transmisión'}</button></div></section></div>}
       {liveBroadcast && <div className="zuno-modal-backdrop lives-broadcast-backdrop"><section className="zuno-modal lives-broadcast-modal" role="dialog" aria-modal="true" aria-label="Tu transmisión en vivo"><div className="zuno-modal-heading"><div><h2>Estás en vivo</h2><p>{liveBroadcast.title}</p></div><span className="live-stream-badge"><i/> EN VIVO</span></div><div className="lives-local-preview"><video ref={livePreviewRef} autoPlay playsInline muted/></div><p className="lives-camera-hint">Tu cámara y micrófono están conectados. Esta es tu vista previa.</p>{liveBroadcastError && <div className="notice error" role="alert">{liveBroadcastError}</div>}<div className="lives-start-modal-actions"><button type="button" className="lives-end-button" disabled={liveBroadcastBusy} onClick={endLiveBroadcast}><StopCircle size={17}/>{liveBroadcastBusy?'Finalizando…':'Finalizar Live'}</button></div></section></div>}
       <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
