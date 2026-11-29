@@ -4,6 +4,7 @@ import { registerPushNotifications, unregisterPushNotifications } from './lib/pu
 import { Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, LockKeyhole, Menu } from 'lucide-react'
 import L from 'leaflet'
 import { Capacitor } from '@capacitor/core'
+import { Room, RoomEvent } from 'livekit-client'
 
 
 const chatMediaObjectUrls = new Map()
@@ -967,6 +968,11 @@ export default function App() {
   const [liveStreamsError, setLiveStreamsError] = useState('')
   const [liveStartOpen, setLiveStartOpen] = useState(false)
   const [liveTitleDraft, setLiveTitleDraft] = useState('')
+  const [liveBroadcast, setLiveBroadcast] = useState(null)
+  const [liveBroadcastBusy, setLiveBroadcastBusy] = useState(false)
+  const [liveBroadcastError, setLiveBroadcastError] = useState('')
+  const liveRoomRef = useRef(null)
+  const livePreviewRef = useRef(null)
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
   const [profilePhotoFullscreen, setProfilePhotoFullscreen] = useState(false)
   const [showProfileAlbum, setShowProfileAlbum] = useState(false)
@@ -4239,6 +4245,88 @@ export default function App() {
     </main>
   )
 
+  async function startLiveBroadcast() {
+    if (!session?.access_token || !liveTitleDraft.trim() || liveBroadcastBusy) return
+    setLiveBroadcastBusy(true)
+    setLiveBroadcastError('')
+    let streamId = null
+    let room = null
+    try {
+      const { data: started, error: startError } = await supabase.functions.invoke('zuno-live-start', {
+        body: { title: liveTitleDraft.trim() }
+      })
+      if (startError) throw startError
+      if (!started?.stream_id) throw new Error(started?.error || 'No se pudo crear la transmisión.')
+      streamId = started.stream_id
+
+      const { data: credentials, error: tokenError } = await supabase.functions.invoke('zuno-live-token', {
+        body: { streamId, role: 'host' }
+      })
+      if (tokenError) throw tokenError
+      if (!credentials?.server_url || !credentials?.participant_token) throw new Error(credentials?.error || 'No se recibió el acceso seguro a LiveKit.')
+
+      room = new Room({ adaptiveStream: true, dynacast: true })
+      room.on(RoomEvent.Disconnected, () => {
+        if (liveRoomRef.current === room) {
+          liveRoomRef.current = null
+          setLiveBroadcast(current => current?.streamId === streamId ? null : current)
+        }
+      })
+      await room.connect(credentials.server_url, credentials.participant_token)
+      await room.localParticipant.setCameraEnabled(true)
+      await room.localParticipant.setMicrophoneEnabled(true)
+      liveRoomRef.current = room
+      setLiveBroadcast({ streamId, title: started.title || liveTitleDraft.trim(), startedAt: started.started_at })
+      setLiveStartOpen(false)
+      setLiveTitleDraft('')
+    } catch (error) {
+      console.error('ZUNO Live start:', error)
+      try { room?.disconnect() } catch {}
+      if (streamId) {
+        await supabase.functions.invoke('zuno-live-end', { body: { streamId } }).catch(() => {})
+      }
+      setLiveBroadcastError(error?.message || 'No pudimos iniciar el Live. Revisá los permisos de cámara y micrófono.')
+    } finally {
+      setLiveBroadcastBusy(false)
+    }
+  }
+
+  async function endLiveBroadcast() {
+    const current = liveBroadcast
+    if (!current || liveBroadcastBusy) return
+    setLiveBroadcastBusy(true)
+    setLiveBroadcastError('')
+    try {
+      const { error } = await supabase.functions.invoke('zuno-live-end', {
+        body: { streamId: current.streamId }
+      })
+      if (error) throw error
+      liveRoomRef.current?.disconnect()
+      liveRoomRef.current = null
+      setLiveBroadcast(null)
+      setLiveStreams(rows => rows.filter(row => row.id !== current.streamId))
+    } catch (error) {
+      setLiveBroadcastError(error?.message || 'No se pudo finalizar el Live. Intentá nuevamente.')
+    } finally {
+      setLiveBroadcastBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    const room = liveRoomRef.current
+    const video = livePreviewRef.current
+    if (!room || !video || !liveBroadcast) return
+    const publication = [...room.localParticipant.videoTrackPublications.values()].find(item => item.track)
+    if (!publication?.track) return
+    const element = publication.track.attach(video)
+    return () => { publication.track?.detach(element) }
+  }, [liveBroadcast])
+
+  useEffect(() => () => {
+    liveRoomRef.current?.disconnect()
+    liveRoomRef.current = null
+  }, [])
+
   if (session?.user && view === 'lives') return (
     <main className="app-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
@@ -4252,7 +4340,8 @@ export default function App() {
             </button>)}</div>
           : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p><button type="button" className="refresh-btn" onClick={()=>setView('home')}><Compass size={15}/> Explorar ZUNO</button></div>}
       </section>
-      {liveStartOpen && <div className="zuno-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setLiveStartOpen(false)}}><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="lives-start-title"><div className="lives-start-modal-icon"><Video size={25}/></div><div className="zuno-modal-heading"><div><h2 id="lives-start-title">Prepará tu Live</h2><p>Elegí un título para que la gente sepa de qué trata tu transmisión.</p></div><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} aria-label="Cerrar"><X size={18}/></button></div><label htmlFor="lives-title-input">Título del Live</label><input id="lives-title-input" type="text" maxLength={100} value={liveTitleDraft} onChange={event=>setLiveTitleDraft(event.target.value)} placeholder="Ej. Charlando un rato con ustedes"/><div className="lives-provider-note"><span><ShieldCheck size={17}/></span><p><strong>Transmisiones con LiveKit</strong><small>Estamos preparando la conexión segura de cámara y micrófono. La emisión se habilitará cuando terminemos de conectar el servicio gratuito.</small></p></div><div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)}>Cerrar</button><button type="button" className="lives-start-button" disabled={!liveTitleDraft.trim()} onClick={()=>setLiveStartOpen(false)}>Continuar próximamente</button></div></section></div>}
+      {liveStartOpen && <div className="zuno-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!liveBroadcastBusy)setLiveStartOpen(false)}}><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="lives-start-title"><div className="lives-start-modal-icon"><Video size={25}/></div><div className="zuno-modal-heading"><div><h2 id="lives-start-title">Prepará tu Live</h2><p>Elegí un título para que la gente sepa de qué trata tu transmisión.</p></div><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} aria-label="Cerrar" disabled={liveBroadcastBusy}><X size={18}/></button></div><label htmlFor="lives-title-input">Título del Live</label><input id="lives-title-input" type="text" maxLength={100} value={liveTitleDraft} onChange={event=>setLiveTitleDraft(event.target.value)} placeholder="Ej. Charlando un rato con ustedes"/><div className="lives-provider-note"><span><ShieldCheck size={17}/></span><p><strong>Antes de salir en vivo</strong><small>ZUNO va a pedir permiso para usar tu cámara y micrófono. Podés finalizar la transmisión cuando quieras.</small></p></div>{liveBroadcastError && <div className="notice error" role="alert">{liveBroadcastError}</div>}<div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} disabled={liveBroadcastBusy}>Cerrar</button><button type="button" className="lives-start-button" disabled={!liveTitleDraft.trim()||liveBroadcastBusy} onClick={startLiveBroadcast}>{liveBroadcastBusy?'Conectando…':'Iniciar transmisión'}</button></div></section></div>}
+      {liveBroadcast && <div className="zuno-modal-backdrop lives-broadcast-backdrop"><section className="zuno-modal lives-broadcast-modal" role="dialog" aria-modal="true" aria-label="Tu transmisión en vivo"><div className="zuno-modal-heading"><div><h2>Estás en vivo</h2><p>{liveBroadcast.title}</p></div><span className="live-stream-badge"><i/> EN VIVO</span></div><div className="lives-local-preview"><video ref={livePreviewRef} autoPlay playsInline muted/></div><p className="lives-camera-hint">Tu cámara y micrófono están conectados. Esta es tu vista previa.</p>{liveBroadcastError && <div className="notice error" role="alert">{liveBroadcastError}</div>}<div className="lives-start-modal-actions"><button type="button" className="lives-end-button" disabled={liveBroadcastBusy} onClick={endLiveBroadcast}><StopCircle size={17}/>{liveBroadcastBusy?'Finalizando…':'Finalizar Live'}</button></div></section></div>}
       <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
       <footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
     </main>
