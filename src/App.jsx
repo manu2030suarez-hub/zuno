@@ -251,6 +251,47 @@ export default function App() {
   const [publicPlatformSettingsLoading, setPublicPlatformSettingsLoading] = useState(true)
   const [publicPlatformSettingsError, setPublicPlatformSettingsError] = useState('')
 
+  // Directorio de transmisiones activas: carga inicial y actualización en tiempo real.
+  useEffect(() => {
+    if (!session?.user || view !== 'lives') return
+    let active = true
+    const loadLiveStreams = async () => {
+      setLiveStreamsLoading(true)
+      setLiveStreamsError('')
+      const { data: rows, error } = await supabase
+        .from('zuno_live_streams')
+        .select('id,host_id,title,started_at,thumbnail_url')
+        .eq('status', 'live')
+        .order('started_at', { ascending: false })
+        .limit(100)
+      if (!active) return
+      if (error) {
+        setLiveStreamsError(error.message || 'No se pudieron cargar los lives.')
+        setLiveStreams([])
+        setLiveStreamsLoading(false)
+        return
+      }
+      const hostIds = [...new Set((rows || []).map(row => row.host_id).filter(Boolean))]
+      let profilesById = {}
+      if (hostIds.length) {
+        const { data: hosts, error: hostsError } = await supabase
+          .from('profiles')
+          .select('id,username,display_name,avatar_url')
+          .in('id', hostIds)
+        if (hostsError) console.warn('No se pudieron cargar los perfiles de los lives:', hostsError.message)
+        profilesById = Object.fromEntries((hosts || []).map(host => [host.id, host]))
+      }
+      if (!active) return
+      setLiveStreams((rows || []).map(row => ({ ...row, host: profilesById[row.host_id] || null })))
+      setLiveStreamsLoading(false)
+    }
+    loadLiveStreams()
+    const channel = supabase.channel('zuno-live-directory')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'zuno_live_streams' }, () => loadLiveStreams())
+      .subscribe()
+    return () => { active = false; supabase.removeChannel(channel) }
+  }, [session?.user?.id, view])
+
   useEffect(() => {
     let active = true
     async function loadAdminUserMedia() {
@@ -921,6 +962,9 @@ export default function App() {
   const locationWatchRef = useRef(null)
   const [selectedProfile, setSelectedProfile] = useState(null)
   const [profileVisitStats, setProfileVisitStats] = useState({ total_visits: 0, unique_visitors: 0 })
+  const [liveStreams, setLiveStreams] = useState([])
+  const [liveStreamsLoading, setLiveStreamsLoading] = useState(false)
+  const [liveStreamsError, setLiveStreamsError] = useState('')
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
   const [profilePhotoFullscreen, setProfilePhotoFullscreen] = useState(false)
   const [showProfileAlbum, setShowProfileAlbum] = useState(false)
@@ -4193,6 +4237,24 @@ export default function App() {
     </main>
   )
 
+  if (session?.user && view === 'lives') return (
+    <main className="app-shell">{callOverlay}
+      <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
+      <section className="lives-page">
+        <div className="home-heading lives-heading"><div><h1>Personas <span>en vivo.</span></h1><p>Encontrá transmisiones que están ocurriendo ahora.</p></div><span className="lives-live-count"><i/>{liveStreams.length} EN VIVO</span></div>
+        {liveStreamsError && <div className="notice error" role="alert">No se pudieron cargar los lives: {liveStreamsError}</div>}
+        {liveStreamsLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Buscando transmisiones…</strong></div>
+          : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>stream.host&&openMemberProfile(stream.host)}>
+              <span className="live-stream-cover">{stream.thumbnail_url ? <img src={stream.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Video size={34}/></span>}<span className="live-stream-badge"><i/> EN VIVO</span></span>
+              <span className="live-stream-host"><ProfileAvatar person={stream.host || {display_name:'Usuario'}}/><span><strong>{stream.host?.display_name || stream.host?.username || 'Usuario de ZUNO'}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span><ChevronRight size={18}/></span>
+            </button>)}</div>
+          : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p><button type="button" className="refresh-btn" onClick={()=>setView('home')}><Compass size={15}/> Explorar ZUNO</button></div>}
+      </section>
+      <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
+      <footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+    </main>
+  )
+
   if (session?.user && view === 'map') return (
     <main className="app-shell zuno-map-fullscreen" role="dialog" aria-modal="true" aria-label="Mapa de personas cercanas">{callOverlay}
       <div className="zuno-map-topbar"><button type="button" onClick={()=>setView('home')} aria-label="Cerrar mapa"><X size={22}/></button><div><strong>ZUNO <span>MAPA</span></strong><small>{mapUsers.length + (mapVisible && mapOrigin ? 1 : 0)} perfiles · hasta 50 km</small></div><button type="button" onClick={refreshMyMapLocation} disabled={mapBusy} aria-label="Actualizar ubicación"><Navigation size={19}/></button></div>
@@ -4712,6 +4774,7 @@ function ZunoBottomNav({ view, setView, unreadCount, notificationCount, mapReque
     <nav className={'zuno-bottom-nav'+(adminVisible?' has-admin':'')} aria-label="Navegación principal">
       <button type="button" className={active==='home'?'active':''} onClick={()=>go('home')}><Compass size={21}/><span>Descubrir</span></button>
       <button type="button" className={active==='chats'?'active':''} onClick={()=>go('chats')}><span className="zuno-nav-icon"><MessageCircle size={21}/>{unreadCount>0&&<i>{unreadCount>99?'99+':unreadCount}</i>}</span><span>Chats</span></button>
+      <button type="button" className={active==='lives'?'active':''} onClick={()=>go('lives')}><span className="zuno-nav-icon lives-nav-icon"><Video size={21}/></span><span>Lives</span></button>
       <button type="button" className={active==='notifications'?'active':''} onClick={()=>go('notifications')}><span className="zuno-nav-icon"><Bell size={21}/>{notificationCount>0&&<i>{notificationCount>99?'99+':notificationCount}</i>}{(mapRequestCount>0||albumRequestCount>0)&&<b className="zuno-map-request-dot" aria-label="Nueva solicitud pendiente"/>}</span><span>Notificaciones</span></button>
       <button type="button" className={active==='map'?'active':''} onClick={()=>go('map')}><MapPin size={21}/><span>Mapa</span></button>
       {adminVisible && <button type="button" className={active==='admin'?'active zuno-admin-nav':'zuno-admin-nav'} onClick={()=>go('admin')}><ShieldCheck size={21}/><span>Admin</span></button>}
