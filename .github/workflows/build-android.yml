@@ -9,6 +9,7 @@ on:
       - feature/zuno-lives-directory
       - feature/lives-start-button-spacing
       - feature/lives-livekit-token
+      - feature/livekit-host-broadcast
     paths:
       - 'package.json'
       - 'src/**'
