@@ -1280,6 +1280,13 @@ button{touch-action:manipulation}
 .profile-detail-content{padding-bottom:26px}
 .profile-detail-content .detail-section h2{margin:0 0 18px;color:#9e9ba5;font-size:13px;font-weight:800;letter-spacing:.02em}
 .profile-detail-content .detail-section p{color:#ddd;font-size:15px;line-height:1.65}
+.profile-visit-stats{display:flex;flex-direction:column;gap:13px}
+.profile-visit-stats h2{margin-bottom:2px!important}
+.profile-visit-stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.profile-visit-stats-grid>div{display:flex;flex-direction:column;gap:5px;padding:15px;border:1px solid #39343f;border-radius:15px;background:linear-gradient(145deg,#201b27,#121116)}
+.profile-visit-stats-grid strong{font-size:27px;line-height:1;font-weight:800;color:#fff}
+.profile-visit-stats-grid span{font-size:12px;color:#bcb5c5}
+.profile-visit-stats>p{margin:0;color:#9992a1;font-size:12px}
 .profile-stats-section{display:flex;flex-direction:column;gap:17px}
 .profile-stats-section h2{margin-bottom:3px!important}
 .profile-stat-row{display:flex;align-items:center;gap:13px;min-height:25px;color:#e8e6eb;font-size:15px;line-height:1.5}
