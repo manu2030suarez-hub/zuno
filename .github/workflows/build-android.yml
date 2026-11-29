@@ -7,6 +7,7 @@ on:
       - main
       - notifications-native-reset
       - feature/zuno-lives-directory
+      - feature/lives-start-button-spacing
     paths:
       - 'package.json'
       - 'src/**'
