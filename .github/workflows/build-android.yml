@@ -82,7 +82,7 @@ jobs:
           if not variables.exists():
               raise SystemExit("No se encontró android/variables.gradle")
           text = variables.read_text()
-          updated, count = re.subn(r"(targetSdkVersion\\s*=\\s*)\\d+", r"\\g<1>35", text, count=1)
+          updated, count = re.subn(r"(targetSdkVersion\s*=\s*)\d+", r"\g<1>35", text, count=1)
           if count != 1:
               raise SystemExit("No se pudo fijar targetSdkVersion en Android 13+")
           variables.write_text(updated)
