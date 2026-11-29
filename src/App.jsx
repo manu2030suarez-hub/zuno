@@ -1413,7 +1413,7 @@ export default function App() {
   }, [session?.user?.id, Boolean(profile), locationTermsAccepted, privacy.show_distance, mapVisible, view])
 
   useEffect(() => {
-    if (!session?.user || view !== 'home') return
+    if (!session?.user || (view !== 'home' && view !== 'chats')) return
     let active = true
     const loadStories = async () => {
       const [{ data: storyRows, error: storyError }, { data: noteRows, error: noteError }, { data: nearbyRows }] = await Promise.all([
@@ -4181,6 +4181,24 @@ export default function App() {
   if (session?.user && view === 'chats') return (
     <main className="app-shell">{callOverlay}<header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="chat-page"><div className="home-heading"><div><h1>Tus <span>chats.</span></h1></div></div>
+        {chatListTab === 'messages' && <>
+          <section className="zuno-notes" aria-label="Notas públicas">
+                    <div className="stories-heading"><strong>Notas</strong><span>Visibles para todos · 24 horas</span></div>
+                    <div className="notes-rail">
+                      <button type="button" className="note-create" onClick={()=>{setNoteMessage('');setNoteDraft('');setShowNoteComposer(true)}}><span className="note-create-bubble"><Pencil size={18}/></span><span>Tu nota</span></button>
+                      {notes.filter(note=>note.user_id!==session.user.id).sort((x,y)=>x.nearbyDistanceKm-y.nearbyDistanceKm).map(note=><button type="button" className="public-note-card" key={note.user_id} onClick={()=>note.owner&&openMemberProfile(note.owner)}><span className="public-note-bubble">{note.note_text}</span><span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span></button>)}
+                      {notes.filter(note=>note.user_id===session.user.id).map(note=><button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span><span>Tu nota · editar</span></button>)}
+                    </div>
+                    {noteMessage && <p className="story-feedback">{noteMessage}</p>}
+                  </section>
+                  {showNoteComposer && <div className="note-composer-backdrop" role="presentation" onClick={()=>setShowNoteComposer(false)}><form className="note-composer" role="dialog" aria-modal="true" aria-label="Crear nota pública" onClick={event=>event.stopPropagation()} onSubmit={publishPublicNote}>
+                    <div className="note-composer-heading"><strong>Compartí una nota</strong><button type="button" onClick={()=>setShowNoteComposer(false)} aria-label="Cerrar"><X size={18}/></button></div>
+                    <textarea value={noteDraft} onChange={event=>setNoteDraft(event.target.value)} maxLength={60} rows={3} placeholder="¿Qué estás pensando?" autoFocus/>
+                    <div className="note-composer-footer"><span>{noteDraft.length}/60 · Visible para todos por 24 horas</span><button type="submit" disabled={!noteDraft.trim()||noteBusy}>{noteBusy?'Publicando…':'Publicar'}</button></div>
+                    {notes.some(note=>note.user_id===session.user.id)&&<button type="button" className="note-delete-button" onClick={deletePublicNote} disabled={noteBusy}>Eliminar mi nota</button>}
+                    {noteMessage && <p className="story-feedback">{noteMessage}</p>}
+                  </form></div>}
+        </>}
         <div className="chat-list-tabs" role="tablist" aria-label="Carpetas de mensajes">
           <button type="button" role="tab" aria-selected={chatListTab==='messages'} className={chatListTab==='messages'?'active':''} onClick={()=>{setChatListTab('messages');setChatListLimit(10)}}><MessageCircle size={16}/> Mensajes</button>
           <button type="button" role="tab" aria-selected={chatListTab==='archived'} className={chatListTab==='archived'?'active':''} onClick={()=>{setChatListTab('archived');setChatListLimit(10)}}><Archive size={16}/> Archivados <span>{conversations.filter(item=>item.member_one===session.user.id?item.archived_by_one:item.archived_by_two).length+botChatConversations.filter(item=>item.archived_at).length}</span></button>
@@ -4463,22 +4481,6 @@ export default function App() {
       <header className="topbar discovery-topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="discovery-topbar-actions"><span className="verification-badge">{profile?.zuno_verified ? "✓ Cuenta verificada" : "Cuenta no verificada"}</span>{view === "home" && <><button type="button" className="discovery-filter-trigger discovery-top-filter" onClick={()=>setShowDiscoveryFilters(true)} aria-label="Abrir filtros y secciones"><SlidersHorizontal size={17}/> Filtros{discoveryFiltersActive && <span className="filter-active-dot" aria-label="Filtros activos"/>}</button><button type="button" className="discovery-top-refresh" onClick={()=>setPeopleRefresh(value=>value+1)} disabled={peopleLoading} aria-label="Actualizar perfiles"><RefreshCw size={16} className={peopleLoading?"discovery-refresh-icon":""}/> <span>Actualizar</span></button></>}</div></header>
       {view === 'home' && (
         <>
-        <section className="zuno-notes" aria-label="Notas públicas">
-          <div className="stories-heading"><strong>Notas</strong><span>Visibles para todos · 24 horas</span></div>
-          <div className="notes-rail">
-            <button type="button" className="note-create" onClick={()=>{setNoteMessage('');setNoteDraft('');setShowNoteComposer(true)}}><span className="note-create-bubble"><Pencil size={18}/></span><span>Tu nota</span></button>
-            {notes.filter(note=>note.user_id!==session.user.id).sort((x,y)=>x.nearbyDistanceKm-y.nearbyDistanceKm).map(note=><button type="button" className="public-note-card" key={note.user_id} onClick={()=>note.owner&&openMemberProfile(note.owner)}><span className="public-note-bubble">{note.note_text}</span><span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span></button>)}
-            {notes.filter(note=>note.user_id===session.user.id).map(note=><button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span><span>Tu nota · editar</span></button>)}
-          </div>
-          {noteMessage && <p className="story-feedback">{noteMessage}</p>}
-        </section>
-        {showNoteComposer && <div className="note-composer-backdrop" role="presentation" onClick={()=>setShowNoteComposer(false)}><form className="note-composer" role="dialog" aria-modal="true" aria-label="Crear nota pública" onClick={event=>event.stopPropagation()} onSubmit={publishPublicNote}>
-          <div className="note-composer-heading"><strong>Compartí una nota</strong><button type="button" onClick={()=>setShowNoteComposer(false)} aria-label="Cerrar"><X size={18}/></button></div>
-          <textarea value={noteDraft} onChange={event=>setNoteDraft(event.target.value)} maxLength={60} rows={3} placeholder="¿Qué estás pensando?" autoFocus/>
-          <div className="note-composer-footer"><span>{noteDraft.length}/60 · Visible para todos por 24 horas</span><button type="submit" disabled={!noteDraft.trim()||noteBusy}>{noteBusy?'Publicando…':'Publicar'}</button></div>
-          {notes.some(note=>note.user_id===session.user.id)&&<button type="button" className="note-delete-button" onClick={deletePublicNote} disabled={noteBusy}>Eliminar mi nota</button>}
-          {noteMessage && <p className="story-feedback">{noteMessage}</p>}
-        </form></div>}
         <section className="zuno-stories" aria-label="Historias de 24 horas">
           <div className="stories-heading"><strong>Historias</strong><span>Desaparecen en 24 horas</span></div>
           <div className="stories-rail" onScroll={event=>{const el=event.currentTarget;if(el.scrollLeft+el.clientWidth>=el.scrollWidth-100&&storyVisibleCount<stories.length+2)setStoryVisibleCount(value=>Math.min(stories.length+2,value+10))}}>
