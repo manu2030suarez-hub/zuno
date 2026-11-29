@@ -72,6 +72,23 @@ jobs:
               manifest.write_text(content)
           PY
 
+      - name: Force Android 13+ notification permission support
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          variables = Path("android/variables.gradle")
+          if not variables.exists():
+              raise SystemExit("No se encontró android/variables.gradle")
+          text = variables.read_text()
+          updated, count = re.subn(r"(targetSdkVersion\\s*=\\s*)\\d+", r"\\g<1>35", text, count=1)
+          if count != 1:
+              raise SystemExit("No se pudo fijar targetSdkVersion en Android 13+")
+          variables.write_text(updated)
+          print("targetSdkVersion configurado en 35")
+          PY
+
       - name: Add Firebase Android configuration
         run: cp google-services.json android/app/google-services.json
 
