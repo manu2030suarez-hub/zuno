@@ -174,6 +174,8 @@ export default function App() {
   const [adminUsersError, setAdminUsersError] = useState('')
   const [adminSearch, setAdminSearch] = useState('')
   const [adminUsersRefresh, setAdminUsersRefresh] = useState(0)
+  const [adminDeleteBusy, setAdminDeleteBusy] = useState(false)
+  const [adminDeleteMessage, setAdminDeleteMessage] = useState('')
   const [adminAccessMembers, setAdminAccessMembers] = useState([])
   const [adminAccessListOpen, setAdminAccessListOpen] = useState(false)
   const [adminAccessSearch, setAdminAccessSearch] = useState('')
@@ -327,7 +329,7 @@ export default function App() {
     }
     loadAdminUsers()
     return () => { active = false }
-  }, [view, adminAuthorized, adminSection, adminUsersRefresh])
+  }, [view, adminAuthorized, adminSection, adminUsersRefresh, adminSearch])
   useEffect(() => {
     let active = true
     async function loadAdminAccessMembers() {
@@ -719,6 +721,23 @@ export default function App() {
       setAdminReportsError('Respuesta enviada como notificación al usuario que realizó la denuncia.')
     }
     setAdminReportReplyBusy('')
+  }
+
+  async function deleteAdminUser() {
+    if (!adminSelectedUser?.id || adminDeleteBusy || adminSelectedUser.id === session?.user?.id) return
+    const label = '@' + (adminSelectedUser.username || adminSelectedUser.display_name || 'este usuario')
+    if (!window.confirm('¿Eliminar definitivamente la cuenta ' + label + '? Se borrará su acceso y sus datos asociados. Esta acción no se puede deshacer.')) return
+    setAdminDeleteBusy(true); setAdminDeleteMessage('')
+    const { error } = await supabase.rpc('admin_delete_user', { p_user_id: adminSelectedUser.id })
+    if (error) setAdminDeleteMessage('No se pudo eliminar la cuenta: ' + error.message)
+    else {
+      setAdminSelectedUser(null)
+      setAdminUserMedia([])
+      setAdminSanctionHistory([])
+      setAdminUsersRefresh(value => value + 1)
+      setAdminDeleteMessage('La cuenta fue eliminada correctamente.')
+    }
+    setAdminDeleteBusy(false)
   }
 
   async function applyAdminSanction() {
@@ -4182,6 +4201,7 @@ export default function App() {
                   </article>)}</div> : <div className="admin-users-empty"><Image size={24}/><strong>Sin fotos ni historias disponibles</strong><span>Este usuario no tiene contenido registrado para mostrar.</span></div>}
                 </section>
                 <section className="admin-sanction-panel"><div><span className="admin-welcome-kicker">MEDIDAS DE MODERACIÓN</span><h3>Estado y sanciones de la cuenta</h3><p>Las medidas quedan registradas y se notifican al usuario.</p></div><label>Duración<select value={adminSanctionDuration} onChange={event=>setAdminSanctionDuration(event.target.value)}><option value="1">24 horas</option><option value="7">7 días</option><option value="30">30 días</option><option value="permanent">Permanente</option></select></label><label>Motivo<textarea value={adminSanctionReason} onChange={event=>setAdminSanctionReason(event.target.value)} placeholder="Explicá el motivo de la suspensión o expulsión..." maxLength={1000}/></label><button type="button" className="admin-sanction-submit" onClick={applyAdminSanction} disabled={adminSanctionBusy || !adminSanctionReason.trim()}>{adminSanctionBusy?'Procesando...':adminSanctionDuration==='permanent'?'Desactivar cuenta permanentemente':'Suspender cuenta'}</button>{adminSanctionMessage && <p className="admin-sanction-feedback">{adminSanctionMessage}</p>}<button type="button" className="admin-sanction-history-load" onClick={async()=>{const {data,error}=await supabase.rpc('admin_list_user_sanctions',{p_user_id:adminSelectedUser.id});if(error)setAdminSanctionMessage(error.message);else setAdminSanctionHistory(Array.isArray(data)?data:[])}}>Ver historial de sanciones</button>{adminSanctionHistory.map(item=><article className="admin-sanction-history-item" key={item.id}><div><strong>{item.is_permanent?'Desactivación permanente':item.expires_at?'Suspensión temporal':'Medida administrativa'}</strong><small>{item.reason} · {new Date(item.created_at).toLocaleString('es-UY')}</small></div>{item.active && <button type="button" disabled={adminSanctionBusy} onClick={()=>revokeAdminSanction(item.id)}>Levantar medida</button>}</article>)}</section>
+                <section className="admin-sanction-panel admin-delete-user-panel"><div><span className="admin-welcome-kicker">ACCIÓN IRREVERSIBLE</span><h3>Eliminar cuenta</h3><p>Elimina definitivamente el acceso y los datos asociados a esta cuenta. No se puede deshacer.</p></div><button type="button" className="admin-sanction-submit" onClick={deleteAdminUser} disabled={adminDeleteBusy || adminSelectedUser.id === session?.user?.id}>{adminDeleteBusy ? 'Eliminando…' : 'Eliminar usuario definitivamente'}</button>{adminSelectedUser.id === session?.user?.id && <small>No podés eliminar tu propia cuenta desde administración.</small>}{adminDeleteMessage && <p className="admin-sanction-feedback">{adminDeleteMessage}</p>}</section>
                 <div className="admin-users-placeholder"><ShieldAlert size={19}/><div><strong>Mensajes privados todavía protegidos</strong><p>Las conversaciones no se muestran desde esta ficha. Para revisarlas, primero conectaremos el acceso a contenido denunciado, con registro de auditoría y controles específicos. El material íntimo sospechoso o posiblemente relacionado con menores no se expondrá en una galería administrativa.</p></div></div>
               </div> : adminUsers.length ? <div className="admin-users-list">{adminUsers.map(user=><button type="button" key={user.id} className="admin-user-row" onClick={()=>setAdminSelectedUser(user)}><ProfileAvatar person={user} className="admin-user-row-avatar"/><span className="admin-user-row-copy"><strong>{user.display_name || 'Sin nombre'}</strong><small>@{user.username || 'sin-usuario'} · {user.created_at ? new Date(user.created_at).toLocaleDateString('es-UY') : 'Fecha no disponible'}</small></span>{user.zuno_verified && <span className="admin-user-verified"><CheckCircle2 size={14}/> Verificado</span>}<ChevronRight size={18}/></button>)}</div> : <div className="admin-users-empty"><Users size={24}/><strong>No se encontraron usuarios</strong><span>Probá con otro nombre o usuario.</span></div>}
             </section> : adminSection==='reports' ? <section className="admin-moderation-workspace">
