@@ -65,8 +65,19 @@ Deno.serve(async (request) => {
 
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   const webhookSecret = Deno.env.get('ZUNO_PUSH_WEBHOOK_SECRET')
-  if (!serviceRoleKey || !webhookSecret || request.headers.get('x-zuno-push-secret') !== webhookSecret) {
-    return new Response('Unauthorized', { status: 401, headers: corsHeaders })
+  const receivedSecret = request.headers.get('x-zuno-push-secret')
+
+  if (!serviceRoleKey) {
+    console.error('ZUNO push auth check: SUPABASE_SERVICE_ROLE_KEY is missing.')
+    return new Response('Server configuration error: missing Supabase service role key.', { status: 500, headers: corsHeaders })
+  }
+  if (!webhookSecret) {
+    console.error('ZUNO push auth check: ZUNO_PUSH_WEBHOOK_SECRET is missing.')
+    return new Response('Server configuration error: missing webhook secret.', { status: 500, headers: corsHeaders })
+  }
+  if (receivedSecret !== webhookSecret) {
+    console.error('ZUNO push auth check: webhook secret header does not match the configured secret.')
+    return new Response('Unauthorized: webhook secret mismatch.', { status: 401, headers: corsHeaders })
   }
 
   try {
