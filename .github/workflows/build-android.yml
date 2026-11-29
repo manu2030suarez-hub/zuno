@@ -222,30 +222,42 @@ jobs:
 
       - name: Verify final Android notification manifest
         run: |
-          echo "=== MERGED MANIFESTS ==="
-          find android/app/build/intermediates -type f -name AndroidManifest.xml -print
+          echo "=== MERGED MANIFESTS: FCM SERVICES ==="
           python3 - <<'PY'
           from pathlib import Path
-          needles = ('FirebaseMessagingService', 'FirebaseMessagingReceiver', 'POST_NOTIFICATIONS', 'default_notification_channel_id', 'com.google.firebase.messaging')
-          files = list(Path('android/app/build/intermediates').rglob('AndroidManifest.xml'))
+          import xml.etree.ElementTree as ET
+
+          ANDROID = "{http://schemas.android.com/apk/res/android}"
+          ACTION = "com.google.firebase.MESSAGING_EVENT"
+          files = list(Path("android/app/build/intermediates").rglob("AndroidManifest.xml"))
           for path in files:
               try:
-                  content = path.read_text(errors='ignore')
+                  root = ET.parse(path).getroot()
               except Exception:
                   continue
-              if any(n in content for n in needles):
+              services = []
+              for service in root.findall(".//service"):
+                  name = service.get(ANDROID + "name", "")
+                  actions = [a.get(ANDROID + "name", "") for a in service.findall(".//action")]
+                  if ACTION in actions or "PhoneCallPushNotification" in name:
+                      services.append((name, actions, service.get(ANDROID + "exported", "")))
+              if services:
                   print(f"\\n--- {path} ---")
-                  for line in content.splitlines():
-                      if any(n in line for n in needles):
-                          print(line.strip())
+                  for name, actions, exported in services:
+                      print(f"SERVICE: {name} | exported={exported} | actions={actions}")
+              if path.name == "AndroidManifest.xml" and "packaged_manifests" in str(path):
+                  for permission in root.findall("uses-permission"):
+                      name = permission.get(ANDROID + "name", "")
+                      if name in ("android.permission.POST_NOTIFICATIONS", "android.permission.USE_FULL_SCREEN_INTENT", "android.permission.VIBRATE"):
+                          print(f"PERMISSION: {name}")
           PY
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort | tail -n 1)"
           if [ -n "$AAPT" ]; then
-            echo "=== APK FIREBASE COMPONENTS ==="
-            "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -E -A3 -B2 'FirebaseMessaging(Service|Receiver)|POST_NOTIFICATIONS|default_notification_channel_id|com.google.firebase.messaging' || true
+            echo "=== APK CALL / FCM COMPONENTS ==="
+            "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -E -A5 -B3 'PhoneCallPushNotification|MESSAGING_EVENT|FirebaseMessaging(Service|Receiver)|POST_NOTIFICATIONS|USE_FULL_SCREEN_INTENT|default_notification_channel_id' || true
           else
-            echo "aapt no disponible; se conserva el manifiesto fusionado como diagnóstico."
+            echo "aapt no disponible."
           fi
 
       - name: Upload APK
