@@ -129,6 +129,8 @@ Deno.serve(async (request) => {
             data: {
               notification_id: String(notification.id || ''),
               notification_type: String(notification.notification_type || ''),
+              title: String(notification.title || 'ZUNO'),
+              body: String(notification.body || 'Tenés una nueva notificación.'),
               call_id: String(notification.notification_type === 'incoming_call' ? (notification.entity_id || '') : ''),
               call_type: String(notification.metadata?.call_type || 'audio'),
               caller_name: String(notification.metadata?.caller_name || 'Alguien'),
@@ -139,7 +141,12 @@ Deno.serve(async (request) => {
                 'call-id': String(notification.entity_id || ''),
               } : {}),
             },
-            android: { priority: 'HIGH' },
+            android: {
+              priority: 'HIGH',
+              ...(notification.notification_type === 'incoming_call' ? {} : {
+                notification: { channel_id: 'zuno_alerts_v2' },
+              }),
+            },
           },
         }),
       })

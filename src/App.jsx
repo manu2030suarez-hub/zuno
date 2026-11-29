@@ -174,6 +174,8 @@ export default function App() {
   const [adminUsersError, setAdminUsersError] = useState('')
   const [adminSearch, setAdminSearch] = useState('')
   const [adminUsersRefresh, setAdminUsersRefresh] = useState(0)
+  const [adminDeleteBusy, setAdminDeleteBusy] = useState(false)
+  const [adminDeleteMessage, setAdminDeleteMessage] = useState('')
   const [adminAccessMembers, setAdminAccessMembers] = useState([])
   const [adminAccessListOpen, setAdminAccessListOpen] = useState(false)
   const [adminAccessSearch, setAdminAccessSearch] = useState('')
@@ -327,7 +329,7 @@ export default function App() {
     }
     loadAdminUsers()
     return () => { active = false }
-  }, [view, adminAuthorized, adminSection, adminUsersRefresh])
+  }, [view, adminAuthorized, adminSection, adminUsersRefresh, adminSearch])
   useEffect(() => {
     let active = true
     async function loadAdminAccessMembers() {
@@ -721,6 +723,23 @@ export default function App() {
     setAdminReportReplyBusy('')
   }
 
+  async function deleteAdminUser() {
+    if (!adminSelectedUser?.id || adminDeleteBusy || adminSelectedUser.id === session?.user?.id) return
+    const label = '@' + (adminSelectedUser.username || adminSelectedUser.display_name || 'este usuario')
+    if (!window.confirm('¿Eliminar definitivamente la cuenta ' + label + '? Se borrará su acceso y sus datos asociados. Esta acción no se puede deshacer.')) return
+    setAdminDeleteBusy(true); setAdminDeleteMessage('')
+    const { error } = await supabase.rpc('admin_delete_user', { p_user_id: adminSelectedUser.id })
+    if (error) setAdminDeleteMessage('No se pudo eliminar la cuenta: ' + error.message)
+    else {
+      setAdminSelectedUser(null)
+      setAdminUserMedia([])
+      setAdminSanctionHistory([])
+      setAdminUsersRefresh(value => value + 1)
+      setAdminDeleteMessage('La cuenta fue eliminada correctamente.')
+    }
+    setAdminDeleteBusy(false)
+  }
+
   async function applyAdminSanction() {
     if (!adminSelectedUser?.id || !adminSanctionReason.trim() || adminSanctionBusy) return
     setAdminSanctionBusy(true); setAdminSanctionMessage('')
@@ -810,6 +829,19 @@ export default function App() {
   const [unreadCounts, setUnreadCounts] = useState({})
   const [notifications, setNotifications] = useState([])
   const [stories, setStories] = useState([])
+  const [storyVisibleCount, setStoryVisibleCount] = useState(10)
+  const [notes, setNotes] = useState([])
+  const [noteDraft, setNoteDraft] = useState('')
+  const [showNoteComposer, setShowNoteComposer] = useState(false)
+  const [noteBusy, setNoteBusy] = useState(false)
+  const [noteMessage, setNoteMessage] = useState('')
+  const [musicSearchOpen, setMusicSearchOpen] = useState(false)
+  const [musicSearchQuery, setMusicSearchQuery] = useState('')
+  const [musicSearchResults, setMusicSearchResults] = useState([])
+  const [musicSearchLoading, setMusicSearchLoading] = useState(false)
+  const [musicSearchError, setMusicSearchError] = useState('')
+  const [selectedNoteMusic, setSelectedNoteMusic] = useState(null)
+  const [previewNoteMusic, setPreviewNoteMusic] = useState(null)
   const [storyViewer, setStoryViewer] = useState(null)
   const [storyQueue, setStoryQueue] = useState([])
   const [archivedStories, setArchivedStories] = useState([])
@@ -894,6 +926,8 @@ export default function App() {
   const profileTouchStartX = useRef(null)
   const profileTouchStartY = useRef(null)
   const [mapVisible, setMapVisible] = useState(true)
+  const [mapEncountersEnabled, setMapEncountersEnabled] = useState(true)
+  const [mapEncounterBusy, setMapEncounterBusy] = useState(false)
   const [mapBusy, setMapBusy] = useState(false)
   const [mapUsers, setMapUsers] = useState([])
   const [mapCenter, setMapCenter] = useState(null)
@@ -1315,6 +1349,18 @@ export default function App() {
     if (view === 'profile') loadPrivateAlbumOwnerData()
   }, [session, view])
 
+  // Los avisos de cruces están activados por defecto; no hacen visible el perfil en el mapa.
+  useEffect(() => {
+    if (!session?.user || !profile) return
+    let active = true
+    supabase.rpc('get_my_map_encounters_enabled').then(({ data, error }) => {
+      if (!active) return
+      if (error) { console.warn('No se pudo cargar la preferencia de cruces:', error.message); return }
+      setMapEncountersEnabled(data !== false)
+    })
+    return () => { active = false }
+  }, [session?.user?.id, Boolean(profile)])
+
   // Cargar preferencia del mapa una vez; la ubicación se actualiza por el watcher independiente.
   useEffect(() => {
     if (!session?.user || !profile) return
@@ -1336,7 +1382,7 @@ export default function App() {
 
   // watchPosition obtiene una primera ubicación y continúa actualizando mientras ZUNO está en primer plano.
   useEffect(() => {
-    if (!session?.user || view !== 'map' || !profile || !locationTermsAccepted || (!privacy.show_distance && !mapVisible)) return
+    if (!session?.user || !profile || !locationTermsAccepted || !mapVisible) return
     if (!navigator.geolocation) { setMapStatus('Este navegador no permite actualizar la ubicación automáticamente.'); return }
     let active = true
     let lastSentAt = 0
@@ -1374,28 +1420,97 @@ export default function App() {
   }, [session?.user?.id, Boolean(profile), locationTermsAccepted, privacy.show_distance, mapVisible, view])
 
   useEffect(() => {
-    if (!session?.user || view !== 'home') return
+    if (!session?.user || (view !== 'home' && view !== 'chats')) return
     let active = true
     const loadStories = async () => {
-      const { data, error: storyError } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').is('archived_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true })
+      const [{ data: storyRows, error: storyError }, { data: noteRows, error: noteError }, { data: nearbyRows }] = await Promise.all([
+        supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').is('archived_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }),
+        supabase.from('zuno_notes').select('user_id,note_text,created_at,expires_at,music_id,music_title,music_artist,music_url,music_thumbnail,music_license,music_license_url,music_attribution,music_source,music_foreign_landing_url').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }),
+        supabase.rpc('get_nearby_map_users', { p_radius_km: 50 })
+      ])
       if (!active) return
       if (storyError) { setStoryMessage('No pudimos cargar las historias: ' + storyError.message); return }
-      const rows = data || [], userIds = [...new Set(rows.map(row => row.user_id))]
+      if (noteError) console.warn('No se pudieron cargar las notas:', noteError.message)
+      const rows = storyRows || [], activeNotes = noteRows || []
+      const userIds = [...new Set([...rows.map(row => row.user_id), ...activeNotes.map(row => row.user_id)])]
       const names = await loadStoryPeople(userIds)
       if (session.user.id && !names[session.user.id]) names[session.user.id] = profile || null
+      const proximity = new Map((nearbyRows || []).map(person => [person.user_id, Number(person.approximate_distance_km ?? 999999)]))
       const signed = await Promise.all(rows.map(async row => {
         const { data: link } = await supabase.storage.from('zuno-stories').createSignedUrl(row.media_path, 86400)
-        return { ...row, url: link?.signedUrl || '', owner: names[row.user_id] || null }
+        return { ...row, url: link?.signedUrl || '', owner: names[row.user_id] || null, nearbyDistanceKm: proximity.get(row.user_id) ?? 999999 }
       }))
-      if (active) setStories(signed.filter(row => row.url))
+      const enrichedNotes = activeNotes.map(row => ({ ...row, owner: names[row.user_id] || null, nearbyDistanceKm: proximity.get(row.user_id) ?? 999999 }))
+      if (active) {
+        setStories(signed.filter(row => row.url).sort((x,y) => x.nearbyDistanceKm-y.nearbyDistanceKm || new Date(y.created_at)-new Date(x.created_at)))
+        setNotes(enrichedNotes)
+      }
       const { data: archived } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').eq('user_id', session.user.id).not('archived_at', 'is', null).order('archived_at', { ascending: false })
       const archivedSigned = await Promise.all((archived || []).map(async row => { const { data: link } = await supabase.storage.from('zuno-stories').createSignedUrl(row.media_path, 86400); return { ...row, url: link?.signedUrl || '', owner: profile } }))
       if (active) setArchivedStories(archivedSigned.filter(row => row.url))
     }
     loadStories()
-    const channel = supabase.channel('zuno-stories-' + session.user.id).on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => loadStories()).subscribe()
-    return () => { active = false; supabase.removeChannel(channel) }
+    const storyChannel = supabase.channel('zuno-stories-' + session.user.id).on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => loadStories()).subscribe()
+    const noteChannel = supabase.channel('zuno-notes-' + session.user.id).on('postgres_changes', { event: '*', schema: 'public', table: 'zuno_notes' }, () => loadStories()).subscribe()
+    return () => { active = false; supabase.removeChannel(storyChannel); supabase.removeChannel(noteChannel) }
   }, [session?.user?.id, view])
+
+  useEffect(() => {
+    if (!musicSearchOpen) return
+    const query = musicSearchQuery.trim()
+    if (query.length < 2) { setMusicSearchResults([]); setMusicSearchLoading(false); setMusicSearchError(''); return }
+    let active = true
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      setMusicSearchLoading(true); setMusicSearchError('')
+      try {
+        const params = new URLSearchParams({ q: query, page: '1', page_size: '20', license_type: 'commercial', category: 'music', mature: 'false', filter_dead: 'true' })
+        const response = await fetch('https://api.openverse.org/v1/audio/?' + params.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } })
+        if (!response.ok) throw new Error(response.status === 429 ? 'El buscador está recibiendo muchas consultas. Esperá unos segundos y probá de nuevo.' : 'No se pudo buscar música (' + response.status + ').')
+        const payload = await response.json()
+        if (active) setMusicSearchResults((payload.results || []).filter(track => track.url && track.license && ['cc0','by','by-sa','pdm'].includes(String(track.license).toLowerCase())))
+      } catch (error) {
+        if (active && error?.name !== 'AbortError') { setMusicSearchResults([]); setMusicSearchError(error?.message || 'No se pudo conectar con el catálogo musical.') }
+      } finally { if (active) setMusicSearchLoading(false) }
+    }, 350)
+    return () => { active = false; window.clearTimeout(timer); controller.abort() }
+  }, [musicSearchQuery, musicSearchOpen])
+
+  async function publishPublicNote(event) {
+    event?.preventDefault?.()
+    const noteText = noteDraft.trim()
+    if (!noteText || !session?.user?.id || noteBusy) return
+    setNoteBusy(true); setNoteMessage('')
+    const music = selectedNoteMusic
+    const { error } = await supabase.from('zuno_notes').upsert({
+      user_id: session.user.id,
+      note_text: noteText,
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      music_id: music?.id || null,
+      music_title: music?.title || null,
+      music_artist: music?.creator || null,
+      music_url: music?.url || null,
+      music_thumbnail: music?.thumbnail || null,
+      music_license: music?.license || null,
+      music_license_url: music?.license_url || null,
+      music_attribution: music?.attribution || null,
+      music_source: music?.source || null,
+      music_foreign_landing_url: music?.foreign_landing_url || null
+    }, { onConflict: 'user_id' })
+    if (error) setNoteMessage('No se pudo publicar la nota: ' + error.message)
+    else { setNoteDraft(''); setSelectedNoteMusic(null); setShowNoteComposer(false); setMusicSearchOpen(false); setNoteMessage('¡Tu nota ya está publicada!') }
+    setNoteBusy(false)
+  }
+
+  async function deletePublicNote() {
+    if (!session?.user?.id || noteBusy) return
+    setNoteBusy(true)
+    const { error } = await supabase.from('zuno_notes').delete().eq('user_id', session.user.id)
+    if (error) setNoteMessage('No se pudo eliminar la nota: ' + error.message)
+    else setNoteMessage('Eliminaste tu nota.')
+    setNoteBusy(false)
+  }
 
   async function uploadStory(event) {
     const file = event.target.files?.[0]
@@ -1655,7 +1770,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -1682,7 +1797,7 @@ export default function App() {
     const channel = supabase.channel('zuno-notifications-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + session.user.id }, async payload => {
         const item = payload.new
-        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)) return
+        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)) return
         const peerId = activeConversation?.person?.id
         if (item.notification_type === 'message' && view === 'chat' && peerId === item.actor_id) return
         setNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 100))
@@ -1763,6 +1878,11 @@ export default function App() {
           }
         }
       }
+      return
+    }
+    if (item.notification_type === 'map_encounter' && actor) {
+      await markNotificationRead(item.id)
+      await openMemberProfile(actor)
       return
     }
     if (item.notification_type === 'connection_request') {
@@ -2536,6 +2656,29 @@ export default function App() {
     setChatMediaBusy(false)
   }
 
+  async function sendBotCurrentLocation() {
+    if (!activeBotConversation || chatMediaBusy) return
+    setChatMediaBusy(true); setPeopleError(''); setShowLocationMenu(false)
+    try {
+      const coords = await getBrowserPosition()
+      const { data, error: locationError } = await supabase.from('zuno_bot_messages').insert({
+        conversation_id: activeBotConversation.id,
+        sender_type: 'user',
+        body: '📍 Te compartí mi ubicación',
+        message_type: 'location',
+        location_latitude: coords.latitude,
+        location_longitude: coords.longitude,
+        location_label: 'Ubicación compartida por vos'
+      }).select('id,sender_type,body,created_at,message_type,location_latitude,location_longitude,location_label,delivered_at,read_at,expires_at').single()
+      if (locationError) throw locationError
+      setBotChatMessages(current => [...current, data])
+    } catch (error) {
+      setPeopleError('No pudimos enviar tu ubicación al bot. ' + (error?.message || ''))
+    } finally {
+      setChatMediaBusy(false)
+    }
+  }
+
   async function startLiveLocation(minutes) {
     if (!activeConversation || liveSharing || chatMediaBusy) return
     setChatMediaBusy(true); setPeopleError(''); setShowLocationMenu(false)
@@ -2896,6 +3039,15 @@ export default function App() {
       setMapUsers(data || [])
     }
     setMapBusy(false)
+  }
+
+  async function setMyMapEncountersEnabled(enabled) {
+    if (!session?.user || mapEncounterBusy) return
+    setMapEncounterBusy(true)
+    const { error } = await supabase.rpc('set_my_map_encounters_enabled', { p_enabled: enabled })
+    if (error) setPeopleError('No pudimos guardar la preferencia de cruces. ' + error.message)
+    else { setMapEncountersEnabled(enabled); setPeopleError(enabled ? 'Avisos de cruces activados.' : 'Avisos de cruces desactivados.') }
+    setMapEncounterBusy(false)
   }
 
   async function hideMessageForMe(message) {
@@ -3895,7 +4047,8 @@ export default function App() {
       {chatDraftImages.length > 0 && <div className="chat-image-editor"><div className="chat-editor-heading"><strong>Prepará tus fotos ({chatDraftImages.length}/5)</strong><span>Se enviarán solo cuando pulses Enviar fotos</span></div><div className="chat-editor-grid">{chatDraftImages.map(item=><div className="chat-editor-card" key={item.id}><div className="chat-editor-preview" onPointerDown={event=>startCropDrag(event,item)} title={item.zoom>1?"Arrastrá para elegir el recorte":"Acercá la imagen para poder moverla"}><img src={item.url} alt="Vista previa" draggable="false" style={{transform:`translate(${(item.offsetX||0)*((item.zoom-1)/(2*item.zoom))*100}%, ${(item.offsetY||0)*((item.zoom-1)/(2*item.zoom))*100}%) rotate(${item.rotation}deg) scale(${item.zoom})`}}/></div><div className="chat-editor-controls"><button type="button" onClick={()=>updateDraftImage(item.id,{rotation:(item.rotation+270)%360})}>↶ Girar</button><button type="button" onClick={()=>updateDraftImage(item.id,{rotation:(item.rotation+90)%360})}>↷</button><label>Recorte <input type="range" min="1" max="2.5" step="0.05" value={item.zoom} onChange={event=>updateDraftImage(item.id,{zoom:Number(event.target.value),offsetX:0,offsetY:0})}/></label><button type="button" className="chat-editor-remove" onClick={()=>removeDraftImage(item.id)}>Quitar</button></div></div>)}</div><button type="button" className="chat-send-images" onClick={sendPreparedBotImages} disabled={chatMediaBusy}>{chatMediaBusy?'Enviando…':`Enviar ${chatDraftImages.length} foto(s)`}</button></div>}
       {showChatGallery && chatGallery.length > 0 && <div className="chat-gallery-strip"><strong>Fotos que ya enviaste</strong><div>{chatGallery.map(item=><button type="button" key={item.id} onClick={()=>addGalleryImage(item)} disabled={chatDraftImages.length>=5} title="Volver a usar esta foto"><img src={item.url} alt="Foto anterior"/><span>+</span></button>)}</div></div>}
       {audioDraft && <div className="chat-audio-draft"><strong>Escuchá tu audio antes de enviarlo</strong><audio controls preload="metadata" src={audioDraft.url}/><div><button type="button" onClick={discardAudioDraft} disabled={chatMediaBusy}>Eliminar</button><button type="button" onClick={sendChatAudio} disabled={chatMediaBusy}>{chatMediaBusy?'Enviando…':'Enviar audio'}</button></div></div>}
-      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy||chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="button" className={`chat-mic-button ${isRecording?'recording':''}`} title={isRecording?'Soltá para terminar':'Mantené presionado para grabar'} aria-label="Mantener presionado para grabar audio" disabled={!!audioDraft||chatMediaBusy} onPointerDown={startChatRecording} onPointerUp={stopChatRecording} onPointerCancel={stopChatRecording} onContextMenu={event=>event.preventDefault()}><Mic size={19}/></button><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
+      {showLocationMenu && <div className="chat-location-menu"><strong>Compartir ubicación con {bot.display_name}</strong><button type="button" onClick={sendBotCurrentLocation} disabled={chatMediaBusy}><MapPin size={17}/> Enviar mi ubicación actual</button><small>Solo se comparte cuando confirmás esta opción.</small></div>}
+      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy||chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="button" className="chat-gallery-toggle" title="Compartir ubicación" aria-label="Compartir ubicación" onClick={()=>setShowLocationMenu(value=>!value)} disabled={chatMediaBusy}><MapPin size={19}/></button><button type="button" className={`chat-mic-button ${isRecording?'recording':''}`} title={isRecording?'Soltá para terminar':'Mantené presionado para grabar'} aria-label="Mantener presionado para grabar audio" disabled={!!audioDraft||chatMediaBusy} onPointerDown={startChatRecording} onPointerUp={stopChatRecording} onPointerCancel={stopChatRecording} onContextMenu={event=>event.preventDefault()}><Mic size={19}/></button><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
       {isRecording && <div className="chat-recording-hint">Grabando… soltá el micrófono para terminar.</div>}
       </section>
       {chatImageFullscreen && <div className="chat-image-fullscreen" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick={()=>{setChatImageFullscreen(null);setChatImageZoom(1)}} onWheel={event=>{event.preventDefault();event.stopPropagation();setChatImageZoom(value=>Math.max(1,Math.min(4,value+(event.deltaY<0?0.2:-0.2))))}}><button type="button" className="chat-image-fullscreen-close" onClick={()=>{setChatImageFullscreen(null);setChatImageZoom(1)}} aria-label="Cerrar foto"><X size={25}/></button><img src={chatImageFullscreen} alt="Foto del chat ampliada" style={{transform:`scale(${chatImageZoom})`}} onClick={event=>event.stopPropagation()} onTouchStart={event=>{if(event.touches.length===2){event.preventDefault();const dx=event.touches[0].clientX-event.touches[1].clientX;const dy=event.touches[0].clientY-event.touches[1].clientY;chatPinchDistanceRef.current=Math.hypot(dx,dy)}}} onTouchMove={event=>{if(event.touches.length===2&&chatPinchDistanceRef.current){event.preventDefault();const dx=event.touches[0].clientX-event.touches[1].clientX;const dy=event.touches[0].clientY-event.touches[1].clientY;const nextDistance=Math.hypot(dx,dy);setChatImageZoom(value=>Math.max(1,Math.min(4,value*(nextDistance/chatPinchDistanceRef.current))));chatPinchDistanceRef.current=nextDistance}}} onTouchEnd={()=>{chatPinchDistanceRef.current=0}}/> </div>}
@@ -3989,7 +4142,7 @@ export default function App() {
           </div>}
         </section></div>}
         {reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}
-        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
       </main>
     )
   }
@@ -4032,14 +4185,14 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="notifications-page">
         <div className="home-heading notifications-heading"><div><h1>Notificaciones</h1></div>
-          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
+          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
         <div className="notifications-list">
-          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
+          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
             <button type="button" className="notification-main" onClick={()=>openNotification(item)}>
-              <span className={'notification-symbol '+item.notification_type}>{['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:item.notification_type==='map_meetup_request'?<MapPin size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
-              <span className="notification-copy"><strong>{item.title}</strong><span>{['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name} · {item.body}</span><time>{new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
+              <span className={'notification-symbol '+item.notification_type}>{['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
+              <span className="notification-copy"><strong>{item.title}</strong><span>{['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name} · {item.body}</span><time>{item.notification_type==='map_encounter'?(Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))<60?'Hace '+Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))+' min':'Hace '+Math.floor((Date.now()-new Date(item.created_at).getTime())/3600000)+' h'):new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
               {!item.read_at && <i className="notification-unread-dot"/>}
             </button>
 
@@ -4067,6 +4220,29 @@ export default function App() {
   if (session?.user && view === 'chats') return (
     <main className="app-shell">{callOverlay}<header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="chat-page"><div className="home-heading"><div><h1>Tus <span>chats.</span></h1></div></div>
+        {chatListTab === 'messages' && <>
+          <section className="zuno-notes" aria-label="Notas públicas">
+                    <div className="stories-heading"><strong>Notas</strong><span>Visibles para todos · 24 horas</span></div>
+                    <div className="notes-rail">
+                      <button type="button" className="note-create" onClick={()=>{setNoteMessage('');setNoteDraft('');setSelectedNoteMusic(null);setShowNoteComposer(true)}}><span className="note-create-bubble"><Pencil size={18}/></span><span>Tu nota</span></button>
+                      {notes.filter(note=>note.user_id!==session.user.id).sort((x,y)=>x.nearbyDistanceKm-y.nearbyDistanceKm).map(note=><button type="button" className="public-note-card" key={note.user_id} onClick={()=>note.music_url?setPreviewNoteMusic(note):note.owner&&openMemberProfile(note.owner)}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span></button>)}
+                       {notes.filter(note=>note.user_id===session.user.id).map(note=><button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setSelectedNoteMusic(note.music_id?{id:note.music_id,title:note.music_title,creator:note.music_artist,url:note.music_url,thumbnail:note.music_thumbnail,license:note.music_license,license_url:note.music_license_url,attribution:note.music_attribution,source:note.music_source,foreign_landing_url:note.music_foreign_landing_url}:null);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>Tu nota · editar</span></button>)}
+                    </div>
+                    {noteMessage && <p className="story-feedback">{noteMessage}</p>}
+                    {previewNoteMusic?.music_url&&!showNoteComposer&&<div className="note-music-preview"><strong>Escuchando: {previewNoteMusic.music_title||'Canción'}</strong><audio controls autoPlay preload="none" src={previewNoteMusic.music_url}/>{previewNoteMusic.music_attribution&&<small>{previewNoteMusic.music_attribution}</small>}{(previewNoteMusic.music_license_url||previewNoteMusic.foreign_landing_url)&&<a href={previewNoteMusic.music_license_url||previewNoteMusic.foreign_landing_url} target="_blank" rel="noreferrer">Ver licencia y fuente</a>}</div>}
+                  </section>
+                  {showNoteComposer && <div className="note-composer-backdrop" role="presentation" onClick={()=>setShowNoteComposer(false)}><form className="note-composer" role="dialog" aria-modal="true" aria-label="Crear nota pública" onClick={event=>event.stopPropagation()} onSubmit={publishPublicNote}>
+                    <div className="note-composer-heading"><strong>Compartí una nota</strong><button type="button" onClick={()=>{setShowNoteComposer(false);setMusicSearchOpen(false)}} aria-label="Cerrar"><X size={18}/></button></div>
+                    <textarea value={noteDraft} onChange={event=>setNoteDraft(event.target.value)} maxLength={60} rows={3} placeholder="¿Qué estás pensando?" autoFocus/>
+                    <button type="button" className="note-music-open-button" onClick={()=>{setMusicSearchOpen(value=>!value);setMusicSearchQuery('');setMusicSearchResults([]);setMusicSearchError('')}}><span>♫</span> {selectedNoteMusic?'Cambiar canción':'Agregar música'}</button>
+                    {selectedNoteMusic&&<div className="note-selected-music"><div className="note-selected-music-info">{selectedNoteMusic.thumbnail&&<img src={selectedNoteMusic.thumbnail} alt=""/>}<div><strong>{selectedNoteMusic.title}</strong><small>{selectedNoteMusic.creator||'Artista independiente'} · {String(selectedNoteMusic.license||'').toUpperCase()}</small></div><button type="button" onClick={()=>setSelectedNoteMusic(null)} aria-label="Quitar canción"><X size={16}/></button></div><audio controls preload="none" src={selectedNoteMusic.url}/><small className="note-music-credit">{selectedNoteMusic.attribution||('Música de '+(selectedNoteMusic.creator||'autor independiente'))} · <a href={selectedNoteMusic.license_url||selectedNoteMusic.foreign_landing_url} target="_blank" rel="noreferrer">Ver licencia</a></small></div>}
+                    {musicSearchOpen&&<div className="note-music-search"><label htmlFor="zuno-note-music-search">Buscar canciones</label><div className="note-music-search-input"><Search size={17}/><input id="zuno-note-music-search" type="search" value={musicSearchQuery} onChange={event=>setMusicSearchQuery(event.target.value)} placeholder="Nombre de canción o artista…" autoComplete="off"/></div>{musicSearchLoading&&<p className="note-music-search-status">Buscando música…</p>}{musicSearchError&&<p className="note-music-search-error">{musicSearchError}</p>}{!musicSearchLoading&&!musicSearchError&&musicSearchQuery.trim().length<2&&<p className="note-music-search-status">Escribí al menos 2 caracteres.</p>}{!musicSearchLoading&&!musicSearchError&&musicSearchQuery.trim().length>=2&&!musicSearchResults.length&&<p className="note-music-search-status">No encontramos canciones con esa búsqueda.</p>}<div className="note-music-results">{musicSearchResults.map(track=><div className="note-music-result" key={track.id}><div className="note-music-result-main">{track.thumbnail?<img src={track.thumbnail} alt="" loading="lazy"/>:<span className="note-music-art-placeholder">♫</span>}<div><strong>{track.title||'Sin título'}</strong><small>{track.creator||'Artista independiente'}</small><small>{String(track.license||'').toUpperCase()} · {track.source||'Openverse'}</small></div></div><div className="note-music-result-actions"><button type="button" onClick={()=>setPreviewNoteMusic({music_title:track.title,music_artist:track.creator,music_url:track.url,music_attribution:track.attribution,music_license_url:track.license_url,foreign_landing_url:track.foreign_landing_url})}>Escuchar</button><button type="button" onClick={()=>{setSelectedNoteMusic(track);setMusicSearchOpen(false);setPreviewNoteMusic(null)}}>Usar</button></div></div>)}</div><small className="note-music-powered">Buscador hecho con <a href="https://openverse.org/" target="_blank" rel="noreferrer">Openverse</a>. ZUNO no está afiliado ni respaldado por Openverse.</small></div>}
+                    {previewNoteMusic?.music_url&&<div className="note-music-preview"><strong>Vista previa: {previewNoteMusic.music_title||'Canción'}</strong><audio controls autoPlay preload="none" src={previewNoteMusic.music_url}/></div>}
+                    <div className="note-composer-footer"><span>{noteDraft.length}/60 · Visible para todos por 24 horas</span><button type="submit" disabled={!noteDraft.trim()||noteBusy}>{noteBusy?'Publicando…':'Publicar'}</button></div>
+                    {notes.some(note=>note.user_id===session.user.id)&&<button type="button" className="note-delete-button" onClick={deletePublicNote} disabled={noteBusy}>Eliminar mi nota</button>}
+                    {noteMessage && <p className="story-feedback">{noteMessage}</p>}
+                  </form></div>}
+        </>}
         <div className="chat-list-tabs" role="tablist" aria-label="Carpetas de mensajes">
           <button type="button" role="tab" aria-selected={chatListTab==='messages'} className={chatListTab==='messages'?'active':''} onClick={()=>{setChatListTab('messages');setChatListLimit(10)}}><MessageCircle size={16}/> Mensajes</button>
           <button type="button" role="tab" aria-selected={chatListTab==='archived'} className={chatListTab==='archived'?'active':''} onClick={()=>{setChatListTab('archived');setChatListLimit(10)}}><Archive size={16}/> Archivados <span>{conversations.filter(item=>item.member_one===session.user.id?item.archived_by_one:item.archived_by_two).length+botChatConversations.filter(item=>item.archived_at).length}</span></button>
@@ -4182,6 +4358,7 @@ export default function App() {
                   </article>)}</div> : <div className="admin-users-empty"><Image size={24}/><strong>Sin fotos ni historias disponibles</strong><span>Este usuario no tiene contenido registrado para mostrar.</span></div>}
                 </section>
                 <section className="admin-sanction-panel"><div><span className="admin-welcome-kicker">MEDIDAS DE MODERACIÓN</span><h3>Estado y sanciones de la cuenta</h3><p>Las medidas quedan registradas y se notifican al usuario.</p></div><label>Duración<select value={adminSanctionDuration} onChange={event=>setAdminSanctionDuration(event.target.value)}><option value="1">24 horas</option><option value="7">7 días</option><option value="30">30 días</option><option value="permanent">Permanente</option></select></label><label>Motivo<textarea value={adminSanctionReason} onChange={event=>setAdminSanctionReason(event.target.value)} placeholder="Explicá el motivo de la suspensión o expulsión..." maxLength={1000}/></label><button type="button" className="admin-sanction-submit" onClick={applyAdminSanction} disabled={adminSanctionBusy || !adminSanctionReason.trim()}>{adminSanctionBusy?'Procesando...':adminSanctionDuration==='permanent'?'Desactivar cuenta permanentemente':'Suspender cuenta'}</button>{adminSanctionMessage && <p className="admin-sanction-feedback">{adminSanctionMessage}</p>}<button type="button" className="admin-sanction-history-load" onClick={async()=>{const {data,error}=await supabase.rpc('admin_list_user_sanctions',{p_user_id:adminSelectedUser.id});if(error)setAdminSanctionMessage(error.message);else setAdminSanctionHistory(Array.isArray(data)?data:[])}}>Ver historial de sanciones</button>{adminSanctionHistory.map(item=><article className="admin-sanction-history-item" key={item.id}><div><strong>{item.is_permanent?'Desactivación permanente':item.expires_at?'Suspensión temporal':'Medida administrativa'}</strong><small>{item.reason} · {new Date(item.created_at).toLocaleString('es-UY')}</small></div>{item.active && <button type="button" disabled={adminSanctionBusy} onClick={()=>revokeAdminSanction(item.id)}>Levantar medida</button>}</article>)}</section>
+                <section className="admin-sanction-panel admin-delete-user-panel"><div><span className="admin-welcome-kicker">ACCIÓN IRREVERSIBLE</span><h3>Eliminar cuenta</h3><p>Elimina definitivamente el acceso y los datos asociados a esta cuenta. No se puede deshacer.</p></div><button type="button" className="admin-sanction-submit" onClick={deleteAdminUser} disabled={adminDeleteBusy || adminSelectedUser.id === session?.user?.id}>{adminDeleteBusy ? 'Eliminando…' : 'Eliminar usuario definitivamente'}</button>{adminSelectedUser.id === session?.user?.id && <small>No podés eliminar tu propia cuenta desde administración.</small>}{adminDeleteMessage && <p className="admin-sanction-feedback">{adminDeleteMessage}</p>}</section>
                 <div className="admin-users-placeholder"><ShieldAlert size={19}/><div><strong>Mensajes privados todavía protegidos</strong><p>Las conversaciones no se muestran desde esta ficha. Para revisarlas, primero conectaremos el acceso a contenido denunciado, con registro de auditoría y controles específicos. El material íntimo sospechoso o posiblemente relacionado con menores no se expondrá en una galería administrativa.</p></div></div>
               </div> : adminUsers.length ? <div className="admin-users-list">{adminUsers.map(user=><button type="button" key={user.id} className="admin-user-row" onClick={()=>setAdminSelectedUser(user)}><ProfileAvatar person={user} className="admin-user-row-avatar"/><span className="admin-user-row-copy"><strong>{user.display_name || 'Sin nombre'}</strong><small>@{user.username || 'sin-usuario'} · {user.created_at ? new Date(user.created_at).toLocaleDateString('es-UY') : 'Fecha no disponible'}</small></span>{user.zuno_verified && <span className="admin-user-verified"><CheckCircle2 size={14}/> Verificado</span>}<ChevronRight size={18}/></button>)}</div> : <div className="admin-users-empty"><Users size={24}/><strong>No se encontraron usuarios</strong><span>Probá con otro nombre o usuario.</span></div>}
             </section> : adminSection==='reports' ? <section className="admin-moderation-workspace">
@@ -4347,17 +4524,19 @@ export default function App() {
     <main className="app-shell">{callOverlay}
       <header className="topbar discovery-topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="discovery-topbar-actions"><span className="verification-badge">{profile?.zuno_verified ? "✓ Cuenta verificada" : "Cuenta no verificada"}</span>{view === "home" && <><button type="button" className="discovery-filter-trigger discovery-top-filter" onClick={()=>setShowDiscoveryFilters(true)} aria-label="Abrir filtros y secciones"><SlidersHorizontal size={17}/> Filtros{discoveryFiltersActive && <span className="filter-active-dot" aria-label="Filtros activos"/>}</button><button type="button" className="discovery-top-refresh" onClick={()=>setPeopleRefresh(value=>value+1)} disabled={peopleLoading} aria-label="Actualizar perfiles"><RefreshCw size={16} className={peopleLoading?"discovery-refresh-icon":""}/> <span>Actualizar</span></button></>}</div></header>
       {view === 'home' && (
+        <>
         <section className="zuno-stories" aria-label="Historias de 24 horas">
           <div className="stories-heading"><strong>Historias</strong><span>Desaparecen en 24 horas</span></div>
-          <div className="stories-rail">
+          <div className="stories-rail" onScroll={event=>{const el=event.currentTarget;if(el.scrollLeft+el.clientWidth>=el.scrollWidth-100&&storyVisibleCount<stories.length+2)setStoryVisibleCount(value=>Math.min(stories.length+2,value+10))}}>
             <label className="story-create"><span className="story-create-avatar"><ImagePlus size={23}/></span><span>{storyBusy ? 'Subiendo…' : 'Agregar'}</span><input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={uploadStory} disabled={storyBusy}/></label>
             <button type="button" className="story-person story-archive-shortcut" onClick={() => setShowStoryArchive(true)}><span className="story-create-avatar"><Archive size={21}/></span><span>Archivo</span></button>
             {(()=>{const own=stories.filter(story=>story.user_id===session.user.id).sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));if(!own.length)return null;const latest=own[own.length-1];return <button type="button" className="story-person own-story" onClick={()=>openStory(own[0],own)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt="Tus historias"/>}</span><span>Tu historia</span></button>})()}
-            {Array.from(stories.filter(story=>story.user_id!==session.user.id).reduce((groups,story)=>{if(!groups.has(story.user_id))groups.set(story.user_id,{user_id:story.user_id,owner:story.owner,items:[]});groups.get(story.user_id).items.push(story);return groups},new Map()).values()).map(group=>{const items=[...group.items].sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));const latest=items[items.length-1];return <button type="button" className="story-person" key={group.user_id} onClick={()=>openStory(items[0],items)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt={`Historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>}</span><span>{group.owner?.display_name||group.owner?.username||'Usuario'}</span></button>})}
+            {Array.from(stories.filter(story=>story.user_id!==session.user.id).reduce((groups,story)=>{if(!groups.has(story.user_id))groups.set(story.user_id,{user_id:story.user_id,owner:story.owner,items:[],nearbyDistanceKm:story.nearbyDistanceKm});groups.get(story.user_id).items.push(story);return groups},new Map()).values()).sort((a,b)=>a.nearbyDistanceKm-b.nearbyDistanceKm).slice(0,storyVisibleCount).map(group=>{const items=[...group.items].sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));const latest=items[items.length-1];return <button type="button" className="story-person" key={group.user_id} onClick={()=>openStory(items[0],items)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt={`Historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>}</span><span>{group.owner?.display_name||group.owner?.username||'Usuario'}</span></button>})}
 
           </div>
           {storyMessage && <p className="story-feedback">{storyMessage}</p>}
         </section>
+        </>
       )}
       <section className="home-content">
         {view !== 'home' && <div className="home-heading"><div><div className="eyebrow"><span/> {view === 'favorites' ? 'TUS PERSONAS GUARDADAS' : 'TUS CONEXIONES'}</div><h1>{view === 'favorites' ? <>Tus <span>favoritos.</span></> : <>Tus <span>conexiones.</span></>}</h1><p>{view === 'favorites' ? 'Perfiles que guardaste para volver a encontrarlos.' : 'Solicitudes recibidas, enviadas y conexiones aceptadas.'}</p></div><div className="home-actions"><button className="refresh-btn" onClick={()=>setView('home')}><Compass size={16}/> Descubrir</button></div></div>}
@@ -4462,7 +4641,7 @@ export default function App() {
             <div className="profile-section"><h3>Datos personales</h3><label htmlFor="birthDate">Fecha de nacimiento (privada)</label><input id="birthDate" type="date" value={birthDate} max={new Date().toISOString().slice(0,10)} onChange={e=>setBirthDate(e.target.value)}/><p className="field-hint">Tu fecha completa no se muestra públicamente. ZUNO es solo para mayores de 18 años.</p><label htmlFor="city">Ciudad o localidad aproximada</label><input id="city" value={city} onChange={e=>setCity(e.target.value)} placeholder="Ej. Montevideo"/><label htmlFor="region">Departamento / región</label><input id="region" value={region} onChange={e=>setRegion(e.target.value)} placeholder="Ej. Montevideo"/></div>
             <div className="profile-section"><h3>Intereses y gustos</h3><div className="choice-chips">{interestOptions.map(item=><button type="button" key={item} className={interests.includes(item)?'selected':''} onClick={()=>setInterests(cur=>cur.includes(item)?cur.filter(x=>x!==item):[...cur,item])}>{item}</button>)}</div></div>
             <div className="profile-section"><h3>¿Qué estás buscando?</h3><div className="choice-chips">{lookingOptions.map(item=><button type="button" key={item} className={lookingFor.includes(item)?'selected':''} onClick={()=>setLookingFor(cur=>cur.includes(item)?cur.filter(x=>x!==item):[...cur,item])}>{item}</button>)}</div><label htmlFor="ageMin">Edad mínima</label><input id="ageMin" type="number" min="18" max="99" value={ageMin} onChange={e=>setAgeMin(e.target.value)}/><label htmlFor="ageMax">Edad máxima</label><input id="ageMax" type="number" min="18" max="99" value={ageMax} onChange={e=>setAgeMax(e.target.value)}/><label htmlFor="distanceKm">Distancia máxima aproximada (km)</label><input id="distanceKm" type="number" min="1" max="500" value={distanceKm} onChange={e=>setDistanceKm(e.target.value)}/></div>
-            <div className="profile-section"><h3><ShieldCheck size={17}/> Privacidad</h3><div className="privacy-options"><p className="detail-private-note">Aceptaste los términos y condiciones al registrarte. Desde Explorar podés activar o desactivar la visibilidad de tu ubicación y distancia cuando quieras.</p><label className="privacy-toggle"><span>Aparecer en el mapa</span><input type="checkbox" checked={mapVisible} disabled={mapBusy || !locationTermsAccepted} onChange={e=>setMyMapVisibility(e.target.checked)}/></label>{[['show_online','Mostrar cuando estoy conectado'],['show_distance','Mostrar distancia en perfiles'],['show_age','Permitir mostrar mi edad'],['show_location','Mostrar ciudad o región']].map(([key,label])=><label className="privacy-toggle" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(privacy[key])} onChange={e=>setPrivacy(cur=>({...cur,[key]:e.target.checked}))}/></label>)}</div><p className="detail-private-note">Para mostrar la distancia, ambos usuarios deben aceptar estos términos, activar “Mostrar distancia en perfiles” y compartir una ubicación reciente. La opción “Aparecer en el mapa” es independiente. Si desactivás ambas opciones, ZUNO deja de usar tu ubicación para estas funciones.</p></div>
+            <div className="profile-section"><h3><ShieldCheck size={17}/> Privacidad</h3><div className="privacy-options"><p className="detail-private-note">Aceptaste los términos y condiciones al registrarte. Desde Explorar podés activar o desactivar la visibilidad de tu ubicación y distancia cuando quieras.</p><label className="privacy-toggle"><span>Aparecer en el mapa</span><input type="checkbox" checked={mapVisible} disabled={mapBusy || !locationTermsAccepted} onChange={e=>setMyMapVisibility(e.target.checked)}/></label><label className="privacy-toggle"><span>Avisarme cuando me cruce con alguien</span><input type="checkbox" checked={mapEncountersEnabled} disabled={mapEncounterBusy} onChange={e=>setMyMapEncountersEnabled(e.target.checked)}/></label>{[['show_online','Mostrar cuando estoy conectado'],['show_distance','Mostrar distancia en perfiles'],['show_age','Permitir mostrar mi edad'],['show_location','Mostrar ciudad o región']].map(([key,label])=><label className="privacy-toggle" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(privacy[key])} onChange={e=>setPrivacy(cur=>({...cur,[key]:e.target.checked}))}/></label>)}</div><p className="detail-private-note">Para mostrar la distancia, ambos usuarios deben aceptar estos términos, activar “Mostrar distancia en perfiles” y compartir una ubicación reciente. La opción “Aparecer en el mapa” es independiente. Si desactivás ambas opciones, ZUNO deja de usar tu ubicación para estas funciones.</p></div>
             <div className="profile-section"><h3><Ban size={17}/> Cuentas bloqueadas</h3>{blockedUsers.length ? <div className="blocked-users-list">{blockedUsers.map(item=><div className="blocked-user-row" key={item.id}><span><strong>{item.person?.display_name || 'Usuario ZUNO'}</strong><small>{item.person?.username ? '@'+item.person.username : 'Cuenta bloqueada'}</small></span><button type="button" className="logout-btn" disabled={blockBusy===item.blocked_id} onClick={()=>unblockUser(item.blocked_id)}>Desbloquear</button></div>)}</div> : <p className="detail-private-note">Todavía no bloqueaste ninguna cuenta.</p>}</div>
             {error && <div className="notice error">{error}</div>}{message && <div className="notice success">{message}</div>}
             <button className="submit-btn" type="submit" disabled={busy}>{busy ? 'Guardando…' : profile?.display_name ? 'Guardar cambios' : 'Guardar perfil'} <span>→</span></button>

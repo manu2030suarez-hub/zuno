@@ -1,4 +1,12 @@
 -- Restore push notifications for direct messages and send one push per completed bot reply.
+-- Keep message notifications allowed alongside the working tap notifications.
+alter table public.notifications
+  drop constraint if exists notifications_notification_type_check;
+
+alter table public.notifications
+  add constraint notifications_notification_type_check
+  check (notification_type in ('favorite','tap','album_access_request','message'));
+
 -- The app explicitly opted into receiving private chat push notifications.
 
 create or replace function public.zuno_notify_new_message()

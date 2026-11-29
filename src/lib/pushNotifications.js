@@ -47,53 +47,43 @@ export async function registerPushNotifications(supabase, userId) {
   // El registro principal de Firebase se completa antes de inicializar
   // cualquier complemento opcional de llamadas.
   await FirebaseMessaging.createChannel({
-    id: 'zuno_default',
+    id: 'zuno_alerts_v2',
     name: 'Notificaciones de ZUNO',
     description: 'Mensajes, avisos y actividad de ZUNO',
     importance: 4,
     sound: 'default'
   })
 
-  const tokenListener = await FirebaseMessaging.addListener('tokenReceived', async event => {
-    try { await saveDeviceToken(supabase, userId, event.token) }
-    catch (error) {
-      console.error('ZUNO: no se pudo actualizar el token push.', error)
-      window.dispatchEvent(new CustomEvent('zuno-push-error', { detail: { message: error.message } }))
-    }
-  })
-
-  const notificationListener = await FirebaseMessaging.addListener('notificationReceived', async event => {
-    const data = event.notification?.data || event.data || {}
-    if (data.notification_type === 'incoming_call') {
-      window.dispatchEvent(new CustomEvent('zuno-native-call-received', { detail: data }))
-      return
-    }
-    const title = event.notification?.title || 'ZUNO'
-    const body = event.notification?.body || 'Tenés una nueva notificación.'
-    try {
-      const { LocalNotifications } = await import('@capacitor/local-notifications')
-      await LocalNotifications.schedule({ notifications: [{ id: Math.floor(Date.now() % 2147483647), title, body, channelId: 'zuno_default', extra: data }] })
-    } catch (error) {
-      console.error('ZUNO: no se pudo mostrar la notificación en primer plano.', error)
-      window.dispatchEvent(new CustomEvent('zuno-push-error', { detail: { message: error.message || String(error) } }))
-    }
-  })
-
-  try {
-    const result = await FirebaseMessaging.getToken()
-    await saveDeviceToken(supabase, userId, result?.token)
-  } catch (error) {
-    await tokenListener.remove()
-    await notificationListener.remove()
-    throw error
-  }
-
-  // Las llamadas son complementarias: nunca deben bloquear el registro push.
+  // El servicio FCM del complemento de llamadas será el único receptor Android.
+  // Sus eventos también transportan las notificaciones comunes cuando la app está abierta.
   let phoneCallPlugin = null
   let callDataListener = null
+  let callTokenListener = null
   try {
     const { PhoneCallPushNotification } = await import('@anuradev/capacitor-phone-call-push-notification')
     phoneCallPlugin = PhoneCallPushNotification
+    callDataListener = await phoneCallPlugin.addListener('onNewData', async ({ data }) => {
+      if (data?.notification_type === 'incoming_call' || data?.type === 'incoming') {
+        window.dispatchEvent(new CustomEvent('zuno-native-call-received', { detail: data }))
+        return
+      }
+      const title = data?.title || 'ZUNO'
+      const body = data?.body || 'Tenés una nueva notificación.'
+      try {
+        const { LocalNotifications } = await import('@capacitor/local-notifications')
+        await LocalNotifications.schedule({ notifications: [{ id: Math.floor(Date.now() % 2147483647), title, body, channelId: 'zuno_alerts_v2', extra: data || {} }] })
+      } catch (error) {
+        console.error('ZUNO: no se pudo mostrar la notificación en primer plano.', error)
+        window.dispatchEvent(new CustomEvent('zuno-push-error', { detail: { message: error.message || String(error) } }))
+      }
+    })
+    callTokenListener = await phoneCallPlugin.addListener('onNewToken', async event => {
+      try { await saveDeviceToken(supabase, userId, event?.value) }
+      catch (error) {
+        console.error('ZUNO: no se pudo actualizar el token push.', error)
+        window.dispatchEvent(new CustomEvent('zuno-push-error', { detail: { message: error.message } }))
+      }
+    })
     await phoneCallPlugin.register({
       channelName: 'ZUNO - Llamadas',
       channelDescription: 'Llamadas entrantes de ZUNO',
@@ -107,21 +97,24 @@ export async function registerPushNotifications(supabase, userId) {
       answerButtonColor: '#20A66A',
       declineButtonColor: '#D94A55'
     })
-    callDataListener = await phoneCallPlugin.addListener('onNewData', ({ data }) => {
-      if (data?.type === 'incoming') window.dispatchEvent(new CustomEvent('zuno-native-call-received', { detail: data }))
-    })
     const action = await phoneCallPlugin.getData()
     if (action?.callId && action?.response) {
       window.dispatchEvent(new CustomEvent('zuno-native-call-action', { detail: action }))
     }
   } catch (error) {
-    console.error('ZUNO: el complemento de llamadas falló, pero las notificaciones push quedaron registradas.', error)
+    console.error('ZUNO: el complemento de llamadas falló, pero el token push quedó registrado.', error)
+  }
+
+  try {
+    const result = await FirebaseMessaging.getToken()
+    await saveDeviceToken(supabase, userId, result?.token)
+  } catch (error) {
+    throw error
   }
 
   return async () => {
-    await tokenListener.remove()
-    await notificationListener.remove()
     await callDataListener?.remove()
+    await callTokenListener?.remove()
   }
 }
 

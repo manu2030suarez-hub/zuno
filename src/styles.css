@@ -2690,3 +2690,55 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 
 /* Calculated age shown in Explore without exposing the full birth date. */
 .person-age-label{display:inline-flex;align-items:center;margin-left:7px;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.09);color:var(--muted,#c8bfd4);font-size:12px;font-weight:650;vertical-align:middle}
+
+
+/* Public Instagram-style notes */
+.zuno-notes{margin:0 0 14px;padding:15px 18px 13px;border:1px solid #8f65b54a;border-radius:20px;background:linear-gradient(130deg,#21152ddd,#120e1bea);box-shadow:0 10px 28px #0003}
+.notes-rail{display:flex;align-items:flex-start;gap:13px;overflow-x:auto;padding:3px 2px 8px;scrollbar-width:thin;scrollbar-color:#743b9a transparent}
+.note-create,.public-note-card{display:flex;flex:0 0 76px;min-width:0;flex-direction:column;align-items:center;gap:6px;padding:0;border:0;background:none;color:#e9d8f3;font:600 10px 'DM Sans',sans-serif;text-align:center;cursor:pointer}
+.note-create-bubble,.public-note-bubble{display:grid;place-items:center;box-sizing:border-box;width:66px;height:66px;flex:0 0 66px;padding:7px;border:1px solid #b66bdb80;border-radius:50%;background:linear-gradient(145deg,#3b2451,#21152e);color:#f4b6e9;box-shadow:0 5px 18px #0003}
+.public-note-bubble{border-color:#8f69c9a0;background:linear-gradient(145deg,#49305e,#29203e);color:#fff;font-size:10px;line-height:1.2;overflow:hidden;overflow-wrap:anywhere}
+.public-note-card>span:last-child,.note-create>span:last-child{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.own-public-note .public-note-bubble{border-color:#ed72bd;background:linear-gradient(145deg,#71335f,#3d2450)}
+.note-composer-backdrop{position:fixed;inset:0;z-index:1700;display:grid;place-items:center;padding:18px;background:#07040bd9;backdrop-filter:blur(8px)}
+.note-composer{display:flex;width:min(100%,390px);flex-direction:column;gap:14px;padding:20px;border:1px solid #a66bc477;border-radius:22px;background:linear-gradient(145deg,#24152f,#100d19);box-shadow:0 24px 80px #0009}
+.note-composer-heading{display:flex;align-items:center;justify-content:space-between;color:#fff;font-size:16px}
+.note-composer-heading button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:#ffffff12;color:#fff}
+.note-composer textarea{width:100%;min-height:105px;resize:vertical;box-sizing:border-box;padding:14px;border:1px solid #a56cc477;border-radius:14px;outline:none;background:#100b18;color:#fff;font:500 15px 'DM Sans',sans-serif}
+.note-composer textarea:focus{border-color:#ed6ab9}
+.note-composer-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#bba8ca;font-size:10px}
+.note-composer-footer button{padding:10px 16px;border:0;border-radius:999px;background:linear-gradient(110deg,#e64d9e,#8849df);color:#fff;font-weight:700}
+.note-composer-footer button:disabled{opacity:.45}
+.note-delete-button{align-self:flex-start;padding:5px 0;border:0;background:none;color:#f39ab8;font-size:12px}
+
+
+/* Public note music search */
+.note-music-open-button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:12px;border:1px solid #a66bc477;border-radius:13px;background:#ffffff0b;color:#f6d7ef;font:700 13px 'DM Sans',sans-serif;cursor:pointer}
+.note-music-open-button>span{font-size:20px;color:#f28bc8}
+.note-selected-music,.note-music-search,.note-music-preview{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid #a66bc455;border-radius:15px;background:#100b18;color:#f4e9f7}
+.note-selected-music-info,.note-music-result-main{display:flex;align-items:center;gap:10px;min-width:0}
+.note-selected-music-info>img,.note-music-result-main>img,.note-music-art-placeholder{width:48px;height:48px;flex:0 0 48px;object-fit:cover;border-radius:9px;background:#392447}
+.note-selected-music-info>div,.note-music-result-main>div{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.note-selected-music-info strong,.note-music-result-main strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.note-selected-music-info small,.note-music-result-main small,.note-music-credit,.note-music-powered{color:#bda9ca;font-size:10px;line-height:1.35}
+.note-selected-music-info>button{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:50%;background:#ffffff12;color:#fff}
+.note-selected-music audio,.note-music-preview audio{width:100%;height:34px}
+.note-music-credit a,.note-music-powered a{color:#f2a5d4;text-decoration:underline}
+.note-music-search>label{font-size:12px;font-weight:700;color:#f6d7ef}
+.note-music-search-input{display:flex;align-items:center;gap:8px;padding:0 11px;border:1px solid #a66bc477;border-radius:12px;background:#090710;color:#d8c6e4}
+.note-music-search-input input{width:100%;min-width:0;padding:12px 0;border:0;outline:0;background:transparent;color:#fff;font:500 13px 'DM Sans',sans-serif}
+.note-music-search-status,.note-music-search-error{margin:0;color:#c9b7d5;font-size:11px}
+.note-music-search-error{color:#ff9ba9}
+.note-music-results{display:flex;max-height:270px;flex-direction:column;gap:8px;overflow-y:auto}
+.note-music-result{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid #ffffff12;border-radius:12px;background:#ffffff06}
+.note-music-result-main{flex:1;min-width:0}
+.note-music-art-placeholder{display:grid;place-items:center;color:#f4b6e9;font-size:23px}
+.note-music-result-actions{display:flex;flex:0 0 auto;gap:5px}
+.note-music-result-actions button{padding:7px 9px;border:1px solid #9d69bd66;border-radius:999px;background:#ffffff0c;color:#f5e8f7;font-size:10px;font-weight:700}
+.note-music-result-actions button:last-child{border-color:transparent;background:linear-gradient(110deg,#e64d9e,#8849df);color:#fff}
+.public-note-music-label{max-width:76px;overflow:hidden;color:#f4b6e9;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.note-music-preview{margin-top:10px}
+.note-music-preview strong{font-size:11px}
+
+.note-music-preview small{color:#c8b6d3;font-size:10px;line-height:1.4}
+.note-music-preview>a{color:#f2a5d4;font-size:10px;text-decoration:underline}

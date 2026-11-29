@@ -245,12 +245,12 @@ Deno.serve(async (req: Request) => {
     const persona = personas?.[0] || {};
 
     // El historial se filtra por el ID de esta conversación, nunca por otros chats.
-    const triggerResponse = await rest(supabaseUrl, secret, "zuno_bot_messages?select=id,sender_type,body,created_at,delivered_at,message_type,media_path&id=eq." + encodeURIComponent(job.trigger_message_id) + "&conversation_id=eq." + encodeURIComponent(conversation.id) + "&limit=1");
+    const triggerResponse = await rest(supabaseUrl, secret, "zuno_bot_messages?select=id,sender_type,body,created_at,delivered_at,message_type,media_path,location_latitude,location_longitude,location_label&id=eq." + encodeURIComponent(job.trigger_message_id) + "&conversation_id=eq." + encodeURIComponent(conversation.id) + "&limit=1");
     if (!triggerResponse.ok) throw new Error("No pudimos cargar el mensaje pendiente.");
     const triggerRows = await triggerResponse.json();
     const triggerMessage = triggerRows?.[0];
     if (!triggerMessage || triggerMessage.sender_type !== "user") return json({ error: "El mensaje pendiente ya no existe." }, 409);
-    const messagesPath = "zuno_bot_messages?select=id,sender_type,body,created_at,message_type,media_path&conversation_id=eq." +
+    const messagesPath = "zuno_bot_messages?select=id,sender_type,body,created_at,message_type,media_path,location_latitude,location_longitude,location_label&conversation_id=eq." +
       encodeURIComponent(conversation.id) + "&created_at=lte." + encodeURIComponent(triggerMessage.created_at) +
       "&or=(expires_at.is.null,expires_at.gt." + encodeURIComponent(new Date().toISOString()) +
       ")&hidden_at=is.null&order=created_at.desc&limit=30";
@@ -416,7 +416,7 @@ Deno.serve(async (req: Request) => {
       "- No solicites dinero, contraseñas, códigos ni información financiera.",
       "Actualizá la memoria resumida con hechos estables y útiles de ESTA conversación: preferencias e información que el usuario compartió, temas pendientes, acuerdos y detalles ficticios propios establecidos. No incluyas conjeturas sobre el usuario ni datos sensibles innecesarios.",
       "Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares.",
-      "Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, podés decidir compartirlas cuando sea natural. Devolvé share_location=true solo cuando realmente quieras compartirla; de lo contrario false. No compartas ubicación en cada conversación.",
+      "Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, compartilas con share_location=true cuando sea pertinente. Si el usuario te comparte su ubicación, reconocé que la recibiste y usala como referencia contextual; nunca repitas ni divulgues sus coordenadas exactas. No compartas tu ubicación en cada conversación.",
       "Devolvé exclusivamente JSON válido con cuatro claves: reply, memory_summary (máximo 1800 caracteres), image_search_query y share_location (boolean).",
     ].join("\n\n");
 
@@ -426,11 +426,13 @@ Deno.serve(async (req: Request) => {
         role: "system" as const,
         content: "IMPORTANTE SOBRE LAS NOTAS DE VOZ: el texto que comienza con 'Nota de voz:' es la transcripción real de lo que dijo la persona. Ya recibiste y entendiste esa nota; nunca digas que no podés escuchar audios, que no recibiste audio ni pidas que lo escriba. Respondé al contenido transcripto como si la persona te lo hubiera dicho en un mensaje normal."
       }] : []),
-      ...messages.map((message: { sender_type: string; body: string | null; message_type?: string }) => ({
+      ...messages.map((message: { sender_type: string; body: string | null; message_type?: string; location_latitude?: number | null; location_longitude?: number | null; location_label?: string | null }) => ({
         role: message.sender_type === "bot" ? "assistant" : "user",
         content: message.message_type === "audio" && message.id === lastMessage.id
           ? (botAudioTranscript ? "Nota de voz: " + botAudioTranscript : "Envió una nota de voz, pero no pude transcribirla. Pedile que la envíe nuevamente o que te lo escriba.")
-          : (message.body || (message.message_type === "audio" ? "Envió una nota de voz." : message.message_type === "image" ? "Envió una imagen." : "")),
+          : message.message_type === "location" && message.sender_type === "user"
+            ? "La persona compartió voluntariamente su ubicación: " + String(message.location_label || "ubicación compartida") + ". Coordenadas compartidas: " + String(message.location_latitude) + ", " + String(message.location_longitude) + ". Podés usar esta referencia para responder, pero no repitas las coordenadas ni las divulgues."
+            : (message.body || (message.message_type === "audio" ? "Envió una nota de voz." : message.message_type === "image" ? "Envió una imagen." : "")),
       })),
     ];
     // Modelo principal y respaldo gratuito de Groq.

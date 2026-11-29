@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - notifications-native-reset
     paths:
       - 'package.json'
       - 'src/**'
@@ -57,7 +58,23 @@ jobs:
           registration = "registerPlugin(NotificationSettingsPlugin.class);"
           if registration not in source:
               source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport com.zuno.app.NotificationSettingsPlugin;")
-              source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(NotificationSettingsPlugin.class);\n        super.onCreate(savedInstanceState);\n    }")
+              source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport android.app.NotificationChannel;\nimport android.app.NotificationManager;\nimport android.content.Context;\nimport android.os.Build;")
+              source = source.replace("public class MainActivity extends BridgeActivity {", """public class MainActivity extends BridgeActivity {
+              private void createZunoNotificationChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel channel = new NotificationChannel("zuno_alerts_v2", "Notificaciones de ZUNO", NotificationManager.IMPORTANCE_HIGH);
+                      channel.setDescription("Mensajes y actividad de ZUNO");
+                      channel.enableVibration(true);
+                      NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      manager.createNotificationChannel(channel);
+                  }
+              }
+              @Override
+              public void onCreate(android.os.Bundle savedInstanceState) {
+                  createZunoNotificationChannel();
+                  registerPlugin(NotificationSettingsPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }""")
               main.write_text(source)
           plugin = Path("android/app/src/main/java/com/zuno/app/NotificationSettingsPlugin.java")
           plugin.parent.mkdir(parents=True, exist_ok=True)
@@ -132,7 +149,14 @@ jobs:
               if anchor not in content:
                   raise SystemExit("No se encontró la etiqueta application en AndroidManifest.xml")
               content = content.replace(anchor, "\n".join(missing) + "\n\n" + anchor, 1)
-              manifest.write_text(content)
+          if 'com.google.firebase.messaging.default_notification_channel_id' not in content:
+              marker = '<application'
+              end = content.find('>', content.find(marker))
+              if end < 0:
+                  raise SystemExit("No se encontró el inicio de application")
+              meta = '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="zuno_alerts_v2" />'
+              content = content[:end + 1] + "\\n        " + meta + content[end + 1:]
+          manifest.write_text(content)
           PY
 
       - name: Force Android 13+ notification permission support
@@ -150,6 +174,85 @@ jobs:
               raise SystemExit("No se pudo fijar targetSdkVersion en Android 13+")
           variables.write_text(updated)
           print("targetSdkVersion configurado en 35")
+          PY
+
+      - name: Apply ZUNO brand launcher icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+          import math
+
+          root = Path("android/app/src/main/res")
+          root.mkdir(parents=True, exist_ok=True)
+
+          def make_icon(size, adaptive=False):
+              image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              draw = ImageDraw.Draw(image)
+              inset = round(size * (0.12 if adaptive else 0.0))
+              radius = round(size * (0.23 if adaptive else 0.22))
+              box = (inset, inset, size-inset, size-inset)
+              # ZUNO's pink-to-violet brand gradient.
+              gradient = Image.new("RGBA", (size, size), (0,0,0,0))
+              px = gradient.load()
+              for x in range(size):
+                  t = x / max(1, size-1)
+                  c1=(237,79,157); c2=(141,80,237)
+                  color=tuple(round(c1[i]*(1-t)+c2[i]*t) for i in range(3))+(255,)
+                  for y in range(size):
+                      px[x,y]=color
+              mask=Image.new("L",(size,size),0)
+              ImageDraw.Draw(mask).rounded_rectangle(box, radius=radius, fill=255)
+              image.alpha_composite(Image.composite(gradient,Image.new("RGBA",(size,size),(0,0,0,0)),mask))
+              draw=ImageDraw.Draw(image)
+              font_path="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+              font=ImageFont.truetype(font_path, round(size*0.68))
+              bbox=draw.textbbox((0,0),"z",font=font,stroke_width=0)
+              tw,th=bbox[2]-bbox[0],bbox[3]-bbox[1]
+              x=(size-tw)/2-bbox[0]
+              y=(size-th)/2-bbox[1]-size*0.015
+              draw.text((x,y),"z",font=font,fill=(255,255,255,255))
+              return image
+
+          densities={"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}
+          for density,size in densities.items():
+              folder=root/f"mipmap-{density}"
+              folder.mkdir(parents=True,exist_ok=True)
+              icon=make_icon(size)
+              icon.save(folder/"ic_launcher.png")
+              icon.save(folder/"ic_launcher_round.png")
+
+          nodpi=root/"drawable-nodpi"
+          nodpi.mkdir(parents=True,exist_ok=True)
+          make_icon(432, adaptive=True).save(nodpi/"ic_launcher_foreground.png")
+
+          values=root/"values"
+          values.mkdir(parents=True,exist_ok=True)
+          (values/"ic_launcher_background.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">#17121F</color></resources>'
+          )
+          adaptive=root/"mipmap-anydpi-v26"
+          adaptive.mkdir(parents=True,exist_ok=True)
+          xml='''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          '''
+          (adaptive/"ic_launcher.xml").write_text(xml)
+          (adaptive/"ic_launcher_round.xml").write_text(xml)
+
+          manifest=Path("android/app/src/main/AndroidManifest.xml")
+          source=manifest.read_text()
+          import re
+          source=re.sub(r'android:icon="[^"]+"','android:icon="@mipmap/ic_launcher"',source,count=1)
+          if 'android:roundIcon=' in source:
+              source=re.sub(r'android:roundIcon="[^"]+"','android:roundIcon="@mipmap/ic_launcher_round"',source,count=1)
+          else:
+              source=source.replace('<application','<application android:roundIcon="@mipmap/ic_launcher_round"',1)
+          manifest.write_text(source)
+          print("Iconos de ZUNO aplicados: z blanca, degradado rosa/violeta.")
           PY
 
       - name: Add Firebase Android configuration
@@ -190,11 +293,68 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Use a single Firebase message receiver
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          if 'xmlns:tools=' not in source:
+              source = source.replace('xmlns:android="http://schemas.android.com/apk/res/android"', 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"', 1)
+          removal = '        <service android:name="io.capawesome.capacitorjs.plugins.firebase.messaging.MessagingService" tools:node="remove" />'
+          if removal not in source:
+              if '</application>' not in source:
+                  raise SystemExit("No se encontró application en AndroidManifest.xml")
+              source = source.replace('</application>', removal + '\n    </application>', 1)
+          manifest.write_text(source)
+          print("Receptor FCM de Capacitor Firebase retirado; se conserva el receptor de llamadas, que también entrega notificaciones comunes.")
+          PY
+
       - name: Build APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      - name: Verify final Android notification manifest
+        run: |
+          echo "=== MERGED MANIFESTS: FCM SERVICES ==="
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          ANDROID = "{http://schemas.android.com/apk/res/android}"
+          ACTION = "com.google.firebase.MESSAGING_EVENT"
+          files = list(Path("android/app/build/intermediates").rglob("AndroidManifest.xml"))
+          for path in files:
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              services = []
+              for service in root.findall(".//service"):
+                  name = service.get(ANDROID + "name", "")
+                  actions = [a.get(ANDROID + "name", "") for a in service.findall(".//action")]
+                  if ACTION in actions or "PhoneCallPushNotification" in name:
+                      services.append((name, actions, service.get(ANDROID + "exported", "")))
+              if services:
+                  print(f"\\n--- {path} ---")
+                  for name, actions, exported in services:
+                      print(f"SERVICE: {name} | exported={exported} | actions={actions}")
+              if path.name == "AndroidManifest.xml" and "packaged_manifests" in str(path):
+                  for permission in root.findall("uses-permission"):
+                      name = permission.get(ANDROID + "name", "")
+                      if name in ("android.permission.POST_NOTIFICATIONS", "android.permission.USE_FULL_SCREEN_INTENT", "android.permission.VIBRATE"):
+                          print(f"PERMISSION: {name}")
+          PY
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort | tail -n 1)"
+          if [ -n "$AAPT" ]; then
+            echo "=== APK CALL / FCM COMPONENTS ==="
+            "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -E -A5 -B3 'PhoneCallPushNotification|MESSAGING_EVENT|FirebaseMessaging(Service|Receiver)|POST_NOTIFICATIONS|USE_FULL_SCREEN_INTENT|default_notification_channel_id' || true
+          else
+            echo "aapt no disponible."
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
