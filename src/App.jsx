@@ -1474,7 +1474,7 @@ export default function App() {
       } finally { if (active) setMusicSearchLoading(false) }
     }, 350)
     return () => { active = false; window.clearTimeout(timer); controller.abort() }
-  }, [musicSearchQuery, musicSearchOpen]
+  }, [musicSearchQuery, musicSearchOpen])
 
   async function publishPublicNote(event) {
     event?.preventDefault?.()
