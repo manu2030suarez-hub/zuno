@@ -10,6 +10,7 @@ on:
       - feature/lives-start-button-spacing
       - feature/lives-livekit-token
       - feature/livekit-host-broadcast
+      - feature/instagram-style-story-editor
     paths:
       - 'package.json'
       - 'src/**'
