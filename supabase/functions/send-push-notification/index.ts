@@ -145,12 +145,22 @@ Deno.serve(async (request) => {
       })
       if (!response.ok) {
         const details = await response.text()
+        console.error('ZUNO FCM rejected device:', JSON.stringify({
+          device_id: device.id,
+          status: response.status,
+          details: details.slice(0, 1000),
+        }))
         if (response.status === 404 || details.includes('UNREGISTERED')) {
           await supabase.from('push_devices').delete().eq('id', device.id)
         }
-        return { ok: false, status: response.status, details: details.slice(0, 500) }
+        return { ok: false, status: response.status, details: details.slice(0, 1000) }
       }
-      return { ok: true }
+      const accepted = await response.json()
+      console.log('ZUNO FCM accepted device:', JSON.stringify({
+        device_id: device.id,
+        message_name: accepted.name || null,
+      }))
+      return { ok: true, message_name: accepted.name || null }
     }))
 
     const sent = results.filter(result => result.ok).length
