@@ -185,7 +185,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
 
   useEffect(() => {
     if (panel !== 'edit' || !activeId || !mentionSearchRef.current) { setMentionResults([]); setMentionLoading(false); return }
-    const match = draft.match(/(?:^|\\s)@([a-zA-Z0-9._]{1,30})$/)
+    const match = draft.match(/(?:^|\s)@([a-zA-Z0-9._]{1,30})$/)
     if (!match || !match[1]) { setMentionResults([]); setMentionLoading(false); return }
     let active = true
     const timer = window.setTimeout(async () => {
@@ -200,7 +200,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
   }, [draft, panel, activeId])
 
   function chooseMention(person) {
-    const match = draft.match(/(^|\\s)@([a-zA-Z0-9._]*)$/)
+    const match = draft.match(/(^|\s)@([a-zA-Z0-9._]*)$/)
     const prefix = match ? draft.slice(0, match.index + match[1].length) : ''
     const nextValue = prefix + '@' + person.username + ' '
     const active = stickers.find(item => item.id === activeId)
@@ -421,7 +421,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       .zuno-story-sticker-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
       .zuno-story-sticker-grid button{min-height:74px;border:1px solid #3a3c49;border-radius:13px;background:#282a36;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}.zuno-story-sticker-grid svg{width:23px;height:23px}.zuno-story-sticker-grid span{font-size:12px}
       .zuno-story-emoji-row{display:flex;justify-content:space-between;gap:5px;padding-top:14px}.zuno-story-emoji-row button{font-size:24px;border:0;background:transparent}
-      .zuno-story-edit-tools{flex:none;padding:9px 14px;background:#171923}.zuno-story-edit-tools>input{width:100%;background:#292b36;color:white;border:1px solid #484b5a;border-radius:10px;padding:10px}
+      .zuno-story-edit-tools{flex:none;padding:9px 14px;background:#171923}.zuno-story-edit-tools>input{width:100%;background:#292b36;color:white;border:1px solid #484b5a;border-radius:10px;padding:10px}.zuno-story-mention-suggestions{position:relative;z-index:8;display:flex;flex-direction:column;max-height:190px;overflow:auto;margin-top:7px;border:1px solid #ffffff20;border-radius:12px;background:#252733;box-shadow:0 12px 30px #0008}.zuno-story-mention-suggestions>button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-bottom:1px solid #ffffff12;background:transparent;color:#fff;text-align:left}.zuno-story-mention-suggestions>button>span:last-child{display:flex;flex-direction:column;gap:2px}.zuno-story-mention-suggestions strong{font-size:12px}.zuno-story-mention-suggestions small{font-size:10px;color:#b7b8c5}.zuno-story-mention-avatar{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#454052;font-size:12px;font-weight:800}.zuno-story-mention-avatar img{width:100%;height:100%;object-fit:cover}.zuno-story-mention-suggestions>small{padding:10px;color:#c4c4ce;font-size:11px}
       .zuno-story-edit-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:9px}.zuno-story-edit-controls>button:not(:last-child){width:18px;height:18px;border-radius:50%;border:1px solid #fff5}.zuno-story-edit-controls>button.active{outline:2px solid white;outline-offset:2px}.zuno-story-edit-controls label{display:flex;align-items:center;gap:4px;font-size:10px;color:#ddd}.zuno-story-edit-controls input{width:65px}.zuno-story-edit-controls button:last-child{background:#9333ea;color:#fff;border:0;border-radius:50%;width:30px;height:30px;display:grid;place-items:center}
       .zuno-story-draw-tools{flex:none;display:flex;align-items:center;justify-content:center;gap:9px;padding:10px;background:#191b25}.zuno-story-draw-tools>button:not(:last-child){width:20px;height:20px;border-radius:50%;border:1px solid #fff7}.zuno-story-draw-tools>button.active{outline:2px solid white;outline-offset:2px}.zuno-story-draw-tools span{font-size:12px}.zuno-story-draw-tools input{width:70px}
       .zuno-story-music-search{display:flex;align-items:center;gap:9px;background:#30313c;border-radius:12px;padding:10px}.zuno-story-music-search input{background:transparent;border:0;outline:0;color:#fff;flex:1;min-width:0}
