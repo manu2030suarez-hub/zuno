@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import { registerPushNotifications, unregisterPushNotifications } from './lib/pushNotifications'
-import { Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, LockKeyhole, Menu } from 'lucide-react'
+import { AtSign, Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, LockKeyhole, Menu } from 'lucide-react'
 import L from 'leaflet'
 import { Capacitor } from '@capacitor/core'
 import { Room, RoomEvent } from 'livekit-client'
@@ -901,6 +901,7 @@ export default function App() {
   const [storyReplyBusy, setStoryReplyBusy] = useState(false)
   const [showStoryViewers, setShowStoryViewers] = useState(false)
   const [storyBusy, setStoryBusy] = useState(false)
+  const [storyReshareBusy, setStoryReshareBusy] = useState(false)
   const [storyComposerOpen, setStoryComposerOpen] = useState(false)
   const [storyMessage, setStoryMessage] = useState('')
   const [notificationActors, setNotificationActors] = useState({})
@@ -1572,6 +1573,24 @@ export default function App() {
     setNoteBusy(false)
   }
 
+  async function searchStoryMentionUsers(query) {
+    const term = String(query || '').trim().replace(/[^a-zA-Z0-9._ -]/g, '').slice(0, 32)
+    if (!session?.user?.id || term.length < 1) return []
+    const [{ data: byUsername, error: usernameError }, { data: byName, error: nameError }] = await Promise.all([
+      supabase.from('profiles').select('id,display_name,username,avatar_url').ilike('username', term + '%').neq('id', session.user.id).limit(8),
+      supabase.from('profiles').select('id,display_name,username,avatar_url').ilike('display_name', '%' + term + '%').neq('id', session.user.id).limit(8)
+    ])
+    if (usernameError && nameError) throw usernameError
+    const peopleById = new Map([...(byUsername || []), ...(byName || [])].map(person => [person.id, person]))
+    const people = [...peopleById.values()].slice(0, 8)
+    if (!people.length) return []
+    const ids = people.map(person => person.id)
+    const { data: photos } = await supabase.from('profile_photos').select('user_id,storage_path,sort_order').in('user_id', ids).order('sort_order', { ascending: true })
+    const firstPhoto = {}
+    for (const photo of photos || []) if (!firstPhoto[photo.user_id]) firstPhoto[photo.user_id] = photo
+    return Promise.all(people.map(async person => ({ ...person, avatar_url: firstPhoto[person.id] ? await getCachedProfilePhotoUrl(firstPhoto[person.id].storage_path, session.user.id) : person.avatar_url || '' })))
+  }
+
   async function uploadStory(file, storyCaption = '') {
     if (!file || !session?.user) return { ok: false, message: 'No se encontró la foto o video para publicar.' }
     if (storyBusy) return { ok: false, message: 'Ya hay una publicación en curso. Esperá un momento.' }
@@ -1599,7 +1618,9 @@ export default function App() {
             version: 3,
             music: editorPayload.music || null,
             stickers: Array.isArray(editorPayload.stickers) ? editorPayload.stickers : [],
-            drawings: Array.isArray(editorPayload.drawings) ? editorPayload.drawings : []
+            drawings: Array.isArray(editorPayload.drawings) ? editorPayload.drawings : [],
+            mentions: Array.isArray(editorPayload.mentions) ? editorPayload.mentions.filter(person => person?.user_id && person.user_id !== session.user.id).map(person => ({ user_id: person.user_id, username: String(person.username || '').slice(0, 32) })) : [],
+            repost: editorPayload.repost && typeof editorPayload.repost === 'object' ? editorPayload.repost : null
           }
         } catch {
           throw new Error('No se pudo preparar el diseño de la historia. Volvé a intentarlo.')
@@ -1872,7 +1893,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -1899,7 +1920,7 @@ export default function App() {
     const channel = supabase.channel('zuno-notifications-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + session.user.id }, async payload => {
         const item = payload.new
-        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)) return
+        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)) return
         const peerId = activeConversation?.person?.id
         if (item.notification_type === 'message' && view === 'chat' && peerId === item.actor_id) return
         setNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 100))
@@ -1964,6 +1985,15 @@ export default function App() {
 
   async function openNotification(item) {
     const actor = notificationActors[item.actor_id]
+    if (item.notification_type === 'story_mention' && item.entity_id) {
+      await markNotificationRead(item.id)
+      const { data: row, error } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,metadata,created_at,expires_at,archived_at').eq('id', item.entity_id).maybeSingle()
+      if (error || !row || new Date(row.expires_at).getTime() <= Date.now()) { setPeopleError('Esta historia ya no está disponible. Las historias vencen después de 24 horas.'); return }
+      const [{ data: link }, people] = await Promise.all([supabase.storage.from('zuno-stories').createSignedUrl(row.media_path, 3600), loadStoryPeople([row.user_id])])
+      setView('home')
+      await openStory({ ...row, url: link?.signedUrl || '', owner: people[row.user_id] || null })
+      return
+    }
     if (item.notification_type === 'bot_message' && item.entity_id) {
       await markNotificationRead(item.id)
       const { data: message } = await supabase.from('zuno_bot_messages')
@@ -2003,6 +2033,27 @@ export default function App() {
       return
     }
     await markNotificationRead(item.id)
+  }
+
+  async function reshareMentionedStory(story) {
+    if (!story || storyBusy || storyReshareBusy || !session?.user?.id) return
+    const mentions = Array.isArray(story.metadata?.mentions) ? story.metadata.mentions : []
+    if (!mentions.some(person => person?.user_id === session.user.id)) return
+    if (!story.expires_at || new Date(story.expires_at).getTime() <= Date.now()) { setStoryMessage('Esta historia ya venció y no se puede republicar.'); return }
+    setStoryReshareBusy(true); setStoryMessage('Preparando la historia para republicar…')
+    try {
+      const { data: blob, error } = await supabase.storage.from('zuno-stories').download(story.media_path)
+      if (error || !blob) throw new Error(error?.message || 'No pudimos descargar la historia original.')
+      const mediaType = blob.type || (story.media_type === 'video' ? 'video/mp4' : 'image/jpeg')
+      const extension = mediaType.includes('webm') ? 'webm' : mediaType.includes('quicktime') ? 'mov' : mediaType.includes('png') ? 'png' : mediaType.includes('webp') ? 'webp' : mediaType.startsWith('video/') ? 'mp4' : 'jpg'
+      const file = new File([blob], 'zuno-story-reshare.' + extension, { type: mediaType })
+      const source = story.metadata || {}
+      const payload = { version: 3, caption: story.caption || '', music: source.music || null, stickers: Array.isArray(source.stickers) ? source.stickers : [], drawings: Array.isArray(source.drawings) ? source.drawings : [], mentions: [], repost: { story_id: story.id, original_user_id: story.user_id, original_username: story.owner?.username || '', original_display_name: story.owner?.display_name || 'Usuario ZUNO' } }
+      const result = await uploadStory(file, 'zuno_story_v1:' + JSON.stringify(payload))
+      if (!result?.ok) throw new Error(result?.message || 'No se pudo republicar la historia.')
+      setStoryViewer(null); setStoryQueue([]); setStoryMessage('¡La historia se compartió en tu perfil!')
+    } catch (error) { setStoryMessage(error?.message || 'No se pudo republicar la historia.') }
+    finally { setStoryReshareBusy(false) }
   }
 
   async function decidePrivateAlbumRequest(item, status) {
@@ -4350,7 +4401,7 @@ export default function App() {
           </div>}
         </section></div>}
         {reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}
-        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+        <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
       </main>
     )
   }
@@ -4495,14 +4546,14 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="notifications-page">
         <div className="home-heading notifications-heading"><div><h1>Notificaciones</h1></div>
-          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
+          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
         <div className="notifications-list">
-          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
+          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
             <button type="button" className="notification-main" onClick={()=>openNotification(item)}>
-              <span className={'notification-symbol '+item.notification_type}>{['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='profile_visit'?<Users size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
-              <span className="notification-copy"><strong>{item.title}</strong><span>{['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name} · {item.body}</span><time>{item.notification_type==='map_encounter'?(Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))<60?'Hace '+Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))+' min':'Hace '+Math.floor((Date.now()-new Date(item.created_at).getTime())/3600000)+' h'):new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
+              <span className={'notification-symbol '+item.notification_type} >{item.notification_type==='story_mention'?<AtSign size={19}/>:['report_response','admin_announcement','story_mention'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='profile_visit'?<Users size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
+              <span className="notification-copy"><strong>{item.title}</strong><span>{item.notification_type==='story_mention'?item.body:(['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name)+' · '+item.body}</span><time>{item.notification_type==='map_encounter'?(Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))<60?'Hace '+Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))+' min':'Hace '+Math.floor((Date.now()-new Date(item.created_at).getTime())/3600000)+' h'):new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
               {!item.read_at && <i className="notification-unread-dot"/>}
             </button>
 
@@ -4845,7 +4896,7 @@ export default function App() {
 
           </div>
           {storyMessage && <p className="story-feedback">{storyMessage}</p>}
-          {storyComposerOpen && <StoryComposer onClose={() => setStoryComposerOpen(false)} onPublish={uploadStory} busy={storyBusy}/>}
+          {storyComposerOpen && <StoryComposer onClose={() => setStoryComposerOpen(false)} onPublish={uploadStory} onSearchUsers={searchStoryMentionUsers} busy={storyBusy}/>}
         </section>
         </>
       )}
@@ -4854,7 +4905,9 @@ export default function App() {
 
         {storyViewer && <div className="story-viewer-backdrop" role="presentation" onClick={() => setStoryViewer(null)}><section className="story-viewer" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
           <div className="story-progress-track" aria-label={"Historia "+(Math.max(1,storyQueue.filter(item=>item.user_id===storyViewer.user_id).findIndex(item=>item.id===storyViewer.id)+1))+" de "+(storyQueue.filter(item=>item.user_id===storyViewer.user_id).length||1)}>{storyQueue.filter(item=>item.user_id===storyViewer.user_id).map((item,index,personStories)=> <span key={item.id} className={item.id===storyViewer.id?'current':index<personStories.findIndex(row=>row.id===storyViewer.id)?'completed':''} style={item.id===storyViewer.id?{'--duration':(storyRemainingMs/1000)+'s',animationPlayState:storyPaused?'paused':'running'}:{}}/>)}</div><div className="story-viewer-top"><div className="story-viewer-identity"><span className="story-header-avatar">{storyViewer.owner?.avatar_url ? <img src={storyViewer.owner.avatar_url} alt=""/> : <UserRound size={19}/>}</span><span>{storyViewer.owner?.display_name || storyViewer.owner?.username || 'Tu historia'}</span></div><div className="story-viewer-top-actions"><button type="button" onClick={() => setShowStoryMenu(value => !value)} aria-label="Opciones de historia"><MoreVertical/></button><button type="button" onClick={() => {setStoryViewer(null);setShowStoryMenu(false)}} aria-label="Cerrar historia"><X/></button></div>{showStoryMenu && <div className="story-options-menu">{storyViewer.user_id === session.user.id && !storyViewer.archived_at && <button type="button" disabled={storyBusy} onClick={() => archiveStory(storyViewer)}><Archive size={16}/> Archivar historia</button>}{storyViewer.user_id !== session.user.id && <button type="button" onClick={() => {setReportTarget({id:storyViewer.user_id,display_name:storyViewer.owner?.display_name || storyViewer.owner?.username || 'este usuario',contentType:'story'});setReportReason('inappropriate_content');setReportDetails('');setShowStoryMenu(false)}}><Flag size={16}/> Denunciar</button>}</div>}</div>
-          {(() => { const raw = storyViewer.caption || ''; let payload = { caption: raw, stickers: [] }; if (storyViewer.metadata && typeof storyViewer.metadata === 'object' && Object.keys(storyViewer.metadata).length) { payload = { ...storyViewer.metadata, caption: raw }; } else if (raw.startsWith('zuno_story_v1:')) { try { payload = JSON.parse(raw.slice(14)); } catch {} } return <><div className="story-viewer-media-stage">{storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>} {payload.drawings?.length > 0 && <svg className="story-rendered-drawings" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{payload.drawings.map((path,index) => <polyline key={index} points={(path.points||[]).map(point => (point.x*1000)+','+(point.y*1000)).join(' ')} fill="none" stroke={path.color||'#fff'} strokeWidth={(path.size||5)*2} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>}{payload.stickers?.map(item => <span key={item.id} className="story-rendered-sticker" style={{left:item.x+'%',top:item.y+'%',color:item.color||'#fff',transform:'translate(-50%,-50%) scale('+(item.scale||1)+') rotate('+(item.rotation||0)+'deg)'}}>{item.value}</span>)}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
+          {(() => { const raw = storyViewer.caption || ''; let payload = { caption: raw, stickers: [] }; if (storyViewer.metadata && typeof storyViewer.metadata === 'object' && Object.keys(storyViewer.metadata).length) { payload = { ...storyViewer.metadata, caption: raw }; } else if (raw.startsWith('zuno_story_v1:')) { try { payload = JSON.parse(raw.slice(14)); } catch {} } return <><div className="story-viewer-media-stage">{storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>} {payload.drawings?.length > 0 && <svg className="story-rendered-drawings" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{payload.drawings.map((path,index) => <polyline key={index} points={(path.points||[]).map(point => (point.x*1000)+','+(point.y*1000)).join(' ')} fill="none" stroke={path.color||'#fff'} strokeWidth={(path.size||5)*2} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>}{payload.stickers?.map(item => { const tagged = item.mentions?.[0]; const style = {left:item.x+'%',top:item.y+'%',color:item.color||'#fff',transform:'translate(-50%,-50%) scale('+(item.scale||1)+') rotate('+(item.rotation||0)+'deg)'}; return tagged ? <button type="button" key={item.id} className="story-rendered-sticker story-rendered-mention" style={style} onClick={event => {event.stopPropagation();setStoryViewer(null);setStoryQueue([]);setStoryPaused(false);openMemberProfile({id:tagged.user_id,username:tagged.username,display_name:tagged.display_name||tagged.username})}}>{item.value}</button> : <span key={item.id} className="story-rendered-sticker" style={style}>{item.value}</span> })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
+          {storyViewer.metadata?.repost && <div className="story-repost-attribution">Compartida de @{storyViewer.metadata.repost.original_username || 'usuario'}</div>}
+          {Array.isArray(storyViewer.metadata?.mentions) && storyViewer.metadata.mentions.some(person => person?.user_id === session.user.id) && storyViewer.user_id !== session.user.id && !storyViewer.archived_at && new Date(storyViewer.expires_at).getTime() > Date.now() && <button type="button" className="story-reshare-button" disabled={storyBusy || storyReshareBusy} onClick={() => reshareMentionedStory(storyViewer)}><ImagePlus size={17}/>{storyBusy || storyReshareBusy ? 'Preparando…' : 'Resubir a mi historia'}</button>}
           {storyMessage && <p className="story-feedback" role="status">{storyMessage}</p>}
           {storyViewer.user_id !== session.user.id && !storyViewer.archived_at && <form className="story-reply-bar" onSubmit={sendStoryReply}>
             <input value={storyReplyDraft} onChange={event => setStoryReplyDraft(event.target.value)} onFocus={() => setStoryPaused(true)} onBlur={() => setStoryPaused(false)} placeholder="Responder a la historia..." maxLength={1000} aria-label="Responder a la historia"/>

@@ -16,7 +16,7 @@ const STICKERS = [
 const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
 const COLORS = ['#ffffff','#111827','#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899']
 
-export default function StoryComposer({ onPublish, onClose, busy = false }) {
+export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy = false }) {
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState('')
   const [stickers, setStickers] = useState([])
@@ -31,6 +31,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   const [locationLoading, setLocationLoading] = useState(false)
   const [locationCoordinates, setLocationCoordinates] = useState(null)
   const [publishError, setPublishError] = useState('')
+  const [mentionResults, setMentionResults] = useState([])
+  const [mentionLoading, setMentionLoading] = useState(false)
   const [drawMode, setDrawMode] = useState(false)
   const [brushColor, setBrushColor] = useState('#ffffff')
   const [brushSize, setBrushSize] = useState(5)
@@ -47,6 +49,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   const canvasRef = useRef(null)
   const touchStart = useRef(null)
   const activePath = useRef(null)
+  const mentionSearchRef = useRef(onSearchUsers)
+  useEffect(() => { mentionSearchRef.current = onSearchUsers }, [onSearchUsers])
 
   useEffect(() => {
     if (!file) return
@@ -126,7 +130,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       setLocationLoading(true)
       setLocationError('')
       try {
-        const params = new URLSearchParams({ limit: '18', lang: 'es' })
+        const params = new URLSearchParams({ limit: '18', lang: 'en' })
         let endpoint = 'https://photon.komoot.io/api/'
         if (locationCoordinates) {
           params.set('lat', String(locationCoordinates.lat))
@@ -148,7 +152,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
           signal: controller.signal,
           headers: { Accept: 'application/json' }
         })
-        if (!response.ok) throw new Error('El buscador de lugares no está disponible (' + response.status + ').')
+        if (!response.ok) { const detail = await response.text().catch(() => ''); throw new Error('El buscador de lugares no está disponible (' + response.status + ').' + (detail ? ' ' + detail.slice(0, 120) : '')) }
         const payload = await response.json()
         const results = (payload.features || []).map(feature => {
           const properties = feature.properties || {}
@@ -178,6 +182,35 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
     }, locationQuery.trim().length >= 2 ? 350 : 0)
     return () => { active = false; window.clearTimeout(timer); controller.abort() }
   }, [panel, locationQuery, locationCoordinates])
+
+  useEffect(() => {
+    if (panel !== 'edit' || !activeId || !mentionSearchRef.current) { setMentionResults([]); setMentionLoading(false); return }
+    const match = draft.match(/@([a-zA-Z0-9._]{1,30})$/)
+    if (!match || !match[1]) { setMentionResults([]); setMentionLoading(false); return }
+    let active = true
+    const timer = window.setTimeout(async () => {
+      setMentionLoading(true)
+      try {
+        const results = await mentionSearchRef.current(match[1])
+        if (active) setMentionResults(Array.isArray(results) ? results : [])
+      } catch { if (active) setMentionResults([]) }
+      finally { if (active) setMentionLoading(false) }
+    }, 220)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [draft, panel, activeId])
+
+  function chooseMention(person) {
+    const match = draft.match(/@([a-zA-Z0-9._]*)$/)
+    const prefix = match ? draft.slice(0, match.index) : ''
+    const nextValue = prefix + '@' + person.username + ' '
+    const active = stickers.find(item => item.id === activeId)
+    const mentions = [...(active?.mentions || []).filter(item => item.user_id !== person.id), {
+      user_id: person.id, username: person.username, display_name: person.display_name || person.username
+    }]
+    setDraft(nextValue)
+    updateSticker(activeId, { value: nextValue, mentions })
+    setMentionResults([])
+  }
 
   function chooseFile(next) {
     if (!next) return
@@ -257,7 +290,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   async function publish() {
     if (!file || busy) return
     setPublishError('')
-    const payload = { version: 3, caption, music, stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color, place }) => ({ id, type, value, x, y, scale, rotation, color, ...(place ? { place } : {}) })), drawings: paths }
+    const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
+    const payload = { version: 3, caption, music, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
       const result = await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
       if (!result?.ok) setPublishError(result?.message || 'No se pudo publicar la historia. Revisá tu conexión e intentá nuevamente.')
@@ -306,7 +340,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         </div>
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
-          <input value={draft} disabled={active.type === 'location'} onChange={event => { setDraft(event.target.value); updateSticker(active.id, { value: event.target.value }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : 'Editar texto'}/>
+          <input value={draft} disabled={active.type === 'location'} onChange={event => { const value = event.target.value; const validNames = [...value.matchAll(/@([a-zA-Z0-9._]{1,30})/g)].map(match => match[1].toLowerCase()); setDraft(value); updateSticker(active.id, { value, mentions: (active.mentions || []).filter(person => validNames.includes(String(person.username).toLowerCase())) }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : 'Escribí @ para mencionar a alguien'}/>
+          {(mentionLoading || mentionResults.length > 0) && <div className="zuno-story-mention-suggestions">{mentionLoading && <small>Buscando personas…</small>}{mentionResults.map(person => <button type="button" key={person.id} onClick={() => chooseMention(person)}><span className="zuno-story-mention-avatar">{person.avatar_url ? <img src={person.avatar_url} alt=""/> : (person.display_name || person.username || '?').slice(0,1).toUpperCase()}</span><span><strong>{person.display_name || person.username}</strong><small>@{person.username}</small></span></button>)}</div>}
           <div className="zuno-story-edit-controls">
             {COLORS.map(c => <button key={c} aria-label={'Color '+c} style={{background:c}} className={active.color===c?'active':''} onClick={() => updateSticker(active.id,{color:c})}/>)}
             <label>Escala <input type="range" min=".6" max="2.2" step=".1" value={active.scale} onChange={e => updateSticker(active.id,{scale:Number(e.target.value)})}/></label>
@@ -386,7 +421,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       .zuno-story-sticker-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
       .zuno-story-sticker-grid button{min-height:74px;border:1px solid #3a3c49;border-radius:13px;background:#282a36;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}.zuno-story-sticker-grid svg{width:23px;height:23px}.zuno-story-sticker-grid span{font-size:12px}
       .zuno-story-emoji-row{display:flex;justify-content:space-between;gap:5px;padding-top:14px}.zuno-story-emoji-row button{font-size:24px;border:0;background:transparent}
-      .zuno-story-edit-tools{flex:none;padding:9px 14px;background:#171923}.zuno-story-edit-tools>input{width:100%;background:#292b36;color:white;border:1px solid #484b5a;border-radius:10px;padding:10px}
+      .zuno-story-edit-tools{flex:none;padding:9px 14px;background:#171923}.zuno-story-edit-tools>input{width:100%;background:#292b36;color:white;border:1px solid #484b5a;border-radius:10px;padding:10px}.zuno-story-mention-suggestions{position:relative;z-index:8;display:flex;flex-direction:column;max-height:190px;overflow:auto;margin-top:7px;border:1px solid #ffffff20;border-radius:12px;background:#252733;box-shadow:0 12px 30px #0008}.zuno-story-mention-suggestions>button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-bottom:1px solid #ffffff12;background:transparent;color:#fff;text-align:left}.zuno-story-mention-suggestions>button>span:last-child{display:flex;flex-direction:column;gap:2px}.zuno-story-mention-suggestions strong{font-size:12px}.zuno-story-mention-suggestions small{font-size:10px;color:#b7b8c5}.zuno-story-mention-avatar{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#454052;font-size:12px;font-weight:800}.zuno-story-mention-avatar img{width:100%;height:100%;object-fit:cover}.zuno-story-mention-suggestions>small{padding:10px;color:#c4c4ce;font-size:11px}
       .zuno-story-edit-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:9px}.zuno-story-edit-controls>button:not(:last-child){width:18px;height:18px;border-radius:50%;border:1px solid #fff5}.zuno-story-edit-controls>button.active{outline:2px solid white;outline-offset:2px}.zuno-story-edit-controls label{display:flex;align-items:center;gap:4px;font-size:10px;color:#ddd}.zuno-story-edit-controls input{width:65px}.zuno-story-edit-controls button:last-child{background:#9333ea;color:#fff;border:0;border-radius:50%;width:30px;height:30px;display:grid;place-items:center}
       .zuno-story-draw-tools{flex:none;display:flex;align-items:center;justify-content:center;gap:9px;padding:10px;background:#191b25}.zuno-story-draw-tools>button:not(:last-child){width:20px;height:20px;border-radius:50%;border:1px solid #fff7}.zuno-story-draw-tools>button.active{outline:2px solid white;outline-offset:2px}.zuno-story-draw-tools span{font-size:12px}.zuno-story-draw-tools input{width:70px}
       .zuno-story-music-search{display:flex;align-items:center;gap:9px;background:#30313c;border-radius:12px;padding:10px}.zuno-story-music-search input{background:transparent;border:0;outline:0;color:#fff;flex:1;min-width:0}
