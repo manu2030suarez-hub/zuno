@@ -54,6 +54,7 @@ begin
   v_type := v_sticker->>'type';
 
   if v_type = 'question' then
+    if nullif(btrim(v_sticker->>'value'),'') is null then raise exception 'La pregunta no está configurada.'; end if;
     if p_option_index is not null or nullif(btrim(p_response_text),'') is null then
       raise exception 'Escribí una respuesta antes de enviarla.';
     end if;
@@ -62,6 +63,7 @@ begin
     values(p_story_id,p_sticker_id,v_user,btrim(p_response_text));
     return jsonb_build_object('ok',true,'kind','question');
   elsif v_type = 'poll' then
+    if nullif(btrim(v_sticker->>'value'),'') is null then raise exception 'La pregunta de la encuesta no está configurada.'; end if;
     v_options := v_sticker->'options';
     if p_response_text is not null or p_option_index is null
        or jsonb_typeof(v_options) <> 'array'
