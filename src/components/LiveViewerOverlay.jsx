@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Send, Heart, Users, Share2, MoreHorizontal, MessageCircle, Gift, HelpCircle, UserPlus, Pin, ChevronDown } from 'lucide-react'
+import { X, Send, Heart, Users, Share2, MoreHorizontal, MessageCircle, Gift, HelpCircle, UserPlus, StopCircle } from 'lucide-react'
 
-export default function LiveViewerOverlay({ stream, session, mediaRef, status, error, onClose, supabase }) {
+export default function LiveViewerOverlay({ stream, session, mediaRef, localVideoRef, isHost = false, status, error, onClose, supabase }) {
   const [comments, setComments] = useState([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -79,8 +79,8 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, status, e
   }
 
   return <div className="zuno-live-stage" role="dialog" aria-modal="true" aria-label="Live de ZUNO">
-    <div className="zuno-live-video-layer" ref={mediaRef}>
-      <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>
+    <div className="zuno-live-video-layer" ref={isHost ? undefined : mediaRef}>
+      {isHost ? <video ref={localVideoRef} autoPlay playsInline muted className="live-viewer-video"/> : <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>}
     </div>
     <div className="zuno-live-vignette"/>
     <header className="zuno-live-top">
@@ -89,7 +89,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, status, e
         <span><strong>{hostName}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span>
         <span className="zuno-live-live-tag"><i/> EN VIVO</span>
       </div>
-      <div className="zuno-live-top-actions"><span className="zuno-live-viewers"><Users size={14}/>{viewerCount}</span><button type="button" onClick={onClose} aria-label="Cerrar Live"><X size={22}/></button></div>
+      <div className="zuno-live-top-actions"><span className="zuno-live-viewers"><Users size={14}/>{viewerCount}</span>{isHost ? <button type="button" className="zuno-live-end-button" onClick={onClose}><StopCircle size={16}/> Finalizar</button> : <button type="button" onClick={onClose} aria-label="Cerrar Live"><X size={22}/></button>}</div>
     </header>
     <div className="zuno-live-side-actions">
       <button type="button" onClick={sendHeart} aria-label="Enviar corazón"><Heart size={27}/></button>
