@@ -4688,12 +4688,51 @@ export default function App() {
     }
   }
 
+  async function saveEndedLive() {
+    if (!pendingLiveArchive?.blob || liveArchiveBusy) return
+    setLiveArchiveBusy(true)
+    setLiveArchiveMessage('')
+    try {
+      const blob = pendingLiveArchive.blob
+      const extension = blob.type.includes('mp4') ? 'mp4' : 'webm'
+      const path = session.user.id + '/' + pendingLiveArchive.streamId + '.' + extension
+      const { error: uploadError } = await supabase.storage.from('zuno-live-recordings').upload(path, blob, { contentType: blob.type || 'video/webm', upsert: true })
+      if (uploadError) throw uploadError
+      const { error: updateError } = await supabase.from('zuno_live_streams')
+        .update({ is_saved: true, recording_path: path })
+        .eq('id', pendingLiveArchive.streamId).eq('host_id', session.user.id)
+      if (updateError) throw updateError
+      setShowLiveSavePrompt(false)
+      setPendingLiveArchive(null)
+      setLivesSection('mine')
+      setLiveArchiveMessage('Tu Live quedó guardado con su video, comentarios y reacciones.')
+    } catch (error) {
+      setLiveArchiveMessage('No se pudo guardar el Live: ' + (error?.message || 'Error de almacenamiento.'))
+    } finally { setLiveArchiveBusy(false) }
+  }
+
+  function discardEndedLive() {
+    setPendingLiveArchive(null)
+    setShowLiveSavePrompt(false)
+  }
+
   async function endLiveBroadcast() {
     const current = liveBroadcast
     if (!current || liveBroadcastBusy) return
     setLiveBroadcastBusy(true)
     setLiveBroadcastError('')
     try {
+      let recordingBlob = null
+      const recorder = liveRecorderRef.current
+      if (recorder && recorder.state !== 'inactive') {
+        const stopped = new Promise(resolve => recorder.addEventListener('stop', () => {
+          const type = (recorder.mimeType || 'video/webm').split(';')[0]
+          resolve(new Blob(liveRecordingChunksRef.current, { type }))
+        }, { once: true }))
+        recorder.stop()
+        recordingBlob = await stopped
+      }
+      liveRecorderRef.current = null
       const { error } = await supabase.functions.invoke('zuno-live-end', {
         body: { streamId: current.streamId }
       })
@@ -4702,6 +4741,12 @@ export default function App() {
       liveRoomRef.current = null
       setLiveBroadcast(null)
       setLiveStreams(rows => rows.filter(row => row.id !== current.streamId))
+      if (recordingBlob?.size) {
+        setPendingLiveArchive({ ...current, blob: recordingBlob })
+        setShowLiveSavePrompt(true)
+      } else {
+        setLiveArchiveMessage('No se pudo grabar este Live en el navegador; no se creó un archivo vacío.')
+      }
     } catch (error) {
       setLiveBroadcastError(error?.message || 'No se pudo finalizar el Live. Intentá nuevamente.')
     } finally {
