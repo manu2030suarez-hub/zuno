@@ -288,6 +288,12 @@ export default function App() {
   const liveViewerRoomRef = useRef(null)
   const liveViewerMediaRef = useRef(null)
 
+  // Si el anfitrión abandona la pestaña Lives, finalizar la transmisión automáticamente.
+  useEffect(() => {
+    if (view === 'lives' || !liveBroadcast?.streamId || liveBroadcastBusy) return
+    endLiveBroadcast()
+  }, [view, liveBroadcast?.streamId, liveBroadcastBusy])
+
   // Directorio de transmisiones activas: carga inicial y actualización en tiempo real.
   useEffect(() => {
     if (!session?.user || view !== 'lives') return
@@ -4804,7 +4810,7 @@ export default function App() {
       {showLiveSavePrompt && pendingLiveArchive && <div className="zuno-modal-backdrop"><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="save-live-title"><div className="lives-start-modal-icon"><Archive size={25}/></div><div className="zuno-modal-heading"><div><h2 id="save-live-title">¿Guardar este Live?</h2><p>Vas a conservar el video junto con todos los comentarios y las reacciones registrados durante la transmisión.</p></div></div><div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={discardEndedLive} disabled={liveArchiveBusy}>No guardar</button><button type="button" className="lives-start-button" onClick={saveEndedLive} disabled={liveArchiveBusy}>{liveArchiveBusy?'Guardando…':'Guardar mi Live'}</button></div></section></div>}
       {liveStartOpen && <div className="zuno-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!liveBroadcastBusy)setLiveStartOpen(false)}}><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="lives-start-title"><div className="lives-start-modal-icon"><Video size={25}/></div><div className="zuno-modal-heading"><div><h2 id="lives-start-title">Prepará tu Live</h2><p>Elegí un título para que la gente sepa de qué trata tu transmisión.</p></div><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} aria-label="Cerrar" disabled={liveBroadcastBusy}><X size={18}/></button></div><label htmlFor="lives-title-input">Título del Live</label><input id="lives-title-input" type="text" maxLength={100} value={liveTitleDraft} onChange={event=>setLiveTitleDraft(event.target.value)} placeholder="Ej. Charlando un rato con ustedes"/><div className="lives-provider-note"><span><ShieldCheck size={17}/></span><p><strong>Antes de salir en vivo</strong><small>ZUNO va a pedir permiso para usar tu cámara y micrófono. Podés finalizar la transmisión cuando quieras.</small></p></div>{liveBroadcastError && <div className="notice error" role="alert">{liveBroadcastError}</div>}<div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} disabled={liveBroadcastBusy}>Cerrar</button><button type="button" className="lives-start-button" disabled={!liveTitleDraft.trim()||liveBroadcastBusy} onClick={startLiveBroadcast}>{liveBroadcastBusy?'Conectando…':'Iniciar transmisión'}</button></div></section></div>}
       {liveBroadcast && <LiveViewerOverlay
-        stream={{id:liveBroadcast.streamId,title:liveBroadcast.title,host:{display_name:session.user.user_metadata?.display_name || session.user.user_metadata?.username || session.user.email?.split('@')[0] || 'Vos',username:session.user.user_metadata?.username,avatar_url:session.user.user_metadata?.avatar_url}}}
+        stream={{id:liveBroadcast.streamId,host_id:session.user.id,title:liveBroadcast.title,host:{id:session.user.id,display_name:session.user.user_metadata?.display_name || session.user.user_metadata?.username || session.user.email?.split('@')[0] || 'Vos',username:session.user.user_metadata?.username,avatar_url:session.user.user_metadata?.avatar_url}}}
         session={session}
         localVideoRef={livePreviewRef}
         isHost
