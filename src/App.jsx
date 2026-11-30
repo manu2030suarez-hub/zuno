@@ -904,6 +904,9 @@ export default function App() {
   const [storyReshareBusy, setStoryReshareBusy] = useState(false)
   const [storyComposerOpen, setStoryComposerOpen] = useState(false)
   const [storyMessage, setStoryMessage] = useState('')
+  const [storyStickerResults, setStoryStickerResults] = useState({})
+  const [storyStickerDrafts, setStoryStickerDrafts] = useState({})
+  const [storyStickerBusy, setStoryStickerBusy] = useState({})
   const [notificationActors, setNotificationActors] = useState({})
   const [notificationBusy, setNotificationBusy] = useState('')
   const [activeConversation, setActiveConversation] = useState(null)
@@ -1661,6 +1664,19 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [storyViewer?.id, storyViewer?.media_type, storyPaused, storyRemainingMs, showStoryViewers, storyQueue])
 
+  useEffect(() => {
+    if (!storyViewer?.id || !Array.isArray(storyViewer.metadata?.stickers)) return
+    let active = true
+    const interactive = storyViewer.metadata.stickers.filter(item => item?.type === 'question' || item?.type === 'poll')
+    Promise.all(interactive.map(async item => {
+      const { data, error } = await supabase.rpc('zuno_get_story_sticker_results', {
+        p_story_id: storyViewer.id, p_sticker_id: item.id
+      })
+      if (!error && active) setStoryStickerResults(current => ({ ...current, [storyViewer.id + ':' + item.id]: data }))
+    }))
+    return () => { active = false }
+  }, [storyViewer?.id, storyViewer?.metadata])
+
   async function loadStoryPeople(ids) {
     if (!ids.length) return {}
     const [{ data: profiles }, { data: photos }] = await Promise.all([
@@ -1731,6 +1747,50 @@ export default function App() {
         setStoryViewers((views || []).map(row => ({ ...row, person: byId[row.viewer_id] || null })))
       }
     }
+  }
+
+  async function refreshStoryStickerResults(story, stickerId) {
+    if (!story?.id || !stickerId) return null
+    const { data, error } = await supabase.rpc('zuno_get_story_sticker_results', {
+      p_story_id: story.id, p_sticker_id: stickerId
+    })
+    if (error) {
+      console.warn('No se pudieron cargar los resultados del sticker:', error.message)
+      return null
+    }
+    setStoryStickerResults(current => ({ ...current, [story.id + ':' + stickerId]: data }))
+    return data
+  }
+
+  async function submitStoryQuestion(story, sticker, responseText) {
+    const key = story.id + ':' + sticker.id
+    const answer = String(responseText || '').trim()
+    if (!answer || storyStickerBusy[key]) return
+    setStoryStickerBusy(current => ({ ...current, [key]: true }))
+    setStoryMessage('')
+    const { error } = await supabase.rpc('zuno_submit_story_sticker_response', {
+      p_story_id: story.id, p_sticker_id: sticker.id, p_response_text: answer, p_option_index: null
+    })
+    if (error) setStoryMessage(error.message || 'No se pudo enviar tu respuesta.')
+    else {
+      setStoryStickerDrafts(current => ({ ...current, [key]: '' }))
+      setStoryMessage('¡Tu respuesta se envió!')
+      await refreshStoryStickerResults(story, sticker.id)
+    }
+    setStoryStickerBusy(current => ({ ...current, [key]: false }))
+  }
+
+  async function voteStoryPoll(story, sticker, optionIndex) {
+    const key = story.id + ':' + sticker.id
+    if (storyStickerBusy[key]) return
+    setStoryStickerBusy(current => ({ ...current, [key]: true }))
+    setStoryMessage('')
+    const { error } = await supabase.rpc('zuno_submit_story_sticker_response', {
+      p_story_id: story.id, p_sticker_id: sticker.id, p_response_text: null, p_option_index: optionIndex
+    })
+    if (error) setStoryMessage(error.message || 'No se pudo registrar tu voto.')
+    else await refreshStoryStickerResults(story, sticker.id)
+    setStoryStickerBusy(current => ({ ...current, [key]: false }))
   }
 
   async function toggleStoryLike() {
@@ -4905,7 +4965,43 @@ export default function App() {
 
         {storyViewer && <div className="story-viewer-backdrop" role="presentation" onClick={() => setStoryViewer(null)}><section className="story-viewer" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
           <div className="story-progress-track" aria-label={"Historia "+(Math.max(1,storyQueue.filter(item=>item.user_id===storyViewer.user_id).findIndex(item=>item.id===storyViewer.id)+1))+" de "+(storyQueue.filter(item=>item.user_id===storyViewer.user_id).length||1)}>{storyQueue.filter(item=>item.user_id===storyViewer.user_id).map((item,index,personStories)=> <span key={item.id} className={item.id===storyViewer.id?'current':index<personStories.findIndex(row=>row.id===storyViewer.id)?'completed':''} style={item.id===storyViewer.id?{'--duration':(storyRemainingMs/1000)+'s',animationPlayState:storyPaused?'paused':'running'}:{}}/>)}</div><div className="story-viewer-top"><div className="story-viewer-identity"><span className="story-header-avatar">{storyViewer.owner?.avatar_url ? <img src={storyViewer.owner.avatar_url} alt=""/> : <UserRound size={19}/>}</span><span>{storyViewer.owner?.display_name || storyViewer.owner?.username || 'Tu historia'}</span></div><div className="story-viewer-top-actions"><button type="button" onClick={() => setShowStoryMenu(value => !value)} aria-label="Opciones de historia"><MoreVertical/></button><button type="button" onClick={() => {setStoryViewer(null);setShowStoryMenu(false)}} aria-label="Cerrar historia"><X/></button></div>{showStoryMenu && <div className="story-options-menu">{storyViewer.user_id === session.user.id && !storyViewer.archived_at && <button type="button" disabled={storyBusy} onClick={() => archiveStory(storyViewer)}><Archive size={16}/> Archivar historia</button>}{storyViewer.user_id !== session.user.id && <button type="button" onClick={() => {setReportTarget({id:storyViewer.user_id,display_name:storyViewer.owner?.display_name || storyViewer.owner?.username || 'este usuario',contentType:'story'});setReportReason('inappropriate_content');setReportDetails('');setShowStoryMenu(false)}}><Flag size={16}/> Denunciar</button>}</div>}</div>
-          {(() => { const raw = storyViewer.caption || ''; let payload = { caption: raw, stickers: [] }; if (storyViewer.metadata && typeof storyViewer.metadata === 'object' && Object.keys(storyViewer.metadata).length) { payload = { ...storyViewer.metadata, caption: raw }; } else if (raw.startsWith('zuno_story_v1:')) { try { payload = JSON.parse(raw.slice(14)); } catch {} } return <><div className="story-viewer-media-stage">{storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>} {payload.drawings?.length > 0 && <svg className="story-rendered-drawings" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{payload.drawings.map((path,index) => <polyline key={index} points={(path.points||[]).map(point => (point.x*1000)+','+(point.y*1000)).join(' ')} fill="none" stroke={path.color||'#fff'} strokeWidth={(path.size||5)*2} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>}{payload.stickers?.map(item => { const tagged = item.mentions?.[0]; const style = {left:item.x+'%',top:item.y+'%',color:item.color||'#fff',transform:'translate(-50%,-50%) scale('+(item.scale||1)+') rotate('+(item.rotation||0)+'deg)'}; return tagged ? <button type="button" key={item.id} className="story-rendered-sticker story-rendered-mention" style={style} onClick={event => {event.stopPropagation();setStoryViewer(null);setStoryQueue([]);setStoryPaused(false);openMemberProfile({id:tagged.user_id,username:tagged.username,display_name:tagged.display_name||tagged.username})}}>{item.value}</button> : <span key={item.id} className="story-rendered-sticker" style={style}>{item.value}</span> })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
+          {(() => { const raw = storyViewer.caption || ''; let payload = { caption: raw, stickers: [] }; if (storyViewer.metadata && typeof storyViewer.metadata === 'object' && Object.keys(storyViewer.metadata).length) { payload = { ...storyViewer.metadata, caption: raw }; } else if (raw.startsWith('zuno_story_v1:')) { try { payload = JSON.parse(raw.slice(14)); } catch {} } return <><div className="story-viewer-media-stage">{storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>} {payload.drawings?.length > 0 && <svg className="story-rendered-drawings" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{payload.drawings.map((path,index) => <polyline key={index} points={(path.points||[]).map(point => (point.x*1000)+','+(point.y*1000)).join(' ')} fill="none" stroke={path.color||'#fff'} strokeWidth={(path.size||5)*2} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>}{payload.stickers?.map(item => {
+            const style = {left:item.x+'%',top:item.y+'%',color:item.color||'#fff',transform:'translate(-50%,-50%) scale('+(item.scale||1)+') rotate('+(item.rotation||0)+'deg)'};
+            const result = storyStickerResults[storyViewer.id + ':' + item.id];
+            const key = storyViewer.id + ':' + item.id;
+            if (item.type === 'question' || item.type === 'poll') return <div key={item.id} className="story-rendered-sticker story-interactive-sticker" style={style}>
+              <strong className="story-interactive-prompt">{item.value}</strong>
+              {item.type === 'question' ? (storyViewer.user_id === session.user.id
+                ? <div className="story-question-responses">{(result?.responses || []).length ? result.responses.map(response => <div key={response.id} className="story-question-response"><span>{response.response_text}</span><small>{response.display_name || response.username || 'Usuario'} · @{response.username || 'usuario'}</small></div>) : <small>Todavía no recibiste respuestas.</small>}</div>
+                : <form className="story-question-answer" onSubmit={event => {event.preventDefault();submitStoryQuestion(storyViewer,item,storyStickerDrafts[key])}}>
+                    <input value={storyStickerDrafts[key] || ''} onFocus={() => setStoryPaused(true)} onChange={event => setStoryStickerDrafts(current => ({...current,[key]:event.target.value}))} maxLength={500} placeholder="Escribí tu respuesta…"/>
+                    <button type="submit" disabled={!(storyStickerDrafts[key] || '').trim() || storyStickerBusy[key]}>{storyStickerBusy[key] ? '…' : 'Enviar'}</button>
+                  </form>)
+                : <div className="story-poll-options">{(item.options || []).map((option,index) => {
+                    const count = Number(result?.counts?.find(row => Number(row.option_index) === index)?.count || 0);
+                    const total = Number(result?.total || 0);
+                    const percent = total ? Math.round(count * 100 / total) : 0;
+                    const voted = result?.my_vote !== null && result?.my_vote !== undefined;
+                    return <button type="button" key={index} disabled={storyViewer.user_id !== session.user.id && (storyStickerBusy[key] || voted)} onClick={() => voteStoryPoll(storyViewer,item,index)} className={voted && Number(result.my_vote) === index ? 'voted' : ''}>
+                      <span>{option}</span>{voted || storyViewer.user_id === session.user.id ? <strong>{percent}%</strong> : null}
+                    </button>
+                  })}</div>}
+              {item.type === 'poll' && result && <small className="story-poll-total">{result.total || 0} votos</small>}
+              {item.type === 'poll' && storyViewer.user_id === session.user.id && (result?.voters || []).length > 0 && <div className="story-poll-voters">{result.voters.map(voter => <span key={voter.user_id}>@{voter.username} · {(item.options || [])[voter.option_index]}</span>)}</div>}
+            </div>;
+            const mentions = item.mentions || [];
+            const matches = [...String(item.value || '').matchAll(/@([a-zA-Z0-9._]{1,30})/g)];
+            if (!mentions.length || !matches.length) return <span key={item.id} className="story-rendered-sticker" style={style}>{item.value}</span>;
+            const parts = []; let cursor = 0;
+            matches.forEach((match,index) => {
+              if (match.index > cursor) parts.push(String(item.value).slice(cursor,match.index));
+              const person = mentions.find(candidate => String(candidate.username).toLowerCase() === match[1].toLowerCase());
+              parts.push(person ? <button type="button" key={index} className="story-inline-mention" onClick={event => {event.stopPropagation();setStoryViewer(null);setStoryQueue([]);setStoryPaused(false);openMemberProfile({id:person.user_id,username:person.username,display_name:person.display_name||person.username})}}>@{match[1]}</button> : match[0]);
+              cursor = match.index + match[0].length;
+            });
+            if (cursor < String(item.value).length) parts.push(String(item.value).slice(cursor));
+            return <span key={item.id} className="story-rendered-sticker" style={style}>{parts}</span>;
+          })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
           {storyViewer.metadata?.repost && <div className="story-repost-attribution">Compartida de @{storyViewer.metadata.repost.original_username || 'usuario'}</div>}
           {Array.isArray(storyViewer.metadata?.mentions) && storyViewer.metadata.mentions.some(person => person?.user_id === session.user.id) && storyViewer.user_id !== session.user.id && !storyViewer.archived_at && new Date(storyViewer.expires_at).getTime() > Date.now() && <button type="button" className="story-reshare-button" disabled={storyBusy || storyReshareBusy} onClick={() => reshareMentionedStory(storyViewer)}><ImagePlus size={17}/>{storyBusy || storyReshareBusy ? 'Preparando…' : 'Resubir a mi historia'}</button>}
           {storyMessage && <p className="story-feedback" role="status">{storyMessage}</p>}
