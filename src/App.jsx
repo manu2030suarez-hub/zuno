@@ -2016,7 +2016,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -2108,7 +2108,7 @@ export default function App() {
 
   async function openNotification(item) {
     const actor = notificationActors[item.actor_id]
-    if (item.notification_type === 'story_mention' && item.entity_id) {
+    if (['story_mention','story_question_response'].includes(item.notification_type) && item.entity_id) {
       await markNotificationRead(item.id)
       const { data: row, error } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,metadata,created_at,expires_at,archived_at').eq('id', item.entity_id).maybeSingle()
       if (error || !row || new Date(row.expires_at).getTime() <= Date.now()) { setPeopleError('Esta historia ya no está disponible. Las historias vencen después de 24 horas.'); return }
@@ -4675,7 +4675,7 @@ export default function App() {
         <div className="notifications-list">
           {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=actor?.display_name||actor?.username||'Un miembro de ZUNO';return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
             <button type="button" className="notification-main" onClick={()=>openNotification(item)}>
-              <span className={'notification-symbol '+item.notification_type} >{item.notification_type==='story_mention'?<AtSign size={19}/>:['report_response','admin_announcement','story_mention'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='profile_visit'?<Users size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
+              <span className={'notification-symbol '+item.notification_type} >{item.notification_type==='story_question_response'?<MessageCircle size={19}/>:item.notification_type==='story_mention'?<AtSign size={19}/>:['report_response','admin_announcement','story_mention'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='profile_visit'?<Users size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
               <span className="notification-copy"><strong>{item.title}</strong><span>{item.notification_type==='story_mention'?item.body:(['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name)+' · '+item.body}</span><time>{item.notification_type==='map_encounter'?(Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))<60?'Hace '+Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))+' min':'Hace '+Math.floor((Date.now()-new Date(item.created_at).getTime())/3600000)+' h'):new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
               {!item.read_at && <i className="notification-unread-dot"/>}
             </button>
