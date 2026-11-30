@@ -16,7 +16,7 @@ const STICKERS = [
 const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
 const COLORS = ['#ffffff','#111827','#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899']
 
-export default function StoryComposer({ onPublish, onClose, busy = false }) {
+export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy = false }) {
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState('')
   const [stickers, setStickers] = useState([])
@@ -31,6 +31,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   const [locationLoading, setLocationLoading] = useState(false)
   const [locationCoordinates, setLocationCoordinates] = useState(null)
   const [publishError, setPublishError] = useState('')
+  const [mentionResults, setMentionResults] = useState([])
+  const [mentionLoading, setMentionLoading] = useState(false)
   const [drawMode, setDrawMode] = useState(false)
   const [brushColor, setBrushColor] = useState('#ffffff')
   const [brushSize, setBrushSize] = useState(5)
@@ -47,6 +49,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   const canvasRef = useRef(null)
   const touchStart = useRef(null)
   const activePath = useRef(null)
+  const mentionSearchRef = useRef(onSearchUsers)
+  useEffect(() => { mentionSearchRef.current = onSearchUsers }, [onSearchUsers])
 
   useEffect(() => {
     if (!file) return
@@ -126,7 +130,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       setLocationLoading(true)
       setLocationError('')
       try {
-        const params = new URLSearchParams({ limit: '18', lang: 'es' })
+        const params = new URLSearchParams({ limit: '18' })
         let endpoint = 'https://photon.komoot.io/api/'
         if (locationCoordinates) {
           params.set('lat', String(locationCoordinates.lat))
@@ -146,9 +150,9 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         }
         const response = await fetch(endpoint + '?' + params.toString(), {
           signal: controller.signal,
-          headers: { Accept: 'application/json' }
+          headers: { Accept: 'application/json', 'Accept-Language': 'es-UY,es;q=0.9' }
         })
-        if (!response.ok) throw new Error('El buscador de lugares no está disponible (' + response.status + ').')
+        if (!response.ok) { const detail = await response.text().catch(() => ''); throw new Error('El buscador de lugares no está disponible (' + response.status + ').' + (detail ? ' ' + detail.slice(0, 120) : '')) }
         const payload = await response.json()
         const results = (payload.features || []).map(feature => {
           const properties = feature.properties || {}
@@ -178,6 +182,35 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
     }, locationQuery.trim().length >= 2 ? 350 : 0)
     return () => { active = false; window.clearTimeout(timer); controller.abort() }
   }, [panel, locationQuery, locationCoordinates])
+
+  useEffect(() => {
+    if (panel !== 'edit' || !activeId || !mentionSearchRef.current) { setMentionResults([]); setMentionLoading(false); return }
+    const match = draft.match(/(?:^|\\s)@([a-zA-Z0-9._]{1,30})$/)
+    if (!match || !match[1]) { setMentionResults([]); setMentionLoading(false); return }
+    let active = true
+    const timer = window.setTimeout(async () => {
+      setMentionLoading(true)
+      try {
+        const results = await mentionSearchRef.current(match[1])
+        if (active) setMentionResults(Array.isArray(results) ? results : [])
+      } catch { if (active) setMentionResults([]) }
+      finally { if (active) setMentionLoading(false) }
+    }, 220)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [draft, panel, activeId])
+
+  function chooseMention(person) {
+    const match = draft.match(/(^|\\s)@([a-zA-Z0-9._]*)$/)
+    const prefix = match ? draft.slice(0, match.index + match[1].length) : ''
+    const nextValue = prefix + '@' + person.username + ' '
+    const active = stickers.find(item => item.id === activeId)
+    const mentions = [...(active?.mentions || []).filter(item => item.user_id !== person.id), {
+      user_id: person.id, username: person.username, display_name: person.display_name || person.username
+    }]
+    setDraft(nextValue)
+    updateSticker(activeId, { value: nextValue, mentions })
+    setMentionResults([])
+  }
 
   function chooseFile(next) {
     if (!next) return
@@ -257,7 +290,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   async function publish() {
     if (!file || busy) return
     setPublishError('')
-    const payload = { version: 3, caption, music, stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color, place }) => ({ id, type, value, x, y, scale, rotation, color, ...(place ? { place } : {}) })), drawings: paths }
+    const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
+    const payload = { version: 3, caption, music, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
       const result = await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
       if (!result?.ok) setPublishError(result?.message || 'No se pudo publicar la historia. Revisá tu conexión e intentá nuevamente.')
@@ -306,7 +340,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         </div>
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
-          <input value={draft} disabled={active.type === 'location'} onChange={event => { setDraft(event.target.value); updateSticker(active.id, { value: event.target.value }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : 'Editar texto'}/>
+          <input value={draft} disabled={active.type === 'location'} onChange={event => { const value = event.target.value; const validNames = [...value.matchAll(/@([a-zA-Z0-9._]{1,30})/g)].map(match => match[1].toLowerCase()); setDraft(value); updateSticker(active.id, { value, mentions: (active.mentions || []).filter(person => validNames.includes(String(person.username).toLowerCase())) }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : 'Escribí @ para mencionar a alguien'}/>
+          {(mentionLoading || mentionResults.length > 0) && <div className="zuno-story-mention-suggestions">{mentionLoading && <small>Buscando personas…</small>}{mentionResults.map(person => <button type="button" key={person.id} onClick={() => chooseMention(person)}><span className="zuno-story-mention-avatar">{person.avatar_url ? <img src={person.avatar_url} alt=""/> : (person.display_name || person.username || '?').slice(0,1).toUpperCase()}</span><span><strong>{person.display_name || person.username}</strong><small>@{person.username}</small></span></button>)}</div>}
           <div className="zuno-story-edit-controls">
             {COLORS.map(c => <button key={c} aria-label={'Color '+c} style={{background:c}} className={active.color===c?'active':''} onClick={() => updateSticker(active.id,{color:c})}/>)}
             <label>Escala <input type="range" min=".6" max="2.2" step=".1" value={active.scale} onChange={e => updateSticker(active.id,{scale:Number(e.target.value)})}/></label>
