@@ -6,6 +6,7 @@ import L from 'leaflet'
 import { Capacitor } from '@capacitor/core'
 import { Room, RoomEvent } from 'livekit-client'
 import StoryComposer from './components/StoryComposer'
+import LiveViewerOverlay from './components/LiveViewerOverlay'
 
 
 const chatMediaObjectUrls = new Map()
@@ -299,6 +300,50 @@ export default function App() {
       .subscribe()
     return () => { active = false; supabase.removeChannel(channel) }
   }, [session?.user?.id, view])
+
+  useEffect(() => {
+    if (!selectedArchivedLive?.id) { setArchivedLiveInteractions([]); return }
+    let active = true
+    const loadArchivedInteractions = async () => {
+      const { data, error } = await supabase.from('zuno_live_interactions')
+        .select('id,interaction_type,body,created_at,author_id')
+        .eq('stream_id', selectedArchivedLive.id).order('created_at', { ascending: true }).limit(2000)
+      if (!active) return
+      if (error) { setLiveArchiveMessage('No se pudieron cargar las interacciones guardadas: ' + error.message); return }
+      const ids = [...new Set((data || []).map(item => item.author_id))]
+      const { data: people } = ids.length ? await supabase.from('profiles').select('id,display_name,username').in('id', ids) : { data: [] }
+      const byId = Object.fromEntries((people || []).map(person => [person.id, person]))
+      if (active) setArchivedLiveInteractions((data || []).map(item => ({ ...item, author: byId[item.author_id] })))
+    }
+    loadArchivedInteractions()
+    return () => { active = false }
+  }, [selectedArchivedLive?.id])
+
+  useEffect(() => {
+    if (!session?.user?.id || view !== 'lives') return
+    let active = true
+    const loadSavedLives = async () => {
+      setMySavedLivesLoading(true)
+      const { data, error } = await supabase.from('zuno_live_streams')
+        .select('id,title,started_at,ended_at,recording_path')
+        .eq('host_id', session.user.id).eq('status', 'ended').eq('is_saved', true)
+        .order('ended_at', { ascending: false }).limit(100)
+      if (!active) return
+      if (error) {
+        setLiveArchiveMessage('No se pudieron cargar tus Lives guardados: ' + error.message)
+        setMySavedLives([])
+      } else {
+        const items = await Promise.all((data || []).map(async item => {
+          const { data: signed, error: signedError } = await supabase.storage.from('zuno-live-recordings').createSignedUrl(item.recording_path, 3600)
+          return { ...item, recordingUrl: signedError ? '' : (signed?.signedUrl || '') }
+        }))
+        if (active) setMySavedLives(items)
+      }
+      if (active) setMySavedLivesLoading(false)
+    }
+    loadSavedLives()
+    return () => { active = false }
+  }, [session?.user?.id, view, livesSection])
 
   useEffect(() => {
     let active = true
@@ -980,6 +1025,17 @@ export default function App() {
   const [liveStreams, setLiveStreams] = useState([])
   const [liveStreamsLoading, setLiveStreamsLoading] = useState(false)
   const [liveStreamsError, setLiveStreamsError] = useState('')
+  const [livesSection, setLivesSection] = useState('all')
+  const [mySavedLives, setMySavedLives] = useState([])
+  const [mySavedLivesLoading, setMySavedLivesLoading] = useState(false)
+  const [liveArchiveMessage, setLiveArchiveMessage] = useState('')
+  const [pendingLiveArchive, setPendingLiveArchive] = useState(null)
+  const [showLiveSavePrompt, setShowLiveSavePrompt] = useState(false)
+  const [liveArchiveBusy, setLiveArchiveBusy] = useState(false)
+  const [selectedArchivedLive, setSelectedArchivedLive] = useState(null)
+  const [archivedLiveInteractions, setArchivedLiveInteractions] = useState([])
+  const liveRecorderRef = useRef(null)
+  const liveRecordingChunksRef = useRef([])
   const [liveStartOpen, setLiveStartOpen] = useState(false)
   const [liveTitleDraft, setLiveTitleDraft] = useState('')
   const [liveBroadcast, setLiveBroadcast] = useState(null)
@@ -4611,6 +4667,26 @@ export default function App() {
       await room.connect(credentials.server_url, credentials.participant_token)
       await room.localParticipant.setCameraEnabled(true)
       await room.localParticipant.setMicrophoneEnabled(true)
+      liveRecordingChunksRef.current = []
+      const localMediaTracks = [
+        ...room.localParticipant.videoTrackPublications.values(),
+        ...room.localParticipant.audioTrackPublications.values()
+      ].map(publication => publication.track?.mediaStreamTrack).filter(track => track && track.readyState === 'live')
+      liveRecorderRef.current = null
+      if (typeof MediaRecorder !== 'undefined' && localMediaTracks.some(track => track.kind === 'video')) {
+        try {
+          const recordingStream = new MediaStream(localMediaTracks)
+          const formats = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+          const recordingMime = formats.find(type => MediaRecorder.isTypeSupported?.(type)) || ''
+          const recorder = new MediaRecorder(recordingStream, recordingMime ? { mimeType: recordingMime } : undefined)
+          recorder.ondataavailable = event => { if (event.data?.size) liveRecordingChunksRef.current.push(event.data) }
+          liveRecorderRef.current = recorder
+          recorder.start(1000)
+        } catch (recordingError) {
+          console.warn('No se pudo iniciar la grabación local del Live:', recordingError)
+          liveRecorderRef.current = null
+        }
+      }
       liveRoomRef.current = room
       setLiveBroadcast({ streamId, title: started.title || liveTitleDraft.trim(), startedAt: started.started_at })
       setLiveStartOpen(false)
@@ -4630,12 +4706,51 @@ export default function App() {
     }
   }
 
+  async function saveEndedLive() {
+    if (!pendingLiveArchive?.blob || liveArchiveBusy) return
+    setLiveArchiveBusy(true)
+    setLiveArchiveMessage('')
+    try {
+      const blob = pendingLiveArchive.blob
+      const extension = blob.type.includes('mp4') ? 'mp4' : 'webm'
+      const path = session.user.id + '/' + pendingLiveArchive.streamId + '.' + extension
+      const { error: uploadError } = await supabase.storage.from('zuno-live-recordings').upload(path, blob, { contentType: blob.type || 'video/webm', upsert: true })
+      if (uploadError) throw uploadError
+      const { error: updateError } = await supabase.from('zuno_live_streams')
+        .update({ is_saved: true, recording_path: path })
+        .eq('id', pendingLiveArchive.streamId).eq('host_id', session.user.id)
+      if (updateError) throw updateError
+      setShowLiveSavePrompt(false)
+      setPendingLiveArchive(null)
+      setLivesSection('mine')
+      setLiveArchiveMessage('Tu Live quedó guardado con su video, comentarios y reacciones.')
+    } catch (error) {
+      setLiveArchiveMessage('No se pudo guardar el Live: ' + (error?.message || 'Error de almacenamiento.'))
+    } finally { setLiveArchiveBusy(false) }
+  }
+
+  function discardEndedLive() {
+    setPendingLiveArchive(null)
+    setShowLiveSavePrompt(false)
+  }
+
   async function endLiveBroadcast() {
     const current = liveBroadcast
     if (!current || liveBroadcastBusy) return
     setLiveBroadcastBusy(true)
     setLiveBroadcastError('')
     try {
+      let recordingBlob = null
+      const recorder = liveRecorderRef.current
+      if (recorder && recorder.state !== 'inactive') {
+        const stopped = new Promise(resolve => recorder.addEventListener('stop', () => {
+          const type = (recorder.mimeType || 'video/webm').split(';')[0]
+          resolve(new Blob(liveRecordingChunksRef.current, { type }))
+        }, { once: true }))
+        recorder.stop()
+        recordingBlob = await stopped
+      }
+      liveRecorderRef.current = null
       const { error } = await supabase.functions.invoke('zuno-live-end', {
         body: { streamId: current.streamId }
       })
@@ -4644,6 +4759,12 @@ export default function App() {
       liveRoomRef.current = null
       setLiveBroadcast(null)
       setLiveStreams(rows => rows.filter(row => row.id !== current.streamId))
+      if (recordingBlob?.size) {
+        setPendingLiveArchive({ ...current, blob: recordingBlob })
+        setShowLiveSavePrompt(true)
+      } else {
+        setLiveArchiveMessage('No se pudo grabar este Live en el navegador; no se creó un archivo vacío.')
+      }
     } catch (error) {
       setLiveBroadcastError(error?.message || 'No se pudo finalizar el Live. Intentá nuevamente.')
     } finally {
@@ -4656,16 +4777,27 @@ export default function App() {
     <main className="app-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="lives-page">
-        <div className="home-heading lives-heading"><div><h1>Personas <span>en vivo.</span></h1><p>Encontrá transmisiones que están ocurriendo ahora.</p></div><div className="lives-heading-actions"><span className="lives-live-count"><i/>{liveStreams.length} EN VIVO</span><button type="button" className="lives-start-button" onClick={()=>setLiveStartOpen(true)}><Video size={17}/> Iniciar Live</button></div></div>
-        {liveStreamsError && <div className="notice error" role="alert">No se pudieron cargar los lives: {liveStreamsError}</div>}
-        {liveStreamsLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Buscando transmisiones…</strong></div>
-          : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>{setSelectedLiveStream(stream);setLiveViewerStatus('Conectando al Live…');setLiveViewerError('')}}>
-              <span className="live-stream-cover">{stream.thumbnail_url ? <img src={stream.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Video size={34}/></span>}<span className="live-stream-badge"><i/> EN VIVO</span></span>
-              <span className="live-stream-host"><ProfileAvatar person={stream.host || {display_name:'Usuario'}}/><span><strong>{stream.host?.display_name || stream.host?.username || 'Usuario de ZUNO'}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span><ChevronRight size={18}/></span>
-            </button>)}</div>
-          : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p><button type="button" className="refresh-btn" onClick={()=>setView('home')}><Compass size={15}/> Explorar ZUNO</button></div>}
+        <div className="home-heading lives-heading"><div><h1>Lives <span>ZUNO.</span></h1><p>En vivo ahora y tus transmisiones guardadas.</p></div><div className="lives-heading-actions">{livesSection==='all' && <span className="lives-live-count"><i/>{liveStreams.length} EN VIVO</span>}<button type="button" className="lives-start-button" onClick={()=>setLiveStartOpen(true)}><Video size={17}/> Iniciar Live</button></div></div>
+        <div className="lives-subtabs" role="tablist" aria-label="Secciones de Lives">
+          <button type="button" role="tab" aria-selected={livesSection==='all'} className={livesSection==='all'?'active':''} onClick={()=>setLivesSection('all')}>Todos los Lives <span>{liveStreams.length}</span></button>
+          <button type="button" role="tab" aria-selected={livesSection==='mine'} className={livesSection==='mine'?'active':''} onClick={()=>setLivesSection('mine')}>Mis Lives <span>{mySavedLives.length}</span></button>
+        </div>
+        {liveArchiveMessage && <div className="notice error" role="alert">{liveArchiveMessage}</div>}
+        {livesSection==='all' ? <>
+          {liveStreamsError && <div className="notice error" role="alert">No se pudieron cargar los lives: {liveStreamsError}</div>}
+          {liveStreamsLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Buscando transmisiones…</strong></div>
+            : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>{setSelectedLiveStream(stream);setLiveViewerStatus('Conectando al Live…');setLiveViewerError('')}}>
+                <span className="live-stream-cover">{stream.thumbnail_url ? <img src={stream.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Video size={34}/></span>}<span className="live-stream-badge"><i/> EN VIVO</span></span>
+                <span className="live-stream-host"><ProfileAvatar person={stream.host || {display_name:'Usuario'}}/><span><strong>{stream.host?.display_name || stream.host?.username || 'Usuario de ZUNO'}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span><ChevronRight size={18}/></span>
+              </button>)}</div>
+            : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p></div>}
+        </> : mySavedLivesLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Cargando tus Lives guardados…</strong></div>
+          : mySavedLives.length ? <div className="lives-grid">{mySavedLives.map(item=><button type="button" className="live-stream-card saved-live-card" key={item.id} onClick={()=>setSelectedArchivedLive(item)}><span className="live-stream-cover"><span className="live-stream-cover-mark"><Archive size={34}/></span><span className="live-stream-badge saved-live-badge">GUARDADO</span></span><span className="live-stream-host"><span><strong>{item.title || 'Mi Live'}</strong><small>{item.ended_at ? new Date(item.ended_at).toLocaleString() : 'Transmisión guardada'}</small></span><ChevronRight size={18}/></span></button>)}</div>
+          : <div className="lives-empty"><span className="lives-empty-icon"><Archive size={30}/></span><strong>Todavía no guardaste ningún Live</strong><p>Cuando termines una transmisión, vas a poder guardar el video con sus comentarios y reacciones.</p></div>}
       </section>
-      {selectedLiveStream && <div className="zuno-modal-backdrop lives-broadcast-backdrop live-viewer-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedLiveStream(null)}}><section className="zuno-modal lives-broadcast-modal live-viewer-modal" role="dialog" aria-modal="true" aria-label="Transmisión en vivo"><div className="zuno-modal-heading"><div><h2>{selectedLiveStream.title || 'Live de ZUNO'}</h2><p>{selectedLiveStream.host?.display_name || selectedLiveStream.host?.username || 'Usuario de ZUNO'}</p></div><span className="live-stream-badge"><i/> EN VIVO</span><button type="button" className="logout-btn" onClick={()=>setSelectedLiveStream(null)} aria-label="Cerrar Live"><X size={18}/></button></div><div className="live-viewer-media" ref={liveViewerMediaRef}><div className="live-viewer-placeholder"><Video size={34}/><strong>{liveViewerError ? 'No se pudo reproducir' : liveViewerStatus}</strong>{liveViewerError && <small>{liveViewerError}</small>}</div></div><div className="live-viewer-footer"><ProfileAvatar person={selectedLiveStream.host || {display_name:'Usuario'}}/><span><strong>{selectedLiveStream.host?.display_name || selectedLiveStream.host?.username || 'Usuario de ZUNO'}</strong><small>{liveViewerError ? 'Probá cerrar y volver a entrar.' : 'Transmisión en directo'}</small></span><button type="button" className="logout-btn" onClick={()=>setSelectedLiveStream(null)}>Salir</button></div></section></div>}
+      {selectedLiveStream && <LiveViewerOverlay stream={selectedLiveStream} session={session} mediaRef={liveViewerMediaRef} status={liveViewerStatus} error={liveViewerError} onClose={()=>setSelectedLiveStream(null)} supabase={supabase}/>}
+      {selectedArchivedLive && <div className="zuno-modal-backdrop lives-broadcast-backdrop live-viewer-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedArchivedLive(null)}}><section className="zuno-modal lives-broadcast-modal archived-live-modal" role="dialog" aria-modal="true" aria-label="Live guardado"><div className="zuno-modal-heading"><div><h2>{selectedArchivedLive.title || 'Mi Live'}</h2><p>Tu transmisión guardada</p></div><button type="button" className="logout-btn" onClick={()=>setSelectedArchivedLive(null)} aria-label="Cerrar"><X size={18}/></button></div>{selectedArchivedLive.recordingUrl ? <video className="archived-live-video" controls playsInline src={selectedArchivedLive.recordingUrl}/> : <div className="notice error">No se pudo abrir el video guardado.</div>}<div className="archived-live-stats"><span><Heart size={15}/> {archivedLiveInteractions.filter(item=>item.interaction_type==='heart').length} reacciones</span><span><MessageCircle size={15}/> {archivedLiveInteractions.filter(item=>item.interaction_type==='comment').length} comentarios</span></div><div className="archived-live-comments">{archivedLiveInteractions.filter(item=>item.interaction_type==='comment').map(item=><p key={item.id}><strong>{item.author?.display_name || item.author?.username || 'Usuario'}</strong><span>{item.body}</span><small>{new Date(item.created_at).toLocaleTimeString()}</small></p>)}</div></section></div>}
+      {showLiveSavePrompt && pendingLiveArchive && <div className="zuno-modal-backdrop"><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="save-live-title"><div className="lives-start-modal-icon"><Archive size={25}/></div><div className="zuno-modal-heading"><div><h2 id="save-live-title">¿Guardar este Live?</h2><p>Vas a conservar el video junto con todos los comentarios y las reacciones registrados durante la transmisión.</p></div></div><div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={discardEndedLive} disabled={liveArchiveBusy}>No guardar</button><button type="button" className="lives-start-button" onClick={saveEndedLive} disabled={liveArchiveBusy}>{liveArchiveBusy?'Guardando…':'Guardar mi Live'}</button></div></section></div>}
       {liveStartOpen && <div className="zuno-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!liveBroadcastBusy)setLiveStartOpen(false)}}><section className="zuno-modal lives-start-modal" role="dialog" aria-modal="true" aria-labelledby="lives-start-title"><div className="lives-start-modal-icon"><Video size={25}/></div><div className="zuno-modal-heading"><div><h2 id="lives-start-title">Prepará tu Live</h2><p>Elegí un título para que la gente sepa de qué trata tu transmisión.</p></div><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} aria-label="Cerrar" disabled={liveBroadcastBusy}><X size={18}/></button></div><label htmlFor="lives-title-input">Título del Live</label><input id="lives-title-input" type="text" maxLength={100} value={liveTitleDraft} onChange={event=>setLiveTitleDraft(event.target.value)} placeholder="Ej. Charlando un rato con ustedes"/><div className="lives-provider-note"><span><ShieldCheck size={17}/></span><p><strong>Antes de salir en vivo</strong><small>ZUNO va a pedir permiso para usar tu cámara y micrófono. Podés finalizar la transmisión cuando quieras.</small></p></div>{liveBroadcastError && <div className="notice error" role="alert">{liveBroadcastError}</div>}<div className="lives-start-modal-actions"><button type="button" className="logout-btn" onClick={()=>setLiveStartOpen(false)} disabled={liveBroadcastBusy}>Cerrar</button><button type="button" className="lives-start-button" disabled={!liveTitleDraft.trim()||liveBroadcastBusy} onClick={startLiveBroadcast}>{liveBroadcastBusy?'Conectando…':'Iniciar transmisión'}</button></div></section></div>}
       {liveBroadcast && <div className="zuno-modal-backdrop lives-broadcast-backdrop"><section className="zuno-modal lives-broadcast-modal" role="dialog" aria-modal="true" aria-label="Tu transmisión en vivo"><div className="zuno-modal-heading"><div><h2>Estás en vivo</h2><p>{liveBroadcast.title}</p></div><span className="live-stream-badge"><i/> EN VIVO</span></div><div className="lives-local-preview"><video ref={livePreviewRef} autoPlay playsInline muted/></div><p className="lives-camera-hint">Tu cámara y micrófono están conectados. Esta es tu vista previa.</p>{liveBroadcastError && <div className="notice error" role="alert">{liveBroadcastError}</div>}<div className="lives-start-modal-actions"><button type="button" className="lives-end-button" disabled={liveBroadcastBusy} onClick={endLiveBroadcast}><StopCircle size={17}/>{liveBroadcastBusy?'Finalizando…':'Finalizar Live'}</button></div></section></div>}
       <ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>

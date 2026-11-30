@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from 'react'
+import { X, Send, Heart, Users, Share2, MoreHorizontal, MessageCircle, Gift, HelpCircle, UserPlus, Pin, ChevronDown } from 'lucide-react'
+
+export default function LiveViewerOverlay({ stream, session, mediaRef, status, error, onClose, supabase }) {
+  const [comments, setComments] = useState([])
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [hearts, setHearts] = useState(0)
+  const [viewerCount, setViewerCount] = useState(0)
+  const [notice, setNotice] = useState('')
+  const listRef = useRef(null)
+  const host = stream?.host || {}
+  const hostName = host.display_name || host.username || 'Usuario de ZUNO'
+
+  useEffect(() => {
+    if (!stream?.id) return
+    let alive = true
+    const load = async () => {
+      const { data, error: loadError } = await supabase.from('zuno_live_interactions')
+        .select('id,interaction_type,body,created_at,author_id')
+        .eq('stream_id', stream.id).order('created_at', { ascending: true }).limit(80)
+      if (alive && !loadError) {
+        const rows = data || []
+        const ids = [...new Set(rows.filter(item => item.interaction_type === 'comment').map(item => item.author_id))]
+        const { data: people } = ids.length ? await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids) : { data: [] }
+        const byId = Object.fromEntries((people || []).map(person => [person.id, person]))
+        setComments(rows.filter(item => item.interaction_type === 'comment').map(item => ({ ...item, author: byId[item.author_id] })))
+        setHearts((data || []).filter(item => item.interaction_type === 'heart').length)
+      }
+    }
+    load()
+    const presence = supabase.channel('zuno-live-presence-' + stream.id, { config: { presence: { key: session.user.id } } })
+    presence.on('presence', { event: 'sync' }, () => { if (alive) setViewerCount(Object.keys(presence.presenceState()).length) })
+    presence.subscribe(async state => { if (state === 'SUBSCRIBED') await presence.track({ user_id: session.user.id, joined_at: new Date().toISOString() }) })
+    const channel = supabase.channel('zuno-live-interactions-' + stream.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'zuno_live_interactions', filter: 'stream_id=eq.' + stream.id }, payload => {
+        const item = payload.new
+        if (item.interaction_type === 'heart') setHearts(value => value + 1)
+        if (item.interaction_type === 'comment') {
+          supabase.from('profiles').select('display_name,username,avatar_url').eq('id', item.author_id).maybeSingle().then(({ data: author }) => {
+            if (alive) setComments(current => [...current, { ...item, author }].slice(-80))
+          })
+        }
+      })
+      .subscribe()
+    return () => { alive = false; supabase.removeChannel(channel); supabase.removeChannel(presence) }
+  }, [stream?.id, supabase])
+
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+  }, [comments])
+
+  const sendComment = async event => {
+    event?.preventDefault()
+    const body = draft.trim()
+    if (!body || sending) return
+    setSending(true)
+    const { error: insertError } = await supabase.from('zuno_live_interactions').insert({
+      stream_id: stream.id, author_id: session.user.id, interaction_type: 'comment', body
+    })
+    if (insertError) setNotice('No se pudo enviar el comentario. Revisá la migración de Live.')
+    else setDraft('')
+    setSending(false)
+  }
+
+  const sendHeart = async () => {
+    const { error: insertError } = await supabase.from('zuno_live_interactions').insert({
+      stream_id: stream.id, author_id: session.user.id, interaction_type: 'heart', body: ''
+    })
+    if (insertError) setNotice('No se pudo enviar la reacción todavía.')
+  }
+
+  const shareLive = async () => {
+    const url = window.location.origin + window.location.pathname + '?live=' + stream.id
+    try {
+      if (navigator.share) await navigator.share({ title: stream.title || 'Live de ZUNO', url })
+      else { await navigator.clipboard.writeText(url); setNotice('Enlace del Live copiado') }
+    } catch {}
+  }
+
+  return <div className="zuno-live-stage" role="dialog" aria-modal="true" aria-label="Live de ZUNO">
+    <div className="zuno-live-video-layer" ref={mediaRef}>
+      <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>
+    </div>
+    <div className="zuno-live-vignette"/>
+    <header className="zuno-live-top">
+      <div className="zuno-live-host-pill">
+        <span className="zuno-live-avatar">{host.avatar_url ? <img src={host.avatar_url} alt=""/> : hostName.slice(0,1).toUpperCase()}</span>
+        <span><strong>{hostName}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span>
+        <span className="zuno-live-live-tag"><i/> EN VIVO</span>
+      </div>
+      <div className="zuno-live-top-actions"><span className="zuno-live-viewers"><Users size={14}/>{viewerCount}</span><button type="button" onClick={onClose} aria-label="Cerrar Live"><X size={22}/></button></div>
+    </header>
+    <div className="zuno-live-side-actions">
+      <button type="button" onClick={sendHeart} aria-label="Enviar corazón"><Heart size={27}/></button>
+      <button type="button" onClick={shareLive} aria-label="Compartir Live"><Share2 size={22}/></button>
+      <button type="button" onClick={()=>setNotice('Los regalos de ZUNO se habilitarán con el sistema de monedas.')} aria-label="Regalos"><Gift size={22}/></button>
+      <button type="button" onClick={()=>setNotice('Las solicitudes para participar estarán disponibles en la siguiente etapa.')} aria-label="Invitar"><UserPlus size={22}/></button>
+      <button type="button" onClick={()=>setNotice('La sección de preguntas está en preparación.')} aria-label="Preguntas"><HelpCircle size={22}/></button>
+    </div>
+    <section className="zuno-live-chat-panel">
+      <div className="zuno-live-chat-heading"><span><MessageCircle size={15}/> Comentarios</span><button type="button" onClick={()=>setNotice('Mostrando los comentarios más recientes.')} aria-label="Opciones"><MoreHorizontal size={19}/></button></div>
+      <div className="zuno-live-comments" ref={listRef}>
+        {comments.length ? comments.map(item => <div className="zuno-live-comment" key={item.id}><strong>{item.author?.display_name || item.author?.username || 'Usuario'}</strong><span>{item.body}</span></div>) : <p className="zuno-live-no-comments">¡Saludá a {hostName} y empezá la conversación!</p>}
+      </div>
+      {notice && <button type="button" className="zuno-live-notice" onClick={()=>setNotice('')}>{notice} <X size={13}/></button>}
+      <form className="zuno-live-compose" onSubmit={sendComment}><input value={draft} onChange={event=>setDraft(event.target.value)} maxLength={500} placeholder="Comentar…" aria-label="Escribir comentario"/><button type="submit" disabled={!draft.trim() || sending} aria-label="Enviar comentario"><Send size={18}/></button><button type="button" onClick={sendHeart} aria-label="Enviar corazón rápido"><Heart size={20}/></button></form>
+    </section>
+    <div className="zuno-live-heart-count"><Heart size={13} fill="currentColor"/> {hearts}</div>
+  </div>
+}
