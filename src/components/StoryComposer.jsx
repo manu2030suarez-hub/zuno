@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Type, MapPin, Clock3, CalendarDays, Smile, Hash, AtSign, MessageCircle, Send, Plus, RotateCcw, Trash2, Music2, ImagePlus, Camera, Pencil, Sticker, Check, ChevronDown, Undo2, Palette, Search, Move, Sparkles } from 'lucide-react'
 
 const STICKERS = [
@@ -25,6 +26,11 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
   const [draft, setDraft] = useState('')
   const [color, setColor] = useState('#ffffff')
   const [locationError, setLocationError] = useState('')
+  const [locationQuery, setLocationQuery] = useState('')
+  const [locationResults, setLocationResults] = useState([])
+  const [locationLoading, setLocationLoading] = useState(false)
+  const [locationCoordinates, setLocationCoordinates] = useState(null)
+  const [publishError, setPublishError] = useState('')
   const [drawMode, setDrawMode] = useState(false)
   const [brushColor, setBrushColor] = useState('#ffffff')
   const [brushSize, setBrushSize] = useState(5)
@@ -94,6 +100,85 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
     return () => { active = false; window.clearTimeout(timer); controller.abort() }
   }, [musicQuery, panel])
 
+  useEffect(() => {
+    if (panel !== 'location' || locationCoordinates || !navigator.geolocation) return
+    let active = true
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        if (active) setLocationCoordinates({ lat: position.coords.latitude, lon: position.coords.longitude })
+      },
+      error => {
+        if (!active) return
+        setLocationError(error.code === 1
+          ? 'Permití el acceso a tu ubicación para ver lugares cercanos. También podés buscar un lugar por nombre.'
+          : 'No pudimos obtener tu ubicación. Podés buscar un lugar por nombre.')
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    )
+    return () => { active = false }
+  }, [panel, locationCoordinates])
+
+  useEffect(() => {
+    if (panel !== 'location') return
+    let active = true
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      setLocationLoading(true)
+      setLocationError('')
+      try {
+        const params = new URLSearchParams({ limit: '18', lang: 'es' })
+        let endpoint = 'https://photon.komoot.io/api/'
+        if (locationCoordinates) {
+          params.set('lat', String(locationCoordinates.lat))
+          params.set('lon', String(locationCoordinates.lon))
+        }
+        if (locationQuery.trim().length >= 2) {
+          params.set('q', locationQuery.trim())
+        } else if (locationCoordinates) {
+          endpoint = 'https://photon.komoot.io/reverse'
+          params.set('radius', '5')
+          params.set('distance_sort', 'true')
+          ;['amenity', 'leisure', 'tourism', 'historic', 'shop', 'place', 'natural'].forEach(tag => params.append('osm_tag', tag))
+        } else {
+          setLocationResults([])
+          setLocationLoading(false)
+          return
+        }
+        const response = await fetch(endpoint + '?' + params.toString(), {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' }
+        })
+        if (!response.ok) throw new Error('El buscador de lugares no está disponible (' + response.status + ').')
+        const payload = await response.json()
+        const results = (payload.features || []).map(feature => {
+          const properties = feature.properties || {}
+          const name = properties.name || properties.street || properties.locality || properties.city
+          if (!name) return null
+          const locality = [properties.district, properties.city, properties.state].filter(Boolean)
+          const uniqueLocality = [...new Set(locality)].filter(value => value !== name)
+          return {
+            id: String(properties.osm_type || '') + ':' + String(properties.osm_id || properties.name || name),
+            name,
+            label: [name, uniqueLocality[0]].filter(Boolean).join(', '),
+            lat: feature.geometry?.coordinates?.[1],
+            lon: feature.geometry?.coordinates?.[0],
+            osmId: properties.osm_id || null,
+            osmType: properties.osm_type || null
+          }
+        }).filter(Boolean)
+        if (active) setLocationResults(results)
+      } catch (error) {
+        if (active && error?.name !== 'AbortError') {
+          setLocationResults([])
+          setLocationError(error?.message || 'No se pudieron buscar lugares cercanos.')
+        }
+      } finally {
+        if (active) setLocationLoading(false)
+      }
+    }, locationQuery.trim().length >= 2 ? 350 : 0)
+    return () => { active = false; window.clearTimeout(timer); controller.abort() }
+  }, [panel, locationQuery, locationCoordinates])
+
   function chooseFile(next) {
     if (!next) return
     const allowed = ['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']
@@ -104,22 +189,28 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
     setFile(next); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError('')
   }
 
-  function addSticker(type, valueOverride) {
+  function addSticker(type, valueOverride, place = null) {
+    if (type === 'location' && !place) {
+      setLocationQuery('')
+      setLocationResults([])
+      setLocationError('')
+      setPanel('location')
+      return
+    }
     let value = valueOverride || ''
     if (type === 'time') value = new Date().toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' })
     if (type === 'date') value = new Date().toLocaleDateString('es-UY', { day: 'numeric', month: 'long' })
-    if (type === 'location') value = '📍 Agregá tu ciudad'
     if (type === 'emoji') value = '❤️'
     if (type === 'hashtag') value = '#'
     if (type === 'mention') value = '@'
     if (type === 'question') value = 'Haceme una pregunta'
     if (type === 'poll') value = '¿Qué preferís?'
     if (type === 'text') value = 'Escribí algo…'
-    const item = { id: crypto.randomUUID(), type, value, x: 50, y: 48, scale: 1, rotation: 0, color }
+    const item = { id: crypto.randomUUID(), type, value, x: 50, y: 48, scale: 1, rotation: 0, color, ...(place ? { place } : {}) }
     setStickers(items => [...items, item])
     setActiveId(item.id)
     setDraft(value)
-    if (type === 'location' || type === 'text' || type === 'hashtag' || type === 'mention' || type === 'question' || type === 'poll') setPanel('edit')
+    if (type === 'text' || type === 'hashtag' || type === 'mention' || type === 'question' || type === 'poll') setPanel('edit')
     else setPanel('')
   }
 
@@ -165,14 +256,20 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
 
   async function publish() {
     if (!file || busy) return
-    const payload = { version: 2, caption, music, stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color }) => ({ id, type, value, x, y, scale, rotation, color })), drawings: paths }
-    await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
+    setPublishError('')
+    const payload = { version: 3, caption, music, stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color, place }) => ({ id, type, value, x, y, scale, rotation, color, ...(place ? { place } : {}) })), drawings: paths }
+    try {
+      const result = await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
+      if (!result?.ok) setPublishError(result?.message || 'No se pudo publicar la historia. Revisá tu conexión e intentá nuevamente.')
+    } catch (error) {
+      setPublishError(error?.message || 'Ocurrió un error inesperado al publicar.')
+    }
   }
 
   const active = stickers.find(item => item.id === activeId)
   const isVideo = file?.type.startsWith('video/')
 
-  return <div className="zuno-story-composer-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+  return createPortal(<div className="zuno-story-composer-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <section className="zuno-story-composer" role="dialog" aria-modal="true" aria-label="Crear historia">
       {!file ? <>
         <header className="zuno-story-start-header"><button onClick={onClose} aria-label="Cerrar"><X/></button><strong>Nueva historia</strong><span/></header>
@@ -209,7 +306,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         </div>
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
-          <input value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id, { value: event.target.value }) }} aria-label="Editar sticker" placeholder="Editar texto"/>
+          <input value={draft} disabled={active.type === 'location'} onChange={event => { setDraft(event.target.value); updateSticker(active.id, { value: event.target.value }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : 'Editar texto'}/>
           <div className="zuno-story-edit-controls">
             {COLORS.map(c => <button key={c} aria-label={'Color '+c} style={{background:c}} className={active.color===c?'active':''} onClick={() => updateSticker(active.id,{color:c})}/>)}
             <label>Escala <input type="range" min=".6" max="2.2" step=".1" value={active.scale} onChange={e => updateSticker(active.id,{scale:Number(e.target.value)})}/></label>
@@ -223,6 +320,23 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
           <div className="zuno-story-sticker-grid">{STICKERS.map(item => { const Icon=item.icon; return <button type="button" key={item.type} onClick={() => addSticker(item.type)}><Icon/><span>{item.label}</span></button> })}</div>
           <div className="zuno-story-emoji-row">{EMOJIS.map(emoji => <button key={emoji} onClick={() => { addSticker('emoji',emoji); setPanel('') }}>{emoji}</button>)}</div>
         </div>}
+        {panel === 'location' && <div className="zuno-story-bottom-sheet zuno-story-location-sheet">
+          <div className="zuno-story-sheet-head"><span/><strong>Agregar ubicación</strong><button type="button" onClick={() => setPanel('stickers')} aria-label="Cerrar ubicaciones"><X size={18}/></button></div>
+          <div className="zuno-story-location-search"><Search size={18}/><input autoFocus value={locationQuery} onChange={event => setLocationQuery(event.target.value)} placeholder="Buscar lugares cercanos…"/></div>
+          <small className="zuno-story-location-note">{locationCoordinates ? 'Lugares sugeridos cerca de tu ubicación' : 'Activá la ubicación del dispositivo para ver sugerencias cercanas, o buscá un lugar por nombre.'}</small><small className="zuno-story-location-attribution">Lugares de OpenStreetMap · © colaboradores</small>
+          {locationLoading && <p className="zuno-story-location-status">Buscando lugares…</p>}
+          {locationError && <p className="zuno-story-location-error">{locationError}</p>}
+          <div className="zuno-story-location-results">
+            {locationResults.map(place => <button type="button" className="zuno-story-location-result" key={place.id} onClick={() => {
+              addSticker('location', '📍 ' + place.name, { name: place.name, label: place.label, latitude: place.lat, longitude: place.lon, osmId: place.osmId, osmType: place.osmType })
+            }}>
+              <span className="zuno-story-location-pin"><MapPin size={17}/></span>
+              <span><strong>{place.name}</strong><small>{place.label}</small></span>
+              <Plus size={17}/>
+            </button>)}
+            {!locationLoading && !locationError && !locationResults.length && <p className="zuno-story-location-status">{locationQuery.trim().length >= 2 ? 'No encontramos ese lugar. Probá con otro nombre.' : locationCoordinates ? 'No encontramos lugares cercanos en este momento.' : 'Esperando permiso de ubicación…'}</p>}
+          </div>
+        </div>}
         {panel === 'music' && <div className="zuno-story-bottom-sheet">
           <div className="zuno-story-sheet-head"><span/><strong>Agregar música</strong><button onClick={() => setPanel('')}><X size={18}/></button></div>
           <div className="zuno-story-music-search"><Search size={18}/><input value={musicQuery} onChange={e => setMusicQuery(e.target.value)} placeholder="Buscar una canción"/></div>
@@ -234,15 +348,16 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         </div>}
         <div className="zuno-story-bottom-controls">
           <button className="zuno-story-gallery-mini" onClick={() => inputRef.current?.click()} aria-label="Cambiar foto"><ImagePlus/></button>
-          <input className="zuno-story-caption" value={caption} onChange={event => setCaption(event.target.value)} maxLength={500} placeholder="Agregá un texto..."/>
+          <input className="zuno-story-caption" value={caption} onChange={event => setCaption(event.target.value)} maxLength={240} placeholder="Agregá un texto..."/>
           <button className="zuno-story-share" disabled={busy} onClick={publish}>{busy ? 'Publicando…' : 'Tu historia'} <Send size={16}/></button>
         </div>
+        {publishError && <p className="zuno-story-publish-error" role="alert">{publishError}</p>}
         {locationError && <p className="zuno-story-error">{locationError}</p>}
         <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
       </>}
     </section>
     <style>{`
-      .zuno-story-composer-backdrop{position:fixed;inset:0;z-index:10050;background:#05060a;display:flex;align-items:center;justify-content:center;padding:0}
+       .zuno-story-composer-backdrop{position:fixed;inset:0;z-index:2147483000;background:#05060a;display:flex;align-items:center;justify-content:center;padding:0}
       .zuno-story-composer{position:relative;width:min(100%,560px);height:100dvh;max-height:980px;background:#090a0f;color:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 90px #0009}
       .zuno-story-start-header{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #ffffff18}
       .zuno-story-start-header button,.zuno-story-topbar button{background:#ffffff18;color:#fff;border:0;width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
@@ -278,7 +393,18 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       .zuno-story-music-note{display:block;color:#b6b7c3;margin:10px 2px;font-size:11px;line-height:1.4}
       .zuno-story-track{width:100%;display:flex;align-items:center;gap:12px;padding:11px 2px;background:transparent;color:#fff;border:0;border-bottom:1px solid #ffffff12;text-align:left}.zuno-story-track>span:first-child{width:38px;height:38px;flex:none;border-radius:8px;background:linear-gradient(135deg,#9333ea,#ec4899);display:grid;place-items:center}.zuno-story-track-copy{display:flex;flex-direction:column;gap:3px;min-width:0}.zuno-story-track-copy strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zuno-story-track-copy small{font-size:10px;color:#b6b7c3}.zuno-story-track>svg:last-child{margin-left:auto;flex:none}.zuno-story-selected-music{display:grid;gap:8px;padding:10px;background:#2a2c38;border-radius:12px;font-size:12px}.zuno-story-selected-music audio{width:100%;height:36px}.zuno-story-selected-music small{color:#c3c4ce}
       .zuno-story-error{color:#fda4af;font-size:12px;margin:0 14px 8px}
+      .zuno-story-location-search{display:flex;align-items:center;gap:9px;background:#30313c;border:1px solid #ffffff20;border-radius:12px;padding:11px 12px}
+      .zuno-story-location-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:14px}
+      .zuno-story-location-note,.zuno-story-location-status,.zuno-story-location-attribution{display:block;margin:9px 2px;color:#b6b7c3;font-size:11px;line-height:1.45}
+      .zuno-story-location-attribution{margin:5px 2px;color:#858596;font-size:9px}.zuno-story-location-error{margin:9px 2px;color:#fda4af;font-size:11px;line-height:1.45}
+      .zuno-story-location-results{display:flex;flex-direction:column;max-height:36vh;overflow-y:auto}
+      .zuno-story-location-result{display:flex;align-items:center;gap:11px;width:100%;padding:11px 3px;border:0;border-bottom:1px solid #ffffff12;background:transparent;color:#fff;text-align:left}
+      .zuno-story-location-result>span:nth-child(2){display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+      .zuno-story-location-result strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .zuno-story-location-result small{font-size:10px;color:#b6b7c3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .zuno-story-location-pin{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:11px;background:#9333ea2b;color:#d8b4fe}
+      .zuno-story-publish-error{margin:0 14px 10px;padding:10px 12px;border:1px solid #f871714d;border-radius:10px;background:#7f1d1d33;color:#fecaca;font-size:12px;line-height:1.45}
       @media(min-width:700px){.zuno-story-composer{height:min(94dvh,900px);border-radius:22px;border:1px solid #ffffff24}.zuno-story-composer-backdrop{background:#000c;padding:18px}.zuno-story-stage-wrap{padding-bottom:8px}}
     `}</style>
-  </div>
+  </div>, document.body)
 }

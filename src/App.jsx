@@ -1484,7 +1484,7 @@ export default function App() {
     let active = true
     const loadStories = async () => {
       const [{ data: storyRows, error: storyError }, { data: noteRows, error: noteError }, { data: nearbyRows }] = await Promise.all([
-        supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').is('archived_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }),
+        supabase.from('stories').select('id,user_id,media_path,media_type,caption,metadata,created_at,expires_at,archived_at').is('archived_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }),
         supabase.from('zuno_notes').select('user_id,note_text,created_at,expires_at,music_id,music_title,music_artist,music_url,music_thumbnail,music_license,music_license_url,music_attribution,music_source,music_foreign_landing_url').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }),
         supabase.rpc('get_nearby_map_users', { p_radius_km: 50 })
       ])
@@ -1505,7 +1505,7 @@ export default function App() {
         setStories(signed.filter(row => row.url).sort((x,y) => x.nearbyDistanceKm-y.nearbyDistanceKm || new Date(y.created_at)-new Date(x.created_at)))
         setNotes(enrichedNotes)
       }
-      const { data: archived } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,created_at,expires_at,archived_at').eq('user_id', session.user.id).not('archived_at', 'is', null).order('archived_at', { ascending: false })
+      const { data: archived } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,metadata,created_at,expires_at,archived_at').eq('user_id', session.user.id).not('archived_at', 'is', null).order('archived_at', { ascending: false })
       const archivedSigned = await Promise.all((archived || []).map(async row => { const { data: link } = await supabase.storage.from('zuno-stories').createSignedUrl(row.media_path, 86400); return { ...row, url: link?.signedUrl || '', owner: profile } }))
       if (active) setArchivedStories(archivedSigned.filter(row => row.url))
     }
@@ -1573,20 +1573,64 @@ export default function App() {
   }
 
   async function uploadStory(file, storyCaption = '') {
-    if (!file || !session?.user || storyBusy) return
+    if (!file || !session?.user) return { ok: false, message: 'No se encontró la foto o video para publicar.' }
+    if (storyBusy) return { ok: false, message: 'Ya hay una publicación en curso. Esperá un momento.' }
     const allowed = ['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']
-    if (!allowed.includes(file.type) || file.size > 50 * 1024 * 1024) { setStoryMessage('Elegí una foto o video compatible de hasta 50 MB.'); return }
-    setStoryBusy(true); setStoryMessage('')
-    const ext = (file.name.split('.').pop() || (file.type.startsWith('video/') ? 'mp4' : 'jpg')).toLowerCase()
-    const path = session.user.id + '/' + crypto.randomUUID() + '.' + ext
-    const { error: uploadError } = await supabase.storage.from('zuno-stories').upload(path, file, { contentType: file.type })
-    if (uploadError) setStoryMessage('No se pudo subir la historia: ' + uploadError.message)
-    else {
-      const { error: insertError } = await supabase.from('stories').insert({ user_id: session.user.id, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: storyCaption || null, expires_at: new Date(Date.now() + 86400000).toISOString() })
-      if (insertError) { await supabase.storage.from('zuno-stories').remove([path]); setStoryMessage('No se pudo publicar: ' + insertError.message) }
-      else { setStoryMessage('¡Tu historia se publicó! Estará disponible durante 24 horas.'); setStoryComposerOpen(false) }
+    if (!allowed.includes(file.type) || file.size > 50 * 1024 * 1024) {
+      const message = 'Elegí una foto o video compatible de hasta 50 MB.'
+      setStoryMessage(message)
+      return { ok: false, message }
     }
-    setStoryBusy(false)
+    setStoryBusy(true)
+    setStoryMessage('')
+    let uploadedPath = ''
+    try {
+      const ext = (file.name.split('.').pop() || (file.type.startsWith('video/') ? 'mp4' : 'jpg')).toLowerCase()
+      uploadedPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext
+      const { error: uploadError } = await supabase.storage.from('zuno-stories').upload(uploadedPath, file, { contentType: file.type, upsert: false })
+      if (uploadError) throw new Error('No se pudo subir el archivo: ' + uploadError.message)
+      let storyText = storyCaption || ''
+      let storyMetadata = {}
+      if (storyText.startsWith('zuno_story_v1:')) {
+        try {
+          const editorPayload = JSON.parse(storyText.slice('zuno_story_v1:'.length))
+          storyText = String(editorPayload.caption || '').slice(0, 240)
+          storyMetadata = {
+            version: 3,
+            music: editorPayload.music || null,
+            stickers: Array.isArray(editorPayload.stickers) ? editorPayload.stickers : [],
+            drawings: Array.isArray(editorPayload.drawings) ? editorPayload.drawings : []
+          }
+        } catch {
+          throw new Error('No se pudo preparar el diseño de la historia. Volvé a intentarlo.')
+        }
+      }
+      const { error: insertError } = await supabase.from('stories').insert({
+        user_id: session.user.id,
+        media_path: uploadedPath,
+        media_type: file.type.startsWith('video/') ? 'video' : 'image',
+        caption: storyText,
+        metadata: storyMetadata,
+        expires_at: new Date(Date.now() + 86400000).toISOString()
+      })
+      if (insertError) {
+        await supabase.storage.from('zuno-stories').remove([uploadedPath]).catch(() => {})
+        uploadedPath = ''
+        throw new Error('El archivo se subió, pero no se pudo crear la historia: ' + insertError.message)
+      }
+      setStoryMessage('¡Tu historia se publicó! Estará disponible durante 24 horas.')
+      setStoryComposerOpen(false)
+      return { ok: true }
+    } catch (error) {
+      if (uploadedPath) {
+        try { await supabase.storage.from('zuno-stories').remove([uploadedPath]) } catch {}
+      }
+      const message = error?.message || 'Ocurrió un error inesperado al publicar la historia.'
+      setStoryMessage(message)
+      return { ok: false, message }
+    } finally {
+      setStoryBusy(false)
+    }
   }
 
   useEffect(() => {
@@ -4810,7 +4854,7 @@ export default function App() {
 
         {storyViewer && <div className="story-viewer-backdrop" role="presentation" onClick={() => setStoryViewer(null)}><section className="story-viewer" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
           <div className="story-progress-track" aria-label={"Historia "+(Math.max(1,storyQueue.filter(item=>item.user_id===storyViewer.user_id).findIndex(item=>item.id===storyViewer.id)+1))+" de "+(storyQueue.filter(item=>item.user_id===storyViewer.user_id).length||1)}>{storyQueue.filter(item=>item.user_id===storyViewer.user_id).map((item,index,personStories)=> <span key={item.id} className={item.id===storyViewer.id?'current':index<personStories.findIndex(row=>row.id===storyViewer.id)?'completed':''} style={item.id===storyViewer.id?{'--duration':(storyRemainingMs/1000)+'s',animationPlayState:storyPaused?'paused':'running'}:{}}/>)}</div><div className="story-viewer-top"><div className="story-viewer-identity"><span className="story-header-avatar">{storyViewer.owner?.avatar_url ? <img src={storyViewer.owner.avatar_url} alt=""/> : <UserRound size={19}/>}</span><span>{storyViewer.owner?.display_name || storyViewer.owner?.username || 'Tu historia'}</span></div><div className="story-viewer-top-actions"><button type="button" onClick={() => setShowStoryMenu(value => !value)} aria-label="Opciones de historia"><MoreVertical/></button><button type="button" onClick={() => {setStoryViewer(null);setShowStoryMenu(false)}} aria-label="Cerrar historia"><X/></button></div>{showStoryMenu && <div className="story-options-menu">{storyViewer.user_id === session.user.id && !storyViewer.archived_at && <button type="button" disabled={storyBusy} onClick={() => archiveStory(storyViewer)}><Archive size={16}/> Archivar historia</button>}{storyViewer.user_id !== session.user.id && <button type="button" onClick={() => {setReportTarget({id:storyViewer.user_id,display_name:storyViewer.owner?.display_name || storyViewer.owner?.username || 'este usuario',contentType:'story'});setReportReason('inappropriate_content');setReportDetails('');setShowStoryMenu(false)}}><Flag size={16}/> Denunciar</button>}</div>}</div>
-          {(() => { const raw = storyViewer.caption || ''; let payload = { caption: raw, stickers: [] }; if (raw.startsWith('zuno_story_v1:')) { try { payload = JSON.parse(raw.slice(14)); } catch {} } return <><div className="story-viewer-media-stage">{storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>} {payload.drawings?.length > 0 && <svg className="story-rendered-drawings" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{payload.drawings.map((path,index) => <polyline key={index} points={(path.points||[]).map(point => (point.x*1000)+','+(point.y*1000)).join(' ')} fill="none" stroke={path.color||'#fff'} strokeWidth={(path.size||5)*2} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>}{payload.stickers?.map(item => <span key={item.id} className="story-rendered-sticker" style={{left:item.x+'%',top:item.y+'%',color:item.color||'#fff',transform:'translate(-50%,-50%) scale('+(item.scale||1)+') rotate('+(item.rotation||0)+'deg)'}}>{item.value}</span>)}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
+          {(() => { const raw = storyViewer.caption || ''; let payload = { caption: raw, stickers: [] }; if (storyViewer.metadata && typeof storyViewer.metadata === 'object' && Object.keys(storyViewer.metadata).length) { payload = { ...storyViewer.metadata, caption: raw }; } else if (raw.startsWith('zuno_story_v1:')) { try { payload = JSON.parse(raw.slice(14)); } catch {} } return <><div className="story-viewer-media-stage">{storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>} {payload.drawings?.length > 0 && <svg className="story-rendered-drawings" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{payload.drawings.map((path,index) => <polyline key={index} points={(path.points||[]).map(point => (point.x*1000)+','+(point.y*1000)).join(' ')} fill="none" stroke={path.color||'#fff'} strokeWidth={(path.size||5)*2} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>}{payload.stickers?.map(item => <span key={item.id} className="story-rendered-sticker" style={{left:item.x+'%',top:item.y+'%',color:item.color||'#fff',transform:'translate(-50%,-50%) scale('+(item.scale||1)+') rotate('+(item.rotation||0)+'deg)'}}>{item.value}</span>)}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
           {storyMessage && <p className="story-feedback" role="status">{storyMessage}</p>}
           {storyViewer.user_id !== session.user.id && !storyViewer.archived_at && <form className="story-reply-bar" onSubmit={sendStoryReply}>
             <input value={storyReplyDraft} onChange={event => setStoryReplyDraft(event.target.value)} onFocus={() => setStoryPaused(true)} onBlur={() => setStoryPaused(false)} placeholder="Responder a la historia..." maxLength={1000} aria-label="Responder a la historia"/>

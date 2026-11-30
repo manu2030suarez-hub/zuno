@@ -2,7 +2,9 @@ name: Deploy ZUNO to GitHub Pages
 
 on:
   push:
-    branches: ['main', 'feature/livekit-host-broadcast', 'feature/instagram-style-story-editor']
+    branches: ['main', 'feature/livekit-host-broadcast', 'feature/instagram-style-story-editor', 'fix/story-publish-location-layer']
+  pull_request:
+    branches: ['main']
   workflow_dispatch:
 
 permissions:
@@ -37,6 +39,7 @@ jobs:
           path: ./dist
 
   deploy:
+    if: github.event_name == 'push'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
