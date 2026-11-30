@@ -7,6 +7,8 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const [sending, setSending] = useState(false)
   const [hearts, setHearts] = useState(0)
   const [viewerCount, setViewerCount] = useState(0)
+  const [liveViewers, setLiveViewers] = useState([])
+  const [showViewers, setShowViewers] = useState(false)
   const [notice, setNotice] = useState('')
   const [liveEnded, setLiveEnded] = useState(false)
   const listRef = useRef(null)
@@ -31,8 +33,22 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     }
     load()
     const presence = supabase.channel('zuno-live-presence-' + stream.id, { config: { presence: { key: session.user.id } } })
-    presence.on('presence', { event: 'sync' }, () => { if (alive) setViewerCount(Object.keys(presence.presenceState()).length) })
-    presence.subscribe(async state => { if (state === 'SUBSCRIBED') await presence.track({ user_id: session.user.id, joined_at: new Date().toISOString() }) })
+    const syncViewers = async () => {
+      const state = presence.presenceState()
+      const ids = [...new Set(Object.entries(state).flatMap(([key, metas]) => (metas || []).map(meta => meta.user_id || key)).filter(id => id && id !== (stream.host_id || stream.host?.id)))]
+      if (!alive) return
+      setViewerCount(ids.length)
+      if (!ids.length) { setLiveViewers([]); return }
+      const { data: people } = await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids)
+      if (alive) setLiveViewers((people || []).sort((x, y) => (x.display_name || x.username || '').localeCompare(y.display_name || y.username || '')))
+    }
+    presence.on('presence', { event: 'sync' }, syncViewers)
+    presence.subscribe(async state => {
+      if (state === 'SUBSCRIBED') {
+        await presence.track({ user_id: session.user.id, joined_at: new Date().toISOString() })
+        await syncViewers()
+      }
+    })
     const channel = supabase.channel('zuno-live-interactions-' + stream.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'zuno_live_interactions', filter: 'stream_id=eq.' + stream.id }, payload => {
         const item = payload.new
@@ -96,6 +112,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     <div className="zuno-live-video-layer" ref={isHost ? undefined : mediaRef}>
       {isHost ? <video ref={localVideoRef} autoPlay playsInline muted className="live-viewer-video"/> : <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>}
     </div>
+    {showViewers && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowViewers(false)}}><section className="zuno-live-viewers-modal" role="dialog" aria-modal="true" aria-label="Espectadores del Live"><header><div><h2>Espectadores</h2><p>{viewerCount} {viewerCount===1?'persona conectada':'personas conectadas'}</p></div><button type="button" onClick={()=>setShowViewers(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{liveViewers.length ? liveViewers.map(person=><div className="zuno-live-viewer-row" key={person.id}><span className="zuno-live-viewer-avatar">{person.avatar_url?<img src={person.avatar_url} alt=""/>:(person.display_name||person.username||'U').slice(0,1).toUpperCase()}</span><span><strong>{person.display_name||person.username||'Usuario de ZUNO'}</strong>{person.username&&<small>@{person.username}</small>}</span><i>EN VIVO</i></div>) : <p className="zuno-live-viewers-empty">Todavía no hay espectadores conectados.</p>}</div></section></div>}
     <div className="zuno-live-vignette"/>
     <header className="zuno-live-top">
       <div className="zuno-live-host-pill">
@@ -103,7 +120,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
         <span><strong>{hostName}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span>
         <span className="zuno-live-live-tag"><i/> EN VIVO</span>
       </div>
-      <div className="zuno-live-top-actions"><span className="zuno-live-viewers"><Users size={14}/>{viewerCount}</span>{isHost ? <button type="button" className="zuno-live-end-button" onClick={onClose}><StopCircle size={16}/> Finalizar</button> : <button type="button" onClick={onClose} aria-label="Cerrar Live"><X size={22}/></button>}</div>
+      <div className="zuno-live-top-actions"><button type="button" className="zuno-live-viewers" onClick={()=>setShowViewers(true)} aria-label={`Ver ${viewerCount} espectadores`}><Users size={14}/>{viewerCount}</button>{isHost ? <button type="button" className="zuno-live-end-button" onClick={onClose}><StopCircle size={16}/> Finalizar</button> : <button type="button" onClick={onClose} aria-label="Cerrar Live"><X size={22}/></button>}</div>
     </header>
     <div className="zuno-live-side-actions">
       <button type="button" onClick={sendHeart} aria-label="Enviar corazón"><Heart size={27}/></button>
