@@ -42,6 +42,9 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
   const [musicResults, setMusicResults] = useState([])
   const [musicLoading, setMusicLoading] = useState(false)
   const [musicError, setMusicError] = useState('')
+  const [mediaTransform, setMediaTransform] = useState({ scale: 1, rotation: 0, x: 0, y: 0 })
+  const mediaPointersRef = useRef(new Map())
+  const mediaGestureRef = useRef(null)
   const [drag, setDrag] = useState(null)
   const inputRef = useRef(null)
   const cameraRef = useRef(null)
@@ -219,7 +222,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       setLocationError('Elegí una foto o video compatible de hasta 50 MB.')
       return
     }
-    setFile(next); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError('')
+    setFile(next); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError(''); setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 }); mediaPointersRef.current.clear(); mediaGestureRef.current = null
   }
 
   function addSticker(type, valueOverride, place = null) {
@@ -287,6 +290,59 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
 
   function finishPointer() { setDrag(null); activePath.current = null }
 
+  function mediaPointerDown(event) {
+    if (drawMode) return
+    event.preventDefault()
+    event.stopPropagation()
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch {}
+    mediaPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const points = [...mediaPointersRef.current.values()]
+    if (points.length >= 2) {
+      const [a,b] = points
+      mediaGestureRef.current = {
+        mode: 'pinch',
+        distance: Math.hypot(b.x-a.x,b.y-a.y),
+        angle: Math.atan2(b.y-a.y,b.x-a.x) * 180 / Math.PI,
+        transform: { ...mediaTransform }
+      }
+    } else {
+      mediaGestureRef.current = { mode: 'drag', x: event.clientX, y: event.clientY, transform: { ...mediaTransform } }
+    }
+  }
+
+  function mediaPointerMove(event) {
+    if (!mediaPointersRef.current.has(event.pointerId)) return
+    event.preventDefault()
+    event.stopPropagation()
+    mediaPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const points = [...mediaPointersRef.current.values()]
+    const gesture = mediaGestureRef.current
+    if (!gesture) return
+    if (points.length >= 2) {
+      const [a,b] = points
+      const distance = Math.hypot(b.x-a.x,b.y-a.y)
+      const angle = Math.atan2(b.y-a.y,b.x-a.x) * 180 / Math.PI
+      const scale = Math.max(.5, Math.min(4, gesture.transform.scale * (distance / Math.max(1, gesture.distance))))
+      const rotation = gesture.transform.rotation + angle - gesture.angle
+      setMediaTransform({ ...gesture.transform, scale, rotation })
+    } else {
+      const point = points[0]
+      setMediaTransform({ ...gesture.transform, x: gesture.transform.x + point.x - gesture.x, y: gesture.transform.y + point.y - gesture.y })
+    }
+  }
+
+  function mediaPointerUp(event) {
+    if (!mediaPointersRef.current.has(event.pointerId)) return
+    event.preventDefault()
+    event.stopPropagation()
+    mediaPointersRef.current.delete(event.pointerId)
+    const remaining = [...mediaPointersRef.current.values()]
+    if (remaining.length) {
+      const point = remaining[0]
+      mediaGestureRef.current = { mode: 'drag', x: point.x, y: point.y, transform: { ...mediaTransform } }
+    } else mediaGestureRef.current = null
+  }
+
   async function publish() {
     if (!file || busy) return
     setPublishError('')
@@ -296,7 +352,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       return
     }
     const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
-    const payload = { version: 3, caption, music, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
+    const payload = { version: 3, caption, music, mediaTransform, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
       const result = await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
       if (!result?.ok) setPublishError(result?.message || 'No se pudo publicar la historia. Revisá tu conexión e intentá nuevamente.')
@@ -336,7 +392,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
           <div className="zuno-story-stage" ref={stageRef} onPointerDown={startDraw} onPointerMove={pointerMove} onPointerUp={finishPointer} onPointerCancel={finishPointer}
             onTouchStart={event => { touchStart.current = event.touches[0].clientY }}
             onTouchEnd={event => { if (touchStart.current != null && touchStart.current - event.changedTouches[0].clientY > 45) setPanel('stickers'); touchStart.current = null }} style={{ touchAction: drawMode ? 'none' : 'pan-y' }}>
-            {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia"/>}
+            {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)` }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia" style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)` }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/>}
             <canvas ref={canvasRef} className="zuno-story-drawing" style={{ pointerEvents: drawMode ? 'auto' : 'none' }}/>
             {stickers.map(item => <button type="button" key={item.id} className={'zuno-story-sticker'+(activeId === item.id ? ' active' : '')+(['question','poll'].includes(item.type) ? ' story-interactive-sticker zuno-story-sticker-interactive story-editor-'+item.type : '')} style={{ left: item.x+'%', top: item.y+'%', color: item.color, transform: 'translate(-50%,-50%) scale('+item.scale+') rotate('+item.rotation+'deg)' }} onPointerDown={event => pointerDown(event, item)} onClick={() => { setActiveId(item.id); setDraft(item.value); setPanel('edit') }}>{item.type === 'question' ? <><strong className="story-interactive-prompt">{item.value}</strong><div className="story-question-answer story-editor-question-preview"><span>Escribí tu respuesta…</span><b>Enviar</b></div></> : item.type === 'poll' ? <><strong className="story-interactive-prompt">{item.value}</strong><div className="story-poll-options story-editor-poll-preview">{(item.options || ['Opción 1','Opción 2']).map((option,index) => <span key={index}><b>{option}</b></span>)}</div></> : item.value}</button>)}
             {!stickers.length && !drawMode && <div className="zuno-story-stage-hint" onClick={() => setPanel('stickers')}>Deslizá hacia arriba para agregar stickers ↑</div>}
@@ -416,7 +472,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       .zuno-story-top-actions{display:flex;align-items:center;gap:7px}.zuno-story-top-actions button{width:36px;height:36px}.zuno-story-top-actions button.selected{background:#9333ea}
       .zuno-story-stage-wrap{flex:1;min-height:0;display:flex;justify-content:center;padding:0 10px}
       .zuno-story-stage{position:relative;width:100%;height:100%;max-width:480px;overflow:hidden;border-radius:16px;background:#101116;touch-action:pan-y}
-      .zuno-story-media{width:100%;height:100%;object-fit:contain;display:block}
+      .zuno-story-media{width:100%;height:100%;object-fit:contain;display:block;transform-origin:center center;touch-action:none;user-select:none}
       .zuno-story-drawing{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
       .zuno-story-sticker{position:absolute;z-index:2;max-width:85%;border:0;border-radius:8px;padding:7px 11px;background:rgba(15,15,20,.48);font-weight:750;font-size:19px;white-space:pre-wrap;text-shadow:0 1px 4px #0008;touch-action:none;user-select:none}
       .zuno-story-sticker.active{outline:1px dashed #fff;outline-offset:5px}
