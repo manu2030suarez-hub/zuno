@@ -154,3 +154,38 @@ revoke all on function public.zuno_submit_story_sticker_response(uuid,text,text,
 revoke all on function public.zuno_get_story_sticker_results(uuid,text) from public, anon;
 grant execute on function public.zuno_submit_story_sticker_response(uuid,text,text,integer) to authenticated;
 grant execute on function public.zuno_get_story_sticker_results(uuid,text) to authenticated;
+
+-- Notify the story owner when someone answers an open question sticker.
+create or replace function public.zuno_notify_story_question_response()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_owner uuid;
+  v_story_expires timestamptz;
+  v_actor_name text;
+begin
+  if new.response_text is null then return new; end if;
+  select s.user_id, s.expires_at into v_owner, v_story_expires
+    from public.stories s where s.id = new.story_id;
+  if v_owner is null or v_owner = new.responder_id or v_story_expires <= now() then return new; end if;
+  select coalesce(nullif(display_name,''),nullif(username,''),'Alguien')
+    into v_actor_name from public.profiles where id = new.responder_id;
+  if not public.zuno_is_blocked_between(new.responder_id,v_owner) then
+    insert into public.notifications(recipient_id,actor_id,notification_type,entity_id,title,body,metadata)
+    values(v_owner,new.responder_id,'story_question_response',new.story_id,
+      'Nueva respuesta a tu pregunta',
+      coalesce(v_actor_name,'Alguien') || ' respondió a tu sticker de preguntas',
+      jsonb_build_object('story_id',new.story_id,'sticker_id',new.sticker_id,'response_id',new.id));
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.zuno_notify_story_question_response() from public, anon, authenticated;
+drop trigger if exists zuno_story_question_response_notification on public.story_sticker_responses;
+create trigger zuno_story_question_response_notification
+  after insert on public.story_sticker_responses
+  for each row execute function public.zuno_notify_story_question_response();
