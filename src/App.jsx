@@ -4716,6 +4716,20 @@ export default function App() {
     }
   }
 
+  async function endOrphanedLiveBroadcast(streamId) {
+    if (!streamId || liveBroadcastBusy) return
+    setLiveBroadcastBusy(true)
+    setLiveArchiveMessage('')
+    try {
+      const { error } = await supabase.functions.invoke('zuno-live-end', { body: { streamId } })
+      if (error) throw error
+      setLiveStreams(rows => rows.filter(row => row.id !== streamId))
+      setLiveArchiveMessage('Tu Live fue finalizado correctamente.')
+    } catch (error) {
+      setLiveArchiveMessage('No se pudo finalizar tu Live: ' + (error?.message || 'Intentá nuevamente.'))
+    } finally { setLiveBroadcastBusy(false) }
+  }
+
   async function saveEndedLive() {
     if (!pendingLiveArchive?.blob || liveArchiveBusy) return
     setLiveArchiveBusy(true)
@@ -4796,8 +4810,8 @@ export default function App() {
         {livesSection==='all' ? <>
           {liveStreamsError && <div className="notice error" role="alert">No se pudieron cargar los lives: {liveStreamsError}</div>}
           {liveStreamsLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Buscando transmisiones…</strong></div>
-            : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>{setSelectedLiveStream(stream);setLiveViewerStatus('Conectando al Live…');setLiveViewerError('')}}>
-                <span className="live-stream-cover">{stream.thumbnail_url ? <img src={stream.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Video size={34}/></span>}<span className="live-stream-badge"><i/> EN VIVO</span></span>
+            : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>{if(stream.host_id===session.user.id&&!liveBroadcast){endOrphanedLiveBroadcast(stream.id);return}setSelectedLiveStream(stream);setLiveViewerStatus('Conectando al Live…');setLiveViewerError('')}}>
+                <span className="live-stream-cover">{stream.thumbnail_url ? <img src={stream.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Video size={34}/></span>}<span className="live-stream-badge"><i/> {stream.host_id===session.user.id&&!liveBroadcast?'TU LIVE · TOCAR PARA FINALIZAR':'EN VIVO'}</span></span>
                 <span className="live-stream-host"><ProfileAvatar person={stream.host || {display_name:'Usuario'}}/><span><strong>{stream.host?.display_name || stream.host?.username || 'Usuario de ZUNO'}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span><ChevronRight size={18}/></span>
               </button>)}</div>
             : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p></div>}
