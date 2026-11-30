@@ -1573,20 +1573,44 @@ export default function App() {
   }
 
   async function uploadStory(file, storyCaption = '') {
-    if (!file || !session?.user || storyBusy) return
+    if (!file || !session?.user) return { ok: false, message: 'No se encontró la foto o video para publicar.' }
+    if (storyBusy) return { ok: false, message: 'Ya hay una publicación en curso. Esperá un momento.' }
     const allowed = ['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']
-    if (!allowed.includes(file.type) || file.size > 50 * 1024 * 1024) { setStoryMessage('Elegí una foto o video compatible de hasta 50 MB.'); return }
-    setStoryBusy(true); setStoryMessage('')
-    const ext = (file.name.split('.').pop() || (file.type.startsWith('video/') ? 'mp4' : 'jpg')).toLowerCase()
-    const path = session.user.id + '/' + crypto.randomUUID() + '.' + ext
-    const { error: uploadError } = await supabase.storage.from('zuno-stories').upload(path, file, { contentType: file.type })
-    if (uploadError) setStoryMessage('No se pudo subir la historia: ' + uploadError.message)
-    else {
-      const { error: insertError } = await supabase.from('stories').insert({ user_id: session.user.id, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: storyCaption || null, expires_at: new Date(Date.now() + 86400000).toISOString() })
-      if (insertError) { await supabase.storage.from('zuno-stories').remove([path]); setStoryMessage('No se pudo publicar: ' + insertError.message) }
-      else { setStoryMessage('¡Tu historia se publicó! Estará disponible durante 24 horas.'); setStoryComposerOpen(false) }
+    if (!allowed.includes(file.type) || file.size > 50 * 1024 * 1024) {
+      const message = 'Elegí una foto o video compatible de hasta 50 MB.'
+      setStoryMessage(message)
+      return { ok: false, message }
     }
-    setStoryBusy(false)
+    setStoryBusy(true)
+    setStoryMessage('')
+    let uploadedPath = ''
+    try {
+      const ext = (file.name.split('.').pop() || (file.type.startsWith('video/') ? 'mp4' : 'jpg')).toLowerCase()
+      uploadedPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext
+      const { error: uploadError } = await supabase.storage.from('zuno-stories').upload(uploadedPath, file, { contentType: file.type, upsert: false })
+      if (uploadError) throw new Error('No se pudo subir el archivo: ' + uploadError.message)
+      const { error: insertError } = await supabase.from('stories').insert({
+        user_id: session.user.id,
+        media_path: uploadedPath,
+        media_type: file.type.startsWith('video/') ? 'video' : 'image',
+        caption: storyCaption || null,
+        expires_at: new Date(Date.now() + 86400000).toISOString()
+      })
+      if (insertError) {
+        await supabase.storage.from('zuno-stories').remove([uploadedPath]).catch(() => {})
+        uploadedPath = ''
+        throw new Error('El archivo se subió, pero no se pudo crear la historia: ' + insertError.message)
+      }
+      setStoryMessage('¡Tu historia se publicó! Estará disponible durante 24 horas.')
+      setStoryComposerOpen(false)
+      return { ok: true }
+    } catch (error) {
+      const message = error?.message || 'Ocurrió un error inesperado al publicar la historia.'
+      setStoryMessage(message)
+      return { ok: false, message }
+    } finally {
+      setStoryBusy(false)
+    }
   }
 
   useEffect(() => {
