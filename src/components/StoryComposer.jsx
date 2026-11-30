@@ -130,7 +130,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       setLocationLoading(true)
       setLocationError('')
       try {
-        const params = new URLSearchParams({ limit: '18' })
+        const params = new URLSearchParams({ limit: '18', lang: 'en' })
         let endpoint = 'https://photon.komoot.io/api/'
         if (locationCoordinates) {
           params.set('lat', String(locationCoordinates.lat))
@@ -150,7 +150,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
         }
         const response = await fetch(endpoint + '?' + params.toString(), {
           signal: controller.signal,
-          headers: { Accept: 'application/json', 'Accept-Language': 'es-UY,es;q=0.9' }
+          headers: { Accept: 'application/json' }
         })
         if (!response.ok) { const detail = await response.text().catch(() => ''); throw new Error('El buscador de lugares no está disponible (' + response.status + ').' + (detail ? ' ' + detail.slice(0, 120) : '')) }
         const payload = await response.json()
