@@ -4613,6 +4613,7 @@ export default function App() {
                   <button type="button" onClick={()=>{setReportTarget(selectedProfile);setReportReason('harassment');setReportDetails('')}} aria-label="Denunciar" title="Denunciar"><Flag size={19}/></button>
                   <button type="button" onClick={()=>{setHiddenProfileIds(items=>items.includes(selectedProfile.id)?items:[...items,selectedProfile.id]);setSelectedProfile(null);setView('home')}} aria-label="Ocultar" title="Ocultar"><EyeOff size={19}/></button>
                 </>)}
+                {!selectedProfile.isOwn && !selectedProfile.isBot && activeLivesByHost[selectedProfile.id] && <button type="button" className="profile-live-now-action" onClick={()=>openUserLive(selectedProfile.id)}><i/> EN VIVO AHORA</button>}
                 <button type="button" onClick={()=>selectedProfile.isBot?botUnavailableAction('Solicitar álbum privado'):setShowProfileAlbum(true)} aria-label="Álbum privado" title="Álbum"><Images size={19}/></button>
               </div>
             </div>
