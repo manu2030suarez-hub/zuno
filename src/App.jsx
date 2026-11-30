@@ -1836,6 +1836,7 @@ export default function App() {
       await refreshStoryStickerResults(story, sticker.id)
     }
     setStoryStickerBusy(current => ({ ...current, [key]: false }))
+    setStoryPaused(false)
   }
 
   async function voteStoryPoll(story, sticker, optionIndex) {
