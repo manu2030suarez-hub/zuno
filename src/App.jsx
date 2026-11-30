@@ -4,6 +4,7 @@ import { registerPushNotifications, unregisterPushNotifications } from './lib/pu
 import { AtSign, Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, LockKeyhole, Menu } from 'lucide-react'
 import L from 'leaflet'
 import { Capacitor } from '@capacitor/core'
+import { App as CapacitorApp } from '@capacitor/app'
 import { Room, RoomEvent } from 'livekit-client'
 import StoryComposer from './components/StoryComposer'
 import LiveViewerOverlay from './components/LiveViewerOverlay'
@@ -261,6 +262,7 @@ export default function App() {
   const [publicPlatformSettingsError, setPublicPlatformSettingsError] = useState('')
 
   const [liveStreams, setLiveStreams] = useState([])
+  const [activeLivesByHost, setActiveLivesByHost] = useState({})
   const [liveStreamsLoading, setLiveStreamsLoading] = useState(false)
   const [liveStreamsError, setLiveStreamsError] = useState('')
   const [livesSection, setLivesSection] = useState('all')
@@ -1056,6 +1058,56 @@ export default function App() {
   const locationMapLayerRef = useRef(null)
   const locationWatchRef = useRef(null)
   const [selectedProfile, setSelectedProfile] = useState(null)
+
+  useEffect(() => {
+    if (!session?.user?.id) { setActiveLivesByHost({}); return }
+    let active = true
+    const loadActiveLives = async () => {
+      const { data, error } = await supabase.from('zuno_live_streams').select('id,host_id,title,started_at,thumbnail_url').eq('status', 'live')
+      if (!active) return
+      if (error) { console.warn('No se pudieron consultar los Lives activos:', error.message); return }
+      setActiveLivesByHost(Object.fromEntries((data || []).map(stream => [stream.host_id, stream])))
+    }
+    loadActiveLives()
+    const channel = supabase.channel('zuno-active-live-shortcuts').on('postgres_changes', { event: '*', schema: 'public', table: 'zuno_live_streams' }, loadActiveLives).subscribe()
+    const refresh = window.setInterval(loadActiveLives, 12000)
+    return () => { active = false; window.clearInterval(refresh); supabase.removeChannel(channel) }
+  }, [session?.user?.id])
+
+  function openUserLive(hostId) {
+    const stream = activeLivesByHost[hostId]
+    if (!stream) return
+    setSelectedLiveStream({ ...stream, host_id: hostId, host: people.find(person => person.id === hostId) || null })
+    setLiveViewerStatus('Conectando al Live…')
+    setLiveViewerError('')
+    setView('lives')
+  }
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    let listener
+    let cancelled = false
+    const handleBack = () => {
+      if (selectedLiveStream) { setSelectedLiveStream(null); return }
+      if (selectedArchivedLive) { setSelectedArchivedLive(null); return }
+      if (showArchivedReactions) { setShowArchivedReactions(false); return }
+      if (showLiveSavePrompt) { setShowLiveSavePrompt(false); return }
+      if (liveStartOpen) { setLiveStartOpen(false); return }
+      if (profilePhotoFullscreen) { setProfilePhotoFullscreen(false); return }
+      if (chatImageFullscreen) { setChatImageFullscreen(null); return }
+      if (storyViewer) { setStoryViewer(null); return }
+      if (selectedProfile && view === 'detail') { setSelectedProfile(null); setView('home'); return }
+      const parent = { detail: 'home', profile: 'home', chat: 'chats', 'bot-chat': 'chats', chats: 'home', favorites: 'home', connections: 'home', lives: 'home', notifications: 'home', settings: 'profile' }
+      if (parent[view]) { setView(parent[view]); return }
+      if (view !== 'home') { setView('home'); return }
+      CapacitorApp.exitApp()
+    }
+    CapacitorApp.addListener('backButton', handleBack).then(handle => {
+      if (cancelled) handle.remove()
+      else listener = handle
+    }).catch(error => console.warn('No se pudo registrar el botón Atrás de Android:', error))
+    return () => { cancelled = true; listener?.remove() }
+  }, [view, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen, profilePhotoFullscreen, chatImageFullscreen, storyViewer, selectedProfile])
   const [profileVisitStats, setProfileVisitStats] = useState({ total_visits: 0, unique_visitors: 0 })
 
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
@@ -5334,7 +5386,7 @@ export default function App() {
           </article>}
           {(view === 'home' ? discoveryPeople : view === 'favorites' ? people.filter(person => person.isBot ? botFavoriteIds.includes(person.id) : favoriteIds.includes(person.id)) : people).map(person => <article className="person-card person-card-clickable" key={person.id} role="button" tabIndex={0} onClick={()=>openMemberProfile(person,false)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMemberProfile(person,false)}}}>
             <div className="person-card-gallery">
-              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`} loading="lazy" decoding="async"/> : <ProfileAvatar person={person}/>}
+              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`} loading="lazy" decoding="async"/> : <ProfileAvatar person={person}/>}{!person.isBot && activeLivesByHost[person.id] && <button type="button" className="person-live-now-badge" onClick={event=>{event.stopPropagation();openUserLive(person.id)}}><i/> EN VIVO AHORA</button>}
               
             </div>
             <div className="person-info">
