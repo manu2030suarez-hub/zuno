@@ -1,0 +1,284 @@
+import { useEffect, useRef, useState } from 'react'
+import { X, Type, MapPin, Clock3, CalendarDays, Smile, Hash, AtSign, MessageCircle, Send, Plus, RotateCcw, Trash2, Music2, ImagePlus, Camera, Pencil, Sticker, Check, ChevronDown, Undo2, Palette, Search, Move, Sparkles } from 'lucide-react'
+
+const STICKERS = [
+  { type: 'time', label: 'Hora', icon: Clock3 },
+  { type: 'date', label: 'Fecha', icon: CalendarDays },
+  { type: 'location', label: 'Ubicación', icon: MapPin },
+  { type: 'emoji', label: 'Emoji', icon: Smile },
+  { type: 'hashtag', label: 'Hashtag', icon: Hash },
+  { type: 'mention', label: 'Mención', icon: AtSign },
+  { type: 'question', label: 'Preguntas', icon: MessageCircle },
+  { type: 'poll', label: 'Encuesta', icon: Send },
+  { type: 'text', label: 'Texto', icon: Type }
+]
+const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
+const COLORS = ['#ffffff','#111827','#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899']
+
+export default function StoryComposer({ onPublish, onClose, busy = false }) {
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState('')
+  const [stickers, setStickers] = useState([])
+  const [panel, setPanel] = useState('')
+  const [caption, setCaption] = useState('')
+  const [activeId, setActiveId] = useState(null)
+  const [draft, setDraft] = useState('')
+  const [color, setColor] = useState('#ffffff')
+  const [locationError, setLocationError] = useState('')
+  const [drawMode, setDrawMode] = useState(false)
+  const [brushColor, setBrushColor] = useState('#ffffff')
+  const [brushSize, setBrushSize] = useState(5)
+  const [paths, setPaths] = useState([])
+  const [musicQuery, setMusicQuery] = useState('')
+  const [music, setMusic] = useState(null)
+  const [musicResults, setMusicResults] = useState([])
+  const [musicLoading, setMusicLoading] = useState(false)
+  const [musicError, setMusicError] = useState('')
+  const [drag, setDrag] = useState(null)
+  const inputRef = useRef(null)
+  const cameraRef = useRef(null)
+  const stageRef = useRef(null)
+  const canvasRef = useRef(null)
+  const touchStart = useRef(null)
+  const activePath = useRef(null)
+
+  useEffect(() => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const stage = stageRef.current
+    if (!canvas || !stage) return
+    const rect = stage.getBoundingClientRect()
+    const ratio = window.devicePixelRatio || 1
+    canvas.width = Math.round(rect.width * ratio)
+    canvas.height = Math.round(rect.height * ratio)
+    canvas.style.width = rect.width + 'px'
+    canvas.style.height = rect.height + 'px'
+    const ctx = canvas.getContext('2d')
+    ctx.scale(ratio, ratio)
+    for (const path of paths) {
+      if (!path.points.length) continue
+      ctx.beginPath()
+      ctx.strokeStyle = path.color
+      ctx.lineWidth = path.size
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      path.points.forEach((p, i) => i ? ctx.lineTo(p.x * rect.width, p.y * rect.height) : ctx.moveTo(p.x * rect.width, p.y * rect.height))
+      ctx.stroke()
+    }
+  }, [paths, file, drawMode])
+
+  useEffect(() => {
+    if (panel !== 'music') return
+    const query = musicQuery.trim()
+    if (query.length < 2) { setMusicResults([]); setMusicLoading(false); setMusicError(''); return }
+    let active = true
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      setMusicLoading(true); setMusicError('')
+      try {
+        const params = new URLSearchParams({ q: query, page: '1', page_size: '20', license_type: 'commercial', category: 'music', mature: 'false', filter_dead: 'true' })
+        const response = await fetch('https://api.openverse.org/v1/audio/?' + params.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } })
+        if (!response.ok) throw new Error(response.status === 429 ? 'Demasiadas búsquedas. Esperá unos segundos.' : 'No se pudo buscar música (' + response.status + ').')
+        const payload = await response.json()
+        if (active) setMusicResults((payload.results || []).filter(track => track.url && track.license && ['cc0','by','by-sa','pdm'].includes(String(track.license).toLowerCase())))
+      } catch (error) {
+        if (active && error?.name !== 'AbortError') { setMusicResults([]); setMusicError(error?.message || 'No se pudo conectar con el catálogo musical.') }
+      } finally { if (active) setMusicLoading(false) }
+    }, 350)
+    return () => { active = false; window.clearTimeout(timer); controller.abort() }
+  }, [musicQuery, panel])
+
+  function chooseFile(next) {
+    if (!next) return
+    const allowed = ['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']
+    if (!allowed.includes(next.type) || next.size > 50 * 1024 * 1024) {
+      setLocationError('Elegí una foto o video compatible de hasta 50 MB.')
+      return
+    }
+    setFile(next); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError('')
+  }
+
+  function addSticker(type, valueOverride) {
+    let value = valueOverride || ''
+    if (type === 'time') value = new Date().toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' })
+    if (type === 'date') value = new Date().toLocaleDateString('es-UY', { day: 'numeric', month: 'long' })
+    if (type === 'location') value = '📍 Agregá tu ciudad'
+    if (type === 'emoji') value = '❤️'
+    if (type === 'hashtag') value = '#'
+    if (type === 'mention') value = '@'
+    if (type === 'question') value = 'Haceme una pregunta'
+    if (type === 'poll') value = '¿Qué preferís?'
+    if (type === 'text') value = 'Escribí algo…'
+    const item = { id: crypto.randomUUID(), type, value, x: 50, y: 48, scale: 1, rotation: 0, color }
+    setStickers(items => [...items, item])
+    setActiveId(item.id)
+    setDraft(value)
+    if (type === 'location' || type === 'text' || type === 'hashtag' || type === 'mention' || type === 'question' || type === 'poll') setPanel('edit')
+    else setPanel('')
+  }
+
+  function updateSticker(id, patch) {
+    setStickers(items => items.map(item => item.id === id ? { ...item, ...patch } : item))
+  }
+
+  function pointerDown(event, item) {
+    if (drawMode) return
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = stageRef.current.getBoundingClientRect()
+    setActiveId(item.id)
+    setDraft(item.value)
+    setDrag({ id: item.id, rect, pointerId: event.pointerId })
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+
+  function pointerMove(event) {
+    if (drawMode && activePath.current) {
+      const rect = stageRef.current.getBoundingClientRect()
+      const point = { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height }
+      activePath.current.points.push(point)
+      setPaths(current => [...current.slice(0, -1), { ...activePath.current, points: [...activePath.current.points] }])
+      return
+    }
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const x = Math.max(4, Math.min(96, ((event.clientX - drag.rect.left) / drag.rect.width) * 100))
+    const y = Math.max(4, Math.min(96, ((event.clientY - drag.rect.top) / drag.rect.height) * 100))
+    updateSticker(drag.id, { x, y })
+  }
+
+  function startDraw(event) {
+    if (!drawMode) return
+    event.preventDefault()
+    const rect = stageRef.current.getBoundingClientRect()
+    const point = { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height }
+    activePath.current = { color: brushColor, size: brushSize, points: [point] }
+    setPaths(current => [...current, activePath.current])
+  }
+
+  function finishPointer() { setDrag(null); activePath.current = null }
+
+  async function publish() {
+    if (!file || busy) return
+    const payload = { version: 2, caption, music, stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color }) => ({ id, type, value, x, y, scale, rotation, color })), drawings: paths }
+    await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
+  }
+
+  const active = stickers.find(item => item.id === activeId)
+  const isVideo = file?.type.startsWith('video/')
+
+  return <div className="zuno-story-composer-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+    <section className="zuno-story-composer" role="dialog" aria-modal="true" aria-label="Crear historia">
+      {!file ? <>
+        <header className="zuno-story-start-header"><button onClick={onClose} aria-label="Cerrar"><X/></button><strong>Nueva historia</strong><span/></header>
+        <div className="zuno-story-start-body">
+          <div className="zuno-story-start-preview"><Sparkles size={38}/><strong>Compartí un momento</strong><small>Elegí una foto o video para empezar</small></div>
+          <div className="zuno-story-source-grid">
+            <button onClick={() => inputRef.current?.click()}><ImagePlus/><strong>Galería</strong><small>Elegir una foto o video</small></button>
+            <button onClick={() => cameraRef.current?.click()}><Camera/><strong>Cámara</strong><small>Tomar una foto o grabar</small></button>
+          </div>
+        </div>
+        <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
+        <input ref={cameraRef} type="file" hidden accept="image/*,video/*" capture="environment" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
+      </> : <>
+        <header className="zuno-story-topbar">
+          <button className="zuno-story-close" onClick={onClose} aria-label="Cerrar"><X/></button>
+          <div className="zuno-story-top-actions">
+            <button onClick={() => { setDrawMode(v => !v); setPanel('') }} className={drawMode ? 'selected' : ''} aria-label="Dibujar"><Pencil/></button>
+            <button onClick={() => { addSticker('text'); setPanel('edit') }} aria-label="Texto"><Type/></button>
+            <button onClick={() => setPanel(panel === 'stickers' ? '' : 'stickers')} aria-label="Stickers"><Sticker/></button>
+            <button onClick={() => setPanel(panel === 'music' ? '' : 'music')} aria-label="Música"><Music2/></button>
+            <button onClick={() => { setStickers([]); setPaths([]); setCaption(''); setMusic(null); setActiveId(null) }} aria-label="Reiniciar"><RotateCcw/></button>
+          </div>
+        </header>
+        <div className="zuno-story-stage-wrap">
+          <div className="zuno-story-stage" ref={stageRef} onPointerDown={startDraw} onPointerMove={pointerMove} onPointerUp={finishPointer} onPointerCancel={finishPointer}
+            onTouchStart={event => { touchStart.current = event.touches[0].clientY }}
+            onTouchEnd={event => { if (touchStart.current != null && touchStart.current - event.changedTouches[0].clientY > 45) setPanel('stickers'); touchStart.current = null }} style={{ touchAction: drawMode ? 'none' : 'pan-y' }}>
+            {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia"/>}
+            <canvas ref={canvasRef} className="zuno-story-drawing" style={{ pointerEvents: drawMode ? 'auto' : 'none' }}/>
+            {stickers.map(item => <button type="button" key={item.id} className={'zuno-story-sticker'+(activeId === item.id ? ' active' : '')} style={{ left: item.x+'%', top: item.y+'%', color: item.color, transform: 'translate(-50%,-50%) scale('+item.scale+') rotate('+item.rotation+'deg)' }} onPointerDown={event => pointerDown(event, item)} onClick={() => { setActiveId(item.id); setDraft(item.value); setPanel('edit') }}>{item.value}</button>)}
+            {!stickers.length && !drawMode && <div className="zuno-story-stage-hint" onClick={() => setPanel('stickers')}>Deslizá hacia arriba para agregar stickers ↑</div>}
+            {music && <div className="zuno-story-music-chip"><Music2 size={14}/>{music.title}</div>}
+          </div>
+        </div>
+        {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
+        {active && panel === 'edit' && <div className="zuno-story-edit-tools">
+          <input value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id, { value: event.target.value }) }} aria-label="Editar sticker" placeholder="Editar texto"/>
+          <div className="zuno-story-edit-controls">
+            {COLORS.map(c => <button key={c} aria-label={'Color '+c} style={{background:c}} className={active.color===c?'active':''} onClick={() => updateSticker(active.id,{color:c})}/>)}
+            <label>Escala <input type="range" min=".6" max="2.2" step=".1" value={active.scale} onChange={e => updateSticker(active.id,{scale:Number(e.target.value)})}/></label>
+            <label>Giro <input type="range" min="-30" max="30" value={active.rotation} onChange={e => updateSticker(active.id,{rotation:Number(e.target.value)})}/></label>
+            <button onClick={() => { setStickers(items => items.filter(x => x.id !== active.id)); setActiveId(null); setPanel('') }} aria-label="Eliminar sticker"><Trash2 size={17}/></button>
+            <button onClick={() => setPanel('')} aria-label="Listo"><Check size={17}/></button>
+          </div>
+        </div>}
+        {panel === 'stickers' && <div className="zuno-story-bottom-sheet">
+          <div className="zuno-story-sheet-head"><span/><strong>Stickers</strong><button onClick={() => setPanel('')}><X size={18}/></button></div>
+          <div className="zuno-story-sticker-grid">{STICKERS.map(item => { const Icon=item.icon; return <button type="button" key={item.type} onClick={() => addSticker(item.type)}><Icon/><span>{item.label}</span></button> })}</div>
+          <div className="zuno-story-emoji-row">{EMOJIS.map(emoji => <button key={emoji} onClick={() => { addSticker('emoji',emoji); setPanel('') }}>{emoji}</button>)}</div>
+        </div>}
+        {panel === 'music' && <div className="zuno-story-bottom-sheet">
+          <div className="zuno-story-sheet-head"><span/><strong>Agregar música</strong><button onClick={() => setPanel('')}><X size={18}/></button></div>
+          <div className="zuno-story-music-search"><Search size={18}/><input value={musicQuery} onChange={e => setMusicQuery(e.target.value)} placeholder="Buscar una canción"/></div>
+          <small className="zuno-story-music-note">Buscá audio con licencias Creative Commons disponibles para reutilización. Se mostrará la atribución correspondiente.</small>
+          {musicLoading && <p className="zuno-story-music-note">Buscando canciones…</p>}{musicError && <p className="zuno-story-music-note">{musicError}</p>}
+          {musicResults.map(track => <button className="zuno-story-track" key={track.id} onClick={() => { setMusic({ title: track.title, artist: track.creator || '', url: track.url, license: track.license, attribution: track.attribution || '', landingUrl: track.foreign_landing_url || '' }); setPanel('') }}><span><Music2/></span><span className="zuno-story-track-copy"><strong>{track.title}</strong><small>{track.creator || 'Artista'} · {track.license}</small></span><Plus size={17}/></button>)}
+          {!musicLoading && musicQuery.trim().length >= 2 && !musicResults.length && !musicError && <p className="zuno-story-music-note">No encontramos canciones con esa búsqueda.</p>}
+          {music && <div className="zuno-story-selected-music"><strong>Seleccionada: {music.title}</strong><audio controls preload="none" src={music.url}/><small>{music.attribution}</small></div>}
+        </div>}
+        <div className="zuno-story-bottom-controls">
+          <button className="zuno-story-gallery-mini" onClick={() => inputRef.current?.click()} aria-label="Cambiar foto"><ImagePlus/></button>
+          <input className="zuno-story-caption" value={caption} onChange={event => setCaption(event.target.value)} maxLength={500} placeholder="Agregá un texto..."/>
+          <button className="zuno-story-share" disabled={busy} onClick={publish}>{busy ? 'Publicando…' : 'Tu historia'} <Send size={16}/></button>
+        </div>
+        {locationError && <p className="zuno-story-error">{locationError}</p>}
+        <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
+      </>}
+    </section>
+    <style>{`
+      .zuno-story-composer-backdrop{position:fixed;inset:0;z-index:10050;background:#05060a;display:flex;align-items:center;justify-content:center;padding:0}
+      .zuno-story-composer{position:relative;width:min(100%,560px);height:100dvh;max-height:980px;background:#090a0f;color:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 90px #0009}
+      .zuno-story-start-header{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #ffffff18}
+      .zuno-story-start-header button,.zuno-story-topbar button{background:#ffffff18;color:#fff;border:0;width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
+      .zuno-story-start-body{flex:1;display:flex;flex-direction:column;justify-content:center;padding:22px;gap:22px}
+      .zuno-story-start-preview{min-height:300px;border-radius:24px;background:radial-gradient(circle at 25% 25%,#6d28d9 0,#252044 35%,#111827 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+      .zuno-story-start-preview strong{font-size:22px}.zuno-story-start-preview small{color:#c4c4d2}
+      .zuno-story-source-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      .zuno-story-source-grid button{background:#1b1d27;color:white;border:1px solid #383b49;border-radius:18px;padding:20px 12px;display:flex;align-items:center;flex-direction:column;gap:8px}
+      .zuno-story-source-grid svg{width:27px;height:27px;color:#d8b4fe}.zuno-story-source-grid small{font-size:11px;color:#a9aaba}
+      .zuno-story-topbar{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 12px;gap:10px}
+      .zuno-story-top-actions{display:flex;align-items:center;gap:7px}.zuno-story-top-actions button{width:36px;height:36px}.zuno-story-top-actions button.selected{background:#9333ea}
+      .zuno-story-stage-wrap{flex:1;min-height:0;display:flex;justify-content:center;padding:0 10px}
+      .zuno-story-stage{position:relative;width:100%;height:100%;max-width:480px;overflow:hidden;border-radius:16px;background:#101116;touch-action:pan-y}
+      .zuno-story-media{width:100%;height:100%;object-fit:contain;display:block}
+      .zuno-story-drawing{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+      .zuno-story-sticker{position:absolute;z-index:2;max-width:85%;border:0;border-radius:8px;padding:7px 11px;background:rgba(15,15,20,.48);font-weight:750;font-size:19px;white-space:pre-wrap;text-shadow:0 1px 4px #0008;touch-action:none;user-select:none}
+      .zuno-story-sticker.active{outline:1px dashed #fff;outline-offset:5px}
+      .zuno-story-stage-hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#0009;padding:8px 14px;border-radius:22px;font-size:12px;white-space:nowrap;color:#fff}
+      .zuno-story-music-chip{position:absolute;top:14px;left:14px;display:flex;align-items:center;gap:7px;padding:8px 12px;background:#171923d9;border-radius:10px;font-size:12px}
+      .zuno-story-bottom-controls{flex:none;display:flex;align-items:center;gap:9px;padding:12px 14px max(14px,env(safe-area-inset-bottom))}
+      .zuno-story-gallery-mini{width:42px;height:42px;flex:none;border:1px solid #414452;border-radius:50%;background:#20222d;color:#fff;display:grid;place-items:center}
+      .zuno-story-caption{background:#20222d;color:#fff;border:1px solid #414452;border-radius:24px;padding:12px 15px;min-width:0;flex:1}
+      .zuno-story-share{border:0;border-radius:24px;padding:12px 15px;background:#fff;color:#17131f;font-weight:800;display:flex;align-items:center;gap:7px;white-space:nowrap}.zuno-story-share:disabled{opacity:.6}
+      .zuno-story-bottom-sheet{position:absolute;z-index:5;left:0;right:0;bottom:0;max-height:58%;overflow:auto;background:#1b1c25;border-radius:22px 22px 0 0;padding:10px 16px max(18px,env(safe-area-inset-bottom));box-shadow:0 -14px 45px #0008}
+      .zuno-story-sheet-head{height:34px;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.zuno-story-sheet-head>span{width:34px}.zuno-story-sheet-head button{border:0;background:transparent;color:white}
+      .zuno-story-sticker-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+      .zuno-story-sticker-grid button{min-height:74px;border:1px solid #3a3c49;border-radius:13px;background:#282a36;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}.zuno-story-sticker-grid svg{width:23px;height:23px}.zuno-story-sticker-grid span{font-size:12px}
+      .zuno-story-emoji-row{display:flex;justify-content:space-between;gap:5px;padding-top:14px}.zuno-story-emoji-row button{font-size:24px;border:0;background:transparent}
+      .zuno-story-edit-tools{flex:none;padding:9px 14px;background:#171923}.zuno-story-edit-tools>input{width:100%;background:#292b36;color:white;border:1px solid #484b5a;border-radius:10px;padding:10px}
+      .zuno-story-edit-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:9px}.zuno-story-edit-controls>button:not(:last-child){width:18px;height:18px;border-radius:50%;border:1px solid #fff5}.zuno-story-edit-controls>button.active{outline:2px solid white;outline-offset:2px}.zuno-story-edit-controls label{display:flex;align-items:center;gap:4px;font-size:10px;color:#ddd}.zuno-story-edit-controls input{width:65px}.zuno-story-edit-controls button:last-child{background:#9333ea;color:#fff;border:0;border-radius:50%;width:30px;height:30px;display:grid;place-items:center}
+      .zuno-story-draw-tools{flex:none;display:flex;align-items:center;justify-content:center;gap:9px;padding:10px;background:#191b25}.zuno-story-draw-tools>button:not(:last-child){width:20px;height:20px;border-radius:50%;border:1px solid #fff7}.zuno-story-draw-tools>button.active{outline:2px solid white;outline-offset:2px}.zuno-story-draw-tools span{font-size:12px}.zuno-story-draw-tools input{width:70px}
+      .zuno-story-music-search{display:flex;align-items:center;gap:9px;background:#30313c;border-radius:12px;padding:10px}.zuno-story-music-search input{background:transparent;border:0;outline:0;color:#fff;flex:1;min-width:0}
+      .zuno-story-music-note{display:block;color:#b6b7c3;margin:10px 2px;font-size:11px;line-height:1.4}
+      .zuno-story-track{width:100%;display:flex;align-items:center;gap:12px;padding:11px 2px;background:transparent;color:#fff;border:0;border-bottom:1px solid #ffffff12;text-align:left}.zuno-story-track>span:first-child{width:38px;height:38px;flex:none;border-radius:8px;background:linear-gradient(135deg,#9333ea,#ec4899);display:grid;place-items:center}.zuno-story-track-copy{display:flex;flex-direction:column;gap:3px;min-width:0}.zuno-story-track-copy strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zuno-story-track-copy small{font-size:10px;color:#b6b7c3}.zuno-story-track>svg:last-child{margin-left:auto;flex:none}.zuno-story-selected-music{display:grid;gap:8px;padding:10px;background:#2a2c38;border-radius:12px;font-size:12px}.zuno-story-selected-music audio{width:100%;height:36px}.zuno-story-selected-music small{color:#c3c4ce}
+      .zuno-story-error{color:#fda4af;font-size:12px;margin:0 14px 8px}
+      @media(min-width:700px){.zuno-story-composer{height:min(94dvh,900px);border-radius:22px;border:1px solid #ffffff24}.zuno-story-composer-backdrop{background:#000c;padding:18px}.zuno-story-stage-wrap{padding-bottom:8px}}
+    `}</style>
+  </div>
+}
