@@ -50,7 +50,7 @@ begin
        )
      )
    order by s.created_at desc
-   limit 250;
+   ;
 end;
 $$;
 
