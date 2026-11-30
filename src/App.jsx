@@ -1074,10 +1074,10 @@ export default function App() {
     return () => { active = false; window.clearInterval(refresh); supabase.removeChannel(channel) }
   }, [session?.user?.id])
 
-  function openUserLive(hostId) {
+  function openUserLive(hostId, hostPerson = null) {
     const stream = activeLivesByHost[hostId]
     if (!stream) return
-    setSelectedLiveStream({ ...stream, host_id: hostId, host: people.find(person => person.id === hostId) || null })
+    setSelectedLiveStream({ ...stream, host_id: hostId, host: hostPerson || people.find(person => person.id === hostId) || null })
     setLiveViewerStatus('Conectando al Live…')
     setLiveViewerError('')
     setView('lives')
@@ -4613,7 +4613,7 @@ export default function App() {
                   <button type="button" onClick={()=>{setReportTarget(selectedProfile);setReportReason('harassment');setReportDetails('')}} aria-label="Denunciar" title="Denunciar"><Flag size={19}/></button>
                   <button type="button" onClick={()=>{setHiddenProfileIds(items=>items.includes(selectedProfile.id)?items:[...items,selectedProfile.id]);setSelectedProfile(null);setView('home')}} aria-label="Ocultar" title="Ocultar"><EyeOff size={19}/></button>
                 </>)}
-                {!selectedProfile.isOwn && !selectedProfile.isBot && activeLivesByHost[selectedProfile.id] && <button type="button" className="profile-live-now-action" onClick={()=>openUserLive(selectedProfile.id)}><i/> EN VIVO AHORA</button>}
+                {!selectedProfile.isOwn && !selectedProfile.isBot && activeLivesByHost[selectedProfile.id] && <button type="button" className="profile-live-now-action" onClick={()=>openUserLive(selectedProfile.id, selectedProfile)}><i/> EN VIVO AHORA</button>}
                 <button type="button" onClick={()=>selectedProfile.isBot?botUnavailableAction('Solicitar álbum privado'):setShowProfileAlbum(true)} aria-label="Álbum privado" title="Álbum"><Images size={19}/></button>
               </div>
             </div>
@@ -5387,7 +5387,7 @@ export default function App() {
           </article>}
           {(view === 'home' ? discoveryPeople : view === 'favorites' ? people.filter(person => person.isBot ? botFavoriteIds.includes(person.id) : favoriteIds.includes(person.id)) : people).map(person => <article className="person-card person-card-clickable" key={person.id} role="button" tabIndex={0} onClick={()=>openMemberProfile(person,false)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMemberProfile(person,false)}}}>
             <div className="person-card-gallery">
-              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`} loading="lazy" decoding="async"/> : <ProfileAvatar person={person}/>}{!person.isBot && activeLivesByHost[person.id] && <button type="button" className="person-live-now-badge" onClick={event=>{event.stopPropagation();openUserLive(person.id)}}><i/> EN VIVO AHORA</button>}
+              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`} loading="lazy" decoding="async"/> : <ProfileAvatar person={person}/>}{!person.isBot && activeLivesByHost[person.id] && <button type="button" className="person-live-now-badge" onClick={event=>{event.stopPropagation();openUserLive(person.id, person)}}><i/> EN VIVO AHORA</button>}
               
             </div>
             <div className="person-info">
