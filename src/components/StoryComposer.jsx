@@ -306,7 +306,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         </div>
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
-          <input value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id, { value: event.target.value }) }} aria-label="Editar sticker" placeholder="Editar texto"/>
+          <input value={draft} disabled={active.type === 'location'} onChange={event => { setDraft(event.target.value); updateSticker(active.id, { value: event.target.value }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : 'Editar texto'}/>
           <div className="zuno-story-edit-controls">
             {COLORS.map(c => <button key={c} aria-label={'Color '+c} style={{background:c}} className={active.color===c?'active':''} onClick={() => updateSticker(active.id,{color:c})}/>)}
             <label>Escala <input type="range" min=".6" max="2.2" step=".1" value={active.scale} onChange={e => updateSticker(active.id,{scale:Number(e.target.value)})}/></label>
@@ -323,7 +323,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         {panel === 'location' && <div className="zuno-story-bottom-sheet zuno-story-location-sheet">
           <div className="zuno-story-sheet-head"><span/><strong>Agregar ubicación</strong><button type="button" onClick={() => setPanel('stickers')} aria-label="Cerrar ubicaciones"><X size={18}/></button></div>
           <div className="zuno-story-location-search"><Search size={18}/><input autoFocus value={locationQuery} onChange={event => setLocationQuery(event.target.value)} placeholder="Buscar lugares cercanos…"/></div>
-          <small className="zuno-story-location-note">{locationCoordinates ? 'Lugares sugeridos cerca de tu ubicación' : 'Activá la ubicación del dispositivo para ver sugerencias cercanas, o buscá un lugar por nombre.'}</small>
+          <small className="zuno-story-location-note">{locationCoordinates ? 'Lugares sugeridos cerca de tu ubicación' : 'Activá la ubicación del dispositivo para ver sugerencias cercanas, o buscá un lugar por nombre.'}</small><small className="zuno-story-location-attribution">Lugares de OpenStreetMap · © colaboradores</small>
           {locationLoading && <p className="zuno-story-location-status">Buscando lugares…</p>}
           {locationError && <p className="zuno-story-location-error">{locationError}</p>}
           <div className="zuno-story-location-results">
@@ -395,8 +395,8 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       .zuno-story-error{color:#fda4af;font-size:12px;margin:0 14px 8px}
       .zuno-story-location-search{display:flex;align-items:center;gap:9px;background:#30313c;border:1px solid #ffffff20;border-radius:12px;padding:11px 12px}
       .zuno-story-location-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:14px}
-      .zuno-story-location-note,.zuno-story-location-status{display:block;margin:9px 2px;color:#b6b7c3;font-size:11px;line-height:1.45}
-      .zuno-story-location-error{margin:9px 2px;color:#fda4af;font-size:11px;line-height:1.45}
+      .zuno-story-location-note,.zuno-story-location-status,.zuno-story-location-attribution{display:block;margin:9px 2px;color:#b6b7c3;font-size:11px;line-height:1.45}
+      .zuno-story-location-attribution{margin:5px 2px;color:#858596;font-size:9px}.zuno-story-location-error{margin:9px 2px;color:#fda4af;font-size:11px;line-height:1.45}
       .zuno-story-location-results{display:flex;flex-direction:column;max-height:36vh;overflow-y:auto}
       .zuno-story-location-result{display:flex;align-items:center;gap:11px;width:100%;padding:11px 3px;border:0;border-bottom:1px solid #ffffff12;background:transparent;color:#fff;text-align:left}
       .zuno-story-location-result>span:nth-child(2){display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
