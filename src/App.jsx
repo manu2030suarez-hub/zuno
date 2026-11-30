@@ -1622,6 +1622,9 @@ export default function App() {
       setStoryComposerOpen(false)
       return { ok: true }
     } catch (error) {
+      if (uploadedPath) {
+        try { await supabase.storage.from('zuno-stories').remove([uploadedPath]) } catch {}
+      }
       const message = error?.message || 'Ocurrió un error inesperado al publicar la historia.'
       setStoryMessage(message)
       return { ok: false, message }
