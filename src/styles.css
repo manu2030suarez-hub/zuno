@@ -2839,3 +2839,30 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .story-reshare-button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;flex:0 0 auto;margin-top:9px;padding:12px 15px;border:1px solid #b84ce477;border-radius:14px;background:linear-gradient(110deg,#6727a0,#9b35bb);color:#fff;font-weight:800;font-size:13px;cursor:pointer}.story-reshare-button:disabled{opacity:.6;cursor:wait}.story-repost-attribution{width:100%;flex:0 0 auto;margin-top:8px;padding:7px 10px;border:1px solid #ffffff20;border-radius:10px;background:#ffffff12;color:#f4dfff;font-size:11px;text-align:center}
 
 .story-rendered-mention{pointer-events:auto;border:0;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;background:rgba(15,15,20,.48);font:inherit;font-weight:800;padding:7px 11px;text-shadow:0 1px 4px #0008}
+
+/* Interactive Instagram-style question and poll stickers in story composer/viewer. */
+.zuno-story-interactive-editor{display:grid;gap:7px;width:100%}
+.zuno-story-interactive-editor label{color:#d9c7e4;font-size:11px;font-weight:800}
+.zuno-story-interactive-editor input{width:100%;min-width:0}
+.zuno-story-interactive-hint{color:#c8b6d3;font-size:10px;line-height:1.4}
+.story-interactive-sticker{z-index:5;pointer-events:auto;display:flex;flex-direction:column;gap:9px;width:min(310px,82vw);max-width:310px;min-width:220px;padding:13px;border:1px solid #ffffff55;border-radius:16px;background:rgba(24,17,32,.94);color:#fff;box-shadow:0 12px 36px #0008;text-shadow:none;white-space:normal;text-align:left}
+.story-interactive-prompt{font-size:14px;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+.story-question-answer{display:flex;gap:6px}
+.story-question-answer input{min-width:0;flex:1;padding:10px;border:1px solid #ffffff30;border-radius:10px;background:#ffffff12;color:#fff;font:12px 'DM Sans',sans-serif;outline:none}
+.story-question-answer button,.story-poll-options button{border:1px solid #ffffff30;border-radius:10px;background:#ffffff16;color:#fff;font:700 11px 'DM Sans',sans-serif}
+.story-question-answer button{padding:0 12px;background:linear-gradient(110deg,#e64d9e,#8849df)}
+.story-question-answer button:disabled{opacity:.5}
+.story-question-responses{display:grid;gap:7px;max-height:190px;overflow:auto}
+.story-question-responses>small{color:#d4c5dc;text-align:center;font-size:11px}
+.story-question-response{display:grid;gap:4px;padding:9px;border:1px solid #ffffff20;border-radius:10px;background:#ffffff0d}
+.story-question-response>span{font-size:12px;overflow-wrap:anywhere}
+.story-question-response>small{color:#d1b7df;font-size:10px}
+.story-poll-options{display:grid;gap:7px}
+.story-poll-options button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;text-align:left}
+.story-poll-options button.voted{border-color:#ed76c4;background:#a83c8b55}
+.story-poll-options button:disabled{opacity:1;cursor:default}
+.story-poll-options button strong{font-size:12px}
+.story-poll-total{color:#d9c7e4;font-size:10px;text-align:center}
+.story-poll-voters{display:grid;gap:3px;max-height:100px;overflow:auto;padding-top:5px;border-top:1px solid #ffffff22}
+.story-poll-voters span{color:#e4d5eb;font-size:10px}
+.story-inline-mention{display:inline;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:900;text-decoration:underline;text-underline-offset:3px;cursor:pointer;pointer-events:auto}
