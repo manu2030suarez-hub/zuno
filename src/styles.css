@@ -3033,3 +3033,8 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .zuno-live-viewer-avatar{position:relative}
 .zuno-live-viewer-avatar>span{position:absolute;inset:0;display:grid;place-items:center}
 .zuno-live-viewer-avatar img{position:relative;z-index:1}
+
+.person-live-now-badge{position:absolute;top:10px;right:10px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #ff4d72;border-radius:999px;background:rgba(190,24,65,.94);color:#fff;font-size:10px;font-weight:900;letter-spacing:.045em;box-shadow:0 4px 16px #0007;cursor:pointer}
+.person-live-now-badge i,.profile-live-now-action i{display:inline-block;width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #ffffff30;animation:zuno-live-pulse 1.4s infinite}
+.profile-top-five-actions button.profile-live-now-action{width:auto!important;min-width:0;padding:0 10px!important;height:34px!important;border:1px solid #ff4d72!important;border-radius:999px!important;background:#c51f50!important;display:inline-flex;align-items:center;justify-content:center;gap:7px;color:#fff!important;font-size:9px;font-weight:900;letter-spacing:.02em;white-space:nowrap}
+@keyframes zuno-live-pulse{0%,100%{opacity:1;box-shadow:0 0 0 3px #ffffff30}50%{opacity:.55;box-shadow:0 0 0 5px #ffffff12}}
