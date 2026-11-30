@@ -5,6 +5,7 @@ import { Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical,
 import L from 'leaflet'
 import { Capacitor } from '@capacitor/core'
 import { Room, RoomEvent } from 'livekit-client'
+import StoryComposer from './components/StoryComposer'
 
 
 const chatMediaObjectUrls = new Map()
@@ -900,6 +901,7 @@ export default function App() {
   const [storyReplyBusy, setStoryReplyBusy] = useState(false)
   const [showStoryViewers, setShowStoryViewers] = useState(false)
   const [storyBusy, setStoryBusy] = useState(false)
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false)
   const [storyMessage, setStoryMessage] = useState('')
   const [notificationActors, setNotificationActors] = useState({})
   const [notificationBusy, setNotificationBusy] = useState('')
@@ -1570,9 +1572,7 @@ export default function App() {
     setNoteBusy(false)
   }
 
-  async function uploadStory(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  async function uploadStory(file, storyCaption = '') {
     if (!file || !session?.user || storyBusy) return
     const allowed = ['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']
     if (!allowed.includes(file.type) || file.size > 50 * 1024 * 1024) { setStoryMessage('Elegí una foto o video compatible de hasta 50 MB.'); return }
@@ -1582,9 +1582,9 @@ export default function App() {
     const { error: uploadError } = await supabase.storage.from('zuno-stories').upload(path, file, { contentType: file.type })
     if (uploadError) setStoryMessage('No se pudo subir la historia: ' + uploadError.message)
     else {
-      const { error: insertError } = await supabase.from('stories').insert({ user_id: session.user.id, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', expires_at: new Date(Date.now() + 86400000).toISOString() })
+      const { error: insertError } = await supabase.from('stories').insert({ user_id: session.user.id, media_path: path, media_type: file.type.startsWith('video/') ? 'video' : 'image', caption: storyCaption || null, expires_at: new Date(Date.now() + 86400000).toISOString() })
       if (insertError) { await supabase.storage.from('zuno-stories').remove([path]); setStoryMessage('No se pudo publicar: ' + insertError.message) }
-      else setStoryMessage('¡Tu historia se publicó! Estará disponible durante 24 horas.')
+      else { setStoryMessage('¡Tu historia se publicó! Estará disponible durante 24 horas.'); setStoryComposerOpen(false) }
     }
     setStoryBusy(false)
   }
@@ -4794,13 +4794,14 @@ export default function App() {
         <section className="zuno-stories" aria-label="Historias de 24 horas">
           <div className="stories-heading"><strong>Historias</strong><span>Desaparecen en 24 horas</span></div>
           <div className="stories-rail" onScroll={event=>{const el=event.currentTarget;if(el.scrollLeft+el.clientWidth>=el.scrollWidth-100&&storyVisibleCount<stories.length+2)setStoryVisibleCount(value=>Math.min(stories.length+2,value+10))}}>
-            <label className="story-create"><span className="story-create-avatar"><ImagePlus size={23}/></span><span>{storyBusy ? 'Subiendo…' : 'Agregar'}</span><input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={uploadStory} disabled={storyBusy}/></label>
+            <button type="button" className="story-create" onClick={() => setStoryComposerOpen(true)} disabled={storyBusy}><span className="story-create-avatar"><ImagePlus size={23}/></span><span>{storyBusy ? 'Subiendo…' : 'Agregar'}</span></button>
             <button type="button" className="story-person story-archive-shortcut" onClick={() => setShowStoryArchive(true)}><span className="story-create-avatar"><Archive size={21}/></span><span>Archivo</span></button>
             {(()=>{const own=stories.filter(story=>story.user_id===session.user.id).sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));if(!own.length)return null;const latest=own[own.length-1];return <button type="button" className="story-person own-story" onClick={()=>openStory(own[0],own)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt="Tus historias"/>}</span><span>Tu historia</span></button>})()}
             {Array.from(stories.filter(story=>story.user_id!==session.user.id).reduce((groups,story)=>{if(!groups.has(story.user_id))groups.set(story.user_id,{user_id:story.user_id,owner:story.owner,items:[],nearbyDistanceKm:story.nearbyDistanceKm});groups.get(story.user_id).items.push(story);return groups},new Map()).values()).sort((a,b)=>a.nearbyDistanceKm-b.nearbyDistanceKm).slice(0,storyVisibleCount).map(group=>{const items=[...group.items].sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));const latest=items[items.length-1];return <button type="button" className="story-person" key={group.user_id} onClick={()=>openStory(items[0],items)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt={`Historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>}</span><span>{group.owner?.display_name||group.owner?.username||'Usuario'}</span></button>})}
 
           </div>
           {storyMessage && <p className="story-feedback">{storyMessage}</p>}
+          {storyComposerOpen && <StoryComposer onClose={() => setStoryComposerOpen(false)} onPublish={uploadStory} busy={storyBusy}/>}
         </section>
         </>
       )}
@@ -4809,8 +4810,7 @@ export default function App() {
 
         {storyViewer && <div className="story-viewer-backdrop" role="presentation" onClick={() => setStoryViewer(null)}><section className="story-viewer" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
           <div className="story-progress-track" aria-label={"Historia "+(Math.max(1,storyQueue.filter(item=>item.user_id===storyViewer.user_id).findIndex(item=>item.id===storyViewer.id)+1))+" de "+(storyQueue.filter(item=>item.user_id===storyViewer.user_id).length||1)}>{storyQueue.filter(item=>item.user_id===storyViewer.user_id).map((item,index,personStories)=> <span key={item.id} className={item.id===storyViewer.id?'current':index<personStories.findIndex(row=>row.id===storyViewer.id)?'completed':''} style={item.id===storyViewer.id?{'--duration':(storyRemainingMs/1000)+'s',animationPlayState:storyPaused?'paused':'running'}:{}}/>)}</div><div className="story-viewer-top"><div className="story-viewer-identity"><span className="story-header-avatar">{storyViewer.owner?.avatar_url ? <img src={storyViewer.owner.avatar_url} alt=""/> : <UserRound size={19}/>}</span><span>{storyViewer.owner?.display_name || storyViewer.owner?.username || 'Tu historia'}</span></div><div className="story-viewer-top-actions"><button type="button" onClick={() => setShowStoryMenu(value => !value)} aria-label="Opciones de historia"><MoreVertical/></button><button type="button" onClick={() => {setStoryViewer(null);setShowStoryMenu(false)}} aria-label="Cerrar historia"><X/></button></div>{showStoryMenu && <div className="story-options-menu">{storyViewer.user_id === session.user.id && !storyViewer.archived_at && <button type="button" disabled={storyBusy} onClick={() => archiveStory(storyViewer)}><Archive size={16}/> Archivar historia</button>}{storyViewer.user_id !== session.user.id && <button type="button" onClick={() => {setReportTarget({id:storyViewer.user_id,display_name:storyViewer.owner?.display_name || storyViewer.owner?.username || 'este usuario',contentType:'story'});setReportReason('inappropriate_content');setReportDetails('');setShowStoryMenu(false)}}><Flag size={16}/> Denunciar</button>}</div>}</div>
-          {storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>}
-          {storyViewer.caption && <p>{storyViewer.caption}</p>}
+          {(() => { const raw = storyViewer.caption || ''; let payload = { caption: raw, stickers: [] }; if (raw.startsWith('zuno_story_v1:')) { try { payload = JSON.parse(raw.slice(14)); } catch {} } return <><div className="story-viewer-media-stage">{storyViewer.media_type === 'video' ? <video src={storyViewer.url} controls autoPlay playsInline onClick={event => {const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)}} onEnded={() => navigateStory(1)}/> : <img src={storyViewer.url} alt="Historia" draggable="false" onDragStart={event => event.preventDefault()} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); storyPauseStartedRef.current = Date.now(); setStoryPaused(true); try { event.currentTarget.setPointerCapture(event.pointerId) } catch {} }} onPointerUp={event => { event.preventDefault(); event.stopPropagation(); const started=storyPauseStartedRef.current; const heldFor=started ? Date.now()-started : 0; if(started) setStoryRemainingMs(value => Math.max(0,value-heldFor)); storyPauseStartedRef.current=null; setStoryPaused(false); if(heldFor<220){const rect=event.currentTarget.getBoundingClientRect();if(event.clientX-rect.left<rect.width/2)navigateStory(-1);else navigateStory(1)} }} onPointerCancel={event => {event.stopPropagation();if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null}setStoryPaused(false)}} onLostPointerCapture={() => {if(storyPauseStartedRef.current){setStoryRemainingMs(value=>Math.max(0,value-(Date.now()-storyPauseStartedRef.current)));storyPauseStartedRef.current=null;setStoryPaused(false)}}} onContextMenu={event => event.preventDefault()}/>} {payload.drawings?.length > 0 && <svg className="story-rendered-drawings" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{payload.drawings.map((path,index) => <polyline key={index} points={(path.points||[]).map(point => (point.x*1000)+','+(point.y*1000)).join(' ')} fill="none" stroke={path.color||'#fff'} strokeWidth={(path.size||5)*2} strokeLinecap="round" strokeLinejoin="round"/>)}</svg>}{payload.stickers?.map(item => <span key={item.id} className="story-rendered-sticker" style={{left:item.x+'%',top:item.y+'%',color:item.color||'#fff',transform:'translate(-50%,-50%) scale('+(item.scale||1)+') rotate('+(item.rotation||0)+'deg)'}}>{item.value}</span>)}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
           {storyMessage && <p className="story-feedback" role="status">{storyMessage}</p>}
           {storyViewer.user_id !== session.user.id && !storyViewer.archived_at && <form className="story-reply-bar" onSubmit={sendStoryReply}>
             <input value={storyReplyDraft} onChange={event => setStoryReplyDraft(event.target.value)} onFocus={() => setStoryPaused(true)} onBlur={() => setStoryPaused(false)} placeholder="Responder a la historia..." maxLength={1000} aria-label="Responder a la historia"/>
