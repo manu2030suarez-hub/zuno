@@ -292,7 +292,7 @@ export default function App() {
   useEffect(() => {
     if (view === 'lives' || !liveBroadcast?.streamId || liveBroadcastBusy) return
     endLiveBroadcast()
-  }, [view, liveBroadcast?.streamId, liveBroadcastBusy])
+  }, [view, liveBroadcast?.streamId])
 
   // Directorio de transmisiones activas: carga inicial y actualización en tiempo real.
   useEffect(() => {
