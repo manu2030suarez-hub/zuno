@@ -127,17 +127,24 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
       setLocationError('')
       try {
         const params = new URLSearchParams({ limit: '18', lang: 'es' })
+        let endpoint = 'https://photon.komoot.io/api/'
         if (locationCoordinates) {
           params.set('lat', String(locationCoordinates.lat))
           params.set('lon', String(locationCoordinates.lon))
         }
-        if (locationQuery.trim().length >= 2) params.set('q', locationQuery.trim())
-        else if (!locationCoordinates) {
+        if (locationQuery.trim().length >= 2) {
+          params.set('q', locationQuery.trim())
+        } else if (locationCoordinates) {
+          endpoint = 'https://photon.komoot.io/reverse'
+          params.set('radius', '5')
+          params.set('distance_sort', 'true')
+          ;['amenity', 'leisure', 'tourism', 'historic', 'shop'].forEach(tag => params.append('osm_tag', tag))
+        } else {
           setLocationResults([])
           setLocationLoading(false)
           return
         }
-        const response = await fetch('https://photon.komoot.io/api/?' + params.toString(), {
+        const response = await fetch(endpoint + '?' + params.toString(), {
           signal: controller.signal,
           headers: { Accept: 'application/json' }
         })
