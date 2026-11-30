@@ -180,6 +180,44 @@ jobs:
           print("targetSdkVersion configurado en 35")
           PY
 
+      - name: Add Firebase Android configuration
+        run: cp google-services.json android/app/google-services.json
+
+      - name: Configure Google Services Gradle plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("android/build.gradle")
+          root_text = root.read_text()
+          classpath = "classpath 'com.google.gms:google-services:4.4.2'"
+          if classpath not in root_text:
+              pattern = r"(buildscript\s*\{.*?dependencies\s*\{)(.*?)(\n\s*\})"
+              updated, count = re.subn(pattern, lambda m: m.group(1) + m.group(2) + "\n        " + classpath + m.group(3), root_text, count=1, flags=re.S)
+              if count != 1:
+                  raise SystemExit("No se encontró buildscript.dependencies en android/build.gradle")
+              root.write_text(updated)
+
+          app = Path("android/app/build.gradle")
+          app_text = app.read_text()
+          legacy_plugin = "apply plugin: 'com.google.gms.google-services'"
+          if legacy_plugin not in app_text:
+              if "plugins {" in app_text:
+                  start = app_text.index("plugins {")
+                  end = app_text.index("}", start) + 1
+                  app_text = app_text[:end] + "\n\n" + legacy_plugin + app_text[end:]
+              elif "apply plugin: 'com.android.application'" in app_text:
+                  needle = "apply plugin: 'com.android.application'"
+                  app_text = app_text.replace(needle, needle + "\n" + legacy_plugin, 1)
+              else:
+                  raise SystemExit("No se encontró el bloque de plugins de Android para activar Firebase.")
+              app.write_text(app_text)
+          PY
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
       - name: Apply ZUNO generated launcher icon
         run: |
           python3 -m pip install --quiet pillow cairosvg
@@ -239,43 +277,6 @@ jobs:
           print("Logo ZUNO aplicado a iconos legacy y adaptive de Android.")
           PY
 
-      - name: Add Firebase Android configuration
-        run: cp google-services.json android/app/google-services.json
-
-      - name: Configure Google Services Gradle plugin
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          root = Path("android/build.gradle")
-          root_text = root.read_text()
-          classpath = "classpath 'com.google.gms:google-services:4.4.2'"
-          if classpath not in root_text:
-              pattern = r"(buildscript\s*\{.*?dependencies\s*\{)(.*?)(\n\s*\})"
-              updated, count = re.subn(pattern, lambda m: m.group(1) + m.group(2) + "\n        " + classpath + m.group(3), root_text, count=1, flags=re.S)
-              if count != 1:
-                  raise SystemExit("No se encontró buildscript.dependencies en android/build.gradle")
-              root.write_text(updated)
-
-          app = Path("android/app/build.gradle")
-          app_text = app.read_text()
-          legacy_plugin = "apply plugin: 'com.google.gms.google-services'"
-          if legacy_plugin not in app_text:
-              if "plugins {" in app_text:
-                  start = app_text.index("plugins {")
-                  end = app_text.index("}", start) + 1
-                  app_text = app_text[:end] + "\n\n" + legacy_plugin + app_text[end:]
-              elif "apply plugin: 'com.android.application'" in app_text:
-                  needle = "apply plugin: 'com.android.application'"
-                  app_text = app_text.replace(needle, needle + "\n" + legacy_plugin, 1)
-              else:
-                  raise SystemExit("No se encontró el bloque de plugins de Android para activar Firebase.")
-              app.write_text(app_text)
-          PY
-
-      - name: Sync Capacitor
-        run: npx cap sync android
 
       - name: Use a single Firebase message receiver
         run: |
