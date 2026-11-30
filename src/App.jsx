@@ -1083,6 +1083,12 @@ export default function App() {
     setView('lives')
   }
 
+
+  const [profileVisitStats, setProfileVisitStats] = useState({ total_visits: 0, unique_visitors: 0 })
+
+  const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
+  const [profilePhotoFullscreen, setProfilePhotoFullscreen] = useState(false)
+
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
     let listener
@@ -1108,10 +1114,6 @@ export default function App() {
     }).catch(error => console.warn('No se pudo registrar el botón Atrás de Android:', error))
     return () => { cancelled = true; listener?.remove() }
   }, [view, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen, profilePhotoFullscreen, chatImageFullscreen, storyViewer, selectedProfile])
-  const [profileVisitStats, setProfileVisitStats] = useState({ total_visits: 0, unique_visitors: 0 })
-
-  const [profilePhotoIndex, setProfilePhotoIndex] = useState(0)
-  const [profilePhotoFullscreen, setProfilePhotoFullscreen] = useState(false)
   const [showProfileAlbum, setShowProfileAlbum] = useState(false)
   const profileTouchStartX = useRef(null)
   const profileTouchStartY = useRef(null)
