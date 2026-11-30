@@ -290,6 +290,11 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
   async function publish() {
     if (!file || busy) return
     setPublishError('')
+    const invalidInteractive = stickers.find(item => item.type === 'question' && !String(item.value || '').trim() || item.type === 'poll' && (!String(item.value || '').trim() || !Array.isArray(item.options) || item.options.length !== 2 || item.options.some(option => !String(option || '').trim())))
+    if (invalidInteractive) {
+      setPublishError(invalidInteractive.type === 'poll' ? 'Completá la pregunta y las dos opciones de la encuesta.' : 'Escribí la pregunta antes de publicar.')
+      return
+    }
     const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
     const payload = { version: 3, caption, music, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
