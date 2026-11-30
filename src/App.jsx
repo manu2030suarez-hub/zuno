@@ -1749,6 +1749,63 @@ export default function App() {
     }
   }
 
+  async function shareStoryQuestionResponse(story, sticker, response) {
+    if (!story || !sticker || !response?.response_text || storyBusy) return
+    setStoryBusy(true)
+    setStoryMessage('')
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1080
+      canvas.height = 1920
+      const context = canvas.getContext('2d')
+      const gradient = context.createLinearGradient(0, 0, 1080, 1920)
+      gradient.addColorStop(0, '#31113f')
+      gradient.addColorStop(.55, '#171226')
+      gradient.addColorStop(1, '#090812')
+      context.fillStyle = gradient
+      context.fillRect(0, 0, 1080, 1920)
+      context.fillStyle = '#f1a7dc'
+      context.font = 'bold 34px sans-serif'
+      context.fillText('ZUNO  ·  PREGUNTAS', 90, 250)
+      context.fillStyle = '#ffffff'
+      context.font = 'bold 58px sans-serif'
+      const wrap = (text, maxWidth, lineHeight, startY) => {
+        let y = startY
+        let line = ''
+        for (const word of String(text || '').split(/\s+/)) {
+          const candidate = line ? line + ' ' + word : word
+          if (context.measureText(candidate).width > maxWidth && line) {
+            context.fillText(line, 90, y); line = word; y += lineHeight
+          } else line = candidate
+        }
+        if (line) context.fillText(line, 90, y)
+        return y + lineHeight
+      }
+      let y = wrap(sticker.value || 'Haceme una pregunta', 900, 76, 570)
+      context.fillStyle = '#ffffff18'
+      context.beginPath()
+      context.roundRect(60, y + 35, 960, 470, 36)
+      context.fill()
+      context.fillStyle = '#ffffff'
+      context.font = 'bold 52px sans-serif'
+      wrap(response.response_text, 820, 68, y + 155)
+      context.fillStyle = '#cdb8d9'
+      context.font = '28px sans-serif'
+      context.fillText('Compartida desde una respuesta de historia', 90, 1680)
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+      if (!blob) throw new Error('No se pudo preparar la historia para compartir.')
+      const file = new File([blob], 'zuno-respuesta.png', { type: 'image/png' })
+      const result = await uploadStory(file, 'zuno_story_v1:' + JSON.stringify({version:3,caption:'',stickers:[],drawings:[]}))
+      if (!result?.ok) throw new Error(result?.message || 'No se pudo compartir la respuesta.')
+      setStoryViewer(null); setStoryQueue([]); setShowStoryViewers(false)
+      setStoryMessage('Respuesta compartida en tu historia.')
+    } catch (error) {
+      setStoryMessage(error?.message || 'No se pudo compartir la respuesta.')
+    } finally {
+      setStoryBusy(false)
+    }
+  }
+
   async function refreshStoryStickerResults(story, stickerId) {
     if (!story?.id || !stickerId) return null
     const { data, error } = await supabase.rpc('zuno_get_story_sticker_results', {
@@ -4972,7 +5029,7 @@ export default function App() {
             if (item.type === 'question' || item.type === 'poll') return <div key={item.id} className="story-rendered-sticker story-interactive-sticker" style={style}>
               <strong className="story-interactive-prompt">{item.value}</strong>
               {item.type === 'question' ? (storyViewer.user_id === session.user.id
-                ? <div className="story-question-responses">{(result?.responses || []).length ? result.responses.map(response => <div key={response.id} className="story-question-response"><span>{response.response_text}</span><small>{response.display_name || response.username || 'Usuario'} · @{response.username || 'usuario'}</small></div>) : <small>Todavía no recibiste respuestas.</small>}</div>
+                ? <div className="story-question-responses">{(result?.responses || []).length ? result.responses.map(response => <div key={response.id} className="story-question-response"><span>{response.response_text}</span><small>{response.display_name || response.username || 'Usuario'} · @{response.username || 'usuario'}</small><div className="story-question-response-actions"><button type="button" onClick={() => openChat({id:response.user_id,username:response.username,display_name:response.display_name})}>Responder por privado</button><button type="button" disabled={storyBusy} onClick={() => shareStoryQuestionResponse(storyViewer,item,response)}>Compartir en mi historia</button></div></div>) : <small>Todavía no recibiste respuestas.</small>}</div>
                 : <form className="story-question-answer" onSubmit={event => {event.preventDefault();submitStoryQuestion(storyViewer,item,storyStickerDrafts[key])}}>
                     <input value={storyStickerDrafts[key] || ''} onFocus={() => setStoryPaused(true)} onChange={event => setStoryStickerDrafts(current => ({...current,[key]:event.target.value}))} maxLength={500} placeholder="Escribí tu respuesta…"/>
                     <button type="submit" disabled={!(storyStickerDrafts[key] || '').trim() || storyStickerBusy[key]}>{storyStickerBusy[key] ? '…' : 'Enviar'}</button>
@@ -4982,7 +5039,7 @@ export default function App() {
                     const total = Number(result?.total || 0);
                     const percent = total ? Math.round(count * 100 / total) : 0;
                     const voted = result?.my_vote !== null && result?.my_vote !== undefined;
-                    return <button type="button" key={index} disabled={storyViewer.user_id !== session.user.id && (storyStickerBusy[key] || voted)} onClick={() => voteStoryPoll(storyViewer,item,index)} className={voted && Number(result.my_vote) === index ? 'voted' : ''}>
+                    return <button type="button" key={index} disabled={storyViewer.user_id === session.user.id || storyStickerBusy[key] || voted} onClick={() => voteStoryPoll(storyViewer,item,index)} className={voted && Number(result.my_vote) === index ? 'voted' : ''}>
                       <span>{option}</span>{voted || storyViewer.user_id === session.user.id ? <strong>{percent}%</strong> : null}
                     </button>
                   })}</div>}
