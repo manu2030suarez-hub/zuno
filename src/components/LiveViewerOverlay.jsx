@@ -66,17 +66,29 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   useEffect(() => {
     if (!stream?.id || isHost) return
     let active = true
+    const checkEnded = async () => {
+      const { data } = await supabase.from('zuno_live_streams').select('status').eq('id', stream.id).maybeSingle()
+      if (active && data?.status === 'ended') setLiveEnded(true)
+    }
     const channel = supabase.channel('zuno-live-ended-' + stream.id)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'zuno_live_streams', filter: 'id=eq.' + stream.id }, payload => {
         if (active && payload.new?.status === 'ended') setLiveEnded(true)
       })
       .subscribe()
-    return () => { active = false; supabase.removeChannel(channel) }
+    const poll = window.setInterval(checkEnded, 1500)
+    checkEnded()
+    return () => { active = false; window.clearInterval(poll); supabase.removeChannel(channel) }
   }, [stream?.id, isHost, supabase])
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [comments])
+
+  useEffect(() => {
+    if (!liveEnded || isHost) return
+    const timer = window.setTimeout(() => onClose?.(), 3500)
+    return () => window.clearTimeout(timer)
+  }, [liveEnded, isHost, onClose])
 
   const sendComment = async event => {
     event?.preventDefault()
@@ -112,7 +124,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     <div className="zuno-live-video-layer" ref={isHost ? undefined : mediaRef}>
       {isHost ? <video ref={localVideoRef} autoPlay playsInline muted className="live-viewer-video"/> : <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>}
     </div>
-    {showViewers && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowViewers(false)}}><section className="zuno-live-viewers-modal" role="dialog" aria-modal="true" aria-label="Espectadores del Live"><header><div><h2>Espectadores</h2><p>{viewerCount} {viewerCount===1?'persona conectada':'personas conectadas'}</p></div><button type="button" onClick={()=>setShowViewers(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{liveViewers.length ? liveViewers.map(person=><div className="zuno-live-viewer-row" key={person.id}><span className="zuno-live-viewer-avatar">{person.avatar_url?<img src={person.avatar_url} alt=""/>:(person.display_name||person.username||'U').slice(0,1).toUpperCase()}</span><span><strong>{person.display_name||person.username||'Usuario de ZUNO'}</strong>{person.username&&<small>@{person.username}</small>}</span><i>EN VIVO</i></div>) : <p className="zuno-live-viewers-empty">Todavía no hay espectadores conectados.</p>}</div></section></div>}
+    {showViewers && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowViewers(false)}}><section className="zuno-live-viewers-modal" role="dialog" aria-modal="true" aria-label="Espectadores del Live"><header><div><h2>Espectadores</h2><p>{viewerCount} {viewerCount===1?'persona conectada':'personas conectadas'}</p></div><button type="button" onClick={()=>setShowViewers(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{liveViewers.length ? liveViewers.map(person=><div className="zuno-live-viewer-row" key={person.id}><span className="zuno-live-viewer-avatar"><span>{(person.display_name||person.username||'U').slice(0,1).toUpperCase()}</span>{person.avatar_url&&<img src={person.avatar_url} alt={person.display_name||person.username||'Foto de perfil'} onError={event=>{event.currentTarget.style.display='none'}}/>}</span><span><strong>{person.display_name||person.username||'Usuario de ZUNO'}</strong>{person.username&&<small>@{person.username}</small>}</span><i>EN VIVO</i></div>) : <p className="zuno-live-viewers-empty">Todavía no hay espectadores conectados.</p>}</div></section></div>}
     <div className="zuno-live-vignette"/>
     <header className="zuno-live-top">
       <div className="zuno-live-host-pill">
