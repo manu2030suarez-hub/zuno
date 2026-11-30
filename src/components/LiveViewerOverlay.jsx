@@ -17,10 +17,10 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, status, e
     let alive = true
     const load = async () => {
       const { data, error: loadError } = await supabase.from('zuno_live_interactions')
-        .select('id,interaction_type,body,created_at,author_id,author:profiles!author_id(display_name,username,avatar_url)')
+        .select('id,interaction_type,body,created_at,author_id')
         .eq('stream_id', stream.id).order('created_at', { ascending: true }).limit(80)
       if (alive && !loadError) {
-        setComments((data || []).filter(item => item.interaction_type === 'comment'))
+        const rows = data || []\n        const ids = [...new Set(rows.filter(item => item.interaction_type === 'comment').map(item => item.author_id))]\n        const { data: people } = ids.length ? await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids) : { data: [] }\n        const byId = Object.fromEntries((people || []).map(person => [person.id, person]))\n        setComments(rows.filter(item => item.interaction_type === 'comment').map(item => ({ ...item, author: byId[item.author_id] })))
         setHearts((data || []).filter(item => item.interaction_type === 'heart').length)
       }
     }
