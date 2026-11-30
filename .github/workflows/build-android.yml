@@ -312,12 +312,22 @@ jobs:
           tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
           res = Path("android/app/src/main/res")
-          stale = list((res / "drawable-anydpi-v24").glob("ic_launcher_foreground.xml"))
-          stale += list(res.glob("mipmap-*/ic_launcher_foreground.png"))
+          # Capacitor can generate the stock Android robot foreground in more than
+          # one source set. Remove every copy, not only the app's main res folder.
+          stale = []
+          for path in Path("android").rglob("*"):
+              if path.is_file() and (
+                  path.name == "ic_launcher_foreground.xml"
+                  or (path.name == "ic_launcher_foreground.png")
+              ):
+                  stale.append(path)
           for path in stale:
               path.unlink(missing_ok=True)
           print("Icono ZUNO asignado a application y launcher:", launchers)
           print("Recursos foreground genéricos eliminados:", len(stale))
+          for path in Path("android").rglob("*launcher*foreground*"):
+              if path.is_file():
+                  print("Foreground conservado:", path)
           PY
 
       - name: Use a single Firebase message receiver
@@ -342,6 +352,35 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      - name: Verify packaged ZUNO launcher artwork
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+          with ZipFile(apk) as z:
+              names = z.namelist()
+              required = [
+                  "res/drawable-nodpi-v4/zuno_launcher_foreground.png",
+                  "res/mipmap-anydpi-v26/ic_launcher.xml",
+                  "res/mipmap-anydpi-v26/ic_launcher_round.xml",
+              ]
+              missing = [name for name in required if name not in names]
+              if missing:
+                  raise SystemExit("Faltan recursos adaptativos ZUNO: " + ", ".join(missing))
+              robot_markers = (b"M32,64C32,64", b"M66.94,46.02")
+              robot_files = []
+              for name in names:
+                  if name.endswith((".xml", ".png")):
+                      data = z.read(name)
+                      if any(marker in data for marker in robot_markers):
+                          robot_files.append(name)
+              if robot_files:
+                  raise SystemExit("El APK todavía contiene el vector del robot Android: " + ", ".join(robot_files))
+              print("OK: APK incluye foreground ZUNO y ambos iconos adaptativos.")
+              print("OK: no se encontró el vector gráfico del robot Android en recursos empaquetados.")
+          PY
 
       - name: Verify final Android notification manifest
         run: |
