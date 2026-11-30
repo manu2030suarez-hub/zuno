@@ -302,6 +302,32 @@ export default function App() {
   }, [session?.user?.id, view])
 
   useEffect(() => {
+    if (!session?.user?.id || view !== 'lives') return
+    let active = true
+    const loadSavedLives = async () => {
+      setMySavedLivesLoading(true)
+      const { data, error } = await supabase.from('zuno_live_streams')
+        .select('id,title,started_at,ended_at,recording_path')
+        .eq('host_id', session.user.id).eq('status', 'ended').eq('is_saved', true)
+        .order('ended_at', { ascending: false }).limit(100)
+      if (!active) return
+      if (error) {
+        setLiveArchiveMessage('No se pudieron cargar tus Lives guardados: ' + error.message)
+        setMySavedLives([])
+      } else {
+        const items = await Promise.all((data || []).map(async item => {
+          const { data: signed, error: signedError } = await supabase.storage.from('zuno-live-recordings').createSignedUrl(item.recording_path, 3600)
+          return { ...item, recordingUrl: signedError ? '' : (signed?.signedUrl || '') }
+        }))
+        if (active) setMySavedLives(items)
+      }
+      if (active) setMySavedLivesLoading(false)
+    }
+    loadSavedLives()
+    return () => { active = false }
+  }, [session?.user?.id, view, livesSection])
+
+  useEffect(() => {
     let active = true
     async function loadAdminUserMedia() {
       if (view !== 'admin' || !adminAuthorized || !adminSelectedUser?.id) {
