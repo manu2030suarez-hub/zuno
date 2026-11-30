@@ -260,6 +260,33 @@ export default function App() {
   const [publicPlatformSettingsLoading, setPublicPlatformSettingsLoading] = useState(true)
   const [publicPlatformSettingsError, setPublicPlatformSettingsError] = useState('')
 
+  const [liveStreams, setLiveStreams] = useState([])
+  const [liveStreamsLoading, setLiveStreamsLoading] = useState(false)
+  const [liveStreamsError, setLiveStreamsError] = useState('')
+  const [livesSection, setLivesSection] = useState('all')
+  const [mySavedLives, setMySavedLives] = useState([])
+  const [mySavedLivesLoading, setMySavedLivesLoading] = useState(false)
+  const [liveArchiveMessage, setLiveArchiveMessage] = useState('')
+  const [pendingLiveArchive, setPendingLiveArchive] = useState(null)
+  const [showLiveSavePrompt, setShowLiveSavePrompt] = useState(false)
+  const [liveArchiveBusy, setLiveArchiveBusy] = useState(false)
+  const [selectedArchivedLive, setSelectedArchivedLive] = useState(null)
+  const [archivedLiveInteractions, setArchivedLiveInteractions] = useState([])
+  const liveRecorderRef = useRef(null)
+  const liveRecordingChunksRef = useRef([])
+  const [liveStartOpen, setLiveStartOpen] = useState(false)
+  const [liveTitleDraft, setLiveTitleDraft] = useState('')
+  const [liveBroadcast, setLiveBroadcast] = useState(null)
+  const [liveBroadcastBusy, setLiveBroadcastBusy] = useState(false)
+  const [liveBroadcastError, setLiveBroadcastError] = useState('')
+  const liveRoomRef = useRef(null)
+  const livePreviewRef = useRef(null)
+  const [selectedLiveStream, setSelectedLiveStream] = useState(null)
+  const [liveViewerStatus, setLiveViewerStatus] = useState('Conectando al Live…')
+  const [liveViewerError, setLiveViewerError] = useState('')
+  const liveViewerRoomRef = useRef(null)
+  const liveViewerMediaRef = useRef(null)
+
   // Directorio de transmisiones activas: carga inicial y actualización en tiempo real.
   useEffect(() => {
     if (!session?.user || view !== 'lives') return
