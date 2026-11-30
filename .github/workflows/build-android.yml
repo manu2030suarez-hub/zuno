@@ -279,6 +279,47 @@ jobs:
           PY
 
 
+      - name: Force ZUNO icon on every Android launcher entry
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("No se encontró application en el manifest")
+          app.set(android + "icon", "@mipmap/ic_launcher")
+          app.set(android + "roundIcon", "@mipmap/ic_launcher_round")
+          launchers = []
+          for component in list(app.findall("activity")) + list(app.findall("activity-alias")):
+              filters = component.findall("intent-filter")
+              is_launcher = any(
+                  any(a.get(android + "name") == "android.intent.action.MAIN" for a in f.findall("action"))
+                  and any(c.get(android + "name") == "android.intent.category.LAUNCHER" for c in f.findall("category"))
+                  for f in filters
+              )
+              if is_launcher:
+                  component.set(android + "icon", "@mipmap/ic_launcher")
+                  component.set(android + "roundIcon", "@mipmap/ic_launcher_round")
+                  launchers.append(component.get(android + "name", component.tag))
+          if not launchers:
+              raise SystemExit("No se encontró una activity/alias MAIN + LAUNCHER")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+
+          res = Path("android/app/src/main/res")
+          stale = list((res / "drawable-anydpi-v24").glob("ic_launcher_foreground.xml"))
+          stale += list(res.glob("mipmap-*/ic_launcher_foreground.png"))
+          for path in stale:
+              path.unlink(missing_ok=True)
+          print("Icono ZUNO asignado a application y launcher:", launchers)
+          print("Recursos foreground genéricos eliminados:", len(stale))
+          PY
+
       - name: Use a single Firebase message receiver
         run: |
           python3 - <<'PY'
