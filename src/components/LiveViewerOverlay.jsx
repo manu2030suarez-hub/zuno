@@ -6,7 +6,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, status, e
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [hearts, setHearts] = useState(0)
-  const [viewerCount, setViewerCount] = useState(1)
+  const [viewerCount, setViewerCount] = useState(0)
   const [notice, setNotice] = useState('')
   const listRef = useRef(null)
   const host = stream?.host || {}
@@ -25,7 +25,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, status, e
       }
     }
     load()
-    const channel = supabase.channel('zuno-live-interactions-' + stream.id)
+    const presence = supabase.channel('zuno-live-presence-' + stream.id, { config: { presence: { key: session.user.id } } })\n    presence.on('presence', { event: 'sync' }, () => { if (alive) setViewerCount(Object.keys(presence.presenceState()).length) })\n    presence.subscribe(async state => { if (state === 'SUBSCRIBED') await presence.track({ user_id: session.user.id, joined_at: new Date().toISOString() }) })\n    const channel = supabase.channel('zuno-live-interactions-' + stream.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'zuno_live_interactions', filter: 'stream_id=eq.' + stream.id }, payload => {
         const item = payload.new
         if (item.interaction_type === 'heart') setHearts(value => value + 1)
@@ -36,7 +36,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, status, e
         }
       })
       .subscribe()
-    return () => { alive = false; supabase.removeChannel(channel) }
+    return () => { alive = false; supabase.removeChannel(channel); supabase.removeChannel(presence) }
   }, [stream?.id, supabase])
 
   useEffect(() => {
