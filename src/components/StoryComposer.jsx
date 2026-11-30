@@ -348,7 +348,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
         </div>}
         <div className="zuno-story-bottom-controls">
           <button className="zuno-story-gallery-mini" onClick={() => inputRef.current?.click()} aria-label="Cambiar foto"><ImagePlus/></button>
-          <input className="zuno-story-caption" value={caption} onChange={event => setCaption(event.target.value)} maxLength={500} placeholder="Agregá un texto..."/>
+          <input className="zuno-story-caption" value={caption} onChange={event => setCaption(event.target.value)} maxLength={240} placeholder="Agregá un texto..."/>
           <button className="zuno-story-share" disabled={busy} onClick={publish}>{busy ? 'Publicando…' : 'Tu historia'} <Send size={16}/></button>
         </div>
         {publishError && <p className="zuno-story-publish-error" role="alert">{publishError}</p>}
