@@ -4649,6 +4649,26 @@ export default function App() {
       await room.connect(credentials.server_url, credentials.participant_token)
       await room.localParticipant.setCameraEnabled(true)
       await room.localParticipant.setMicrophoneEnabled(true)
+      liveRecordingChunksRef.current = []
+      const localMediaTracks = [
+        ...room.localParticipant.videoTrackPublications.values(),
+        ...room.localParticipant.audioTrackPublications.values()
+      ].map(publication => publication.track?.mediaStreamTrack).filter(track => track && track.readyState === 'live')
+      liveRecorderRef.current = null
+      if (typeof MediaRecorder !== 'undefined' && localMediaTracks.some(track => track.kind === 'video')) {
+        try {
+          const recordingStream = new MediaStream(localMediaTracks)
+          const formats = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+          const recordingMime = formats.find(type => MediaRecorder.isTypeSupported?.(type)) || ''
+          const recorder = new MediaRecorder(recordingStream, recordingMime ? { mimeType: recordingMime } : undefined)
+          recorder.ondataavailable = event => { if (event.data?.size) liveRecordingChunksRef.current.push(event.data) }
+          liveRecorderRef.current = recorder
+          recorder.start(1000)
+        } catch (recordingError) {
+          console.warn('No se pudo iniciar la grabación local del Live:', recordingError)
+          liveRecorderRef.current = null
+        }
+      }
       liveRoomRef.current = room
       setLiveBroadcast({ streamId, title: started.title || liveTitleDraft.trim(), startedAt: started.started_at })
       setLiveStartOpen(false)
