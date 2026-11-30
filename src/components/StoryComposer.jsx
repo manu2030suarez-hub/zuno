@@ -185,7 +185,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
 
   useEffect(() => {
     if (panel !== 'edit' || !activeId || !mentionSearchRef.current) { setMentionResults([]); setMentionLoading(false); return }
-    const match = draft.match(/(?:^|\s)@([a-zA-Z0-9._]{1,30})$/)
+    const match = draft.match(/@([a-zA-Z0-9._]{1,30})$/)
     if (!match || !match[1]) { setMentionResults([]); setMentionLoading(false); return }
     let active = true
     const timer = window.setTimeout(async () => {
@@ -200,8 +200,8 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
   }, [draft, panel, activeId])
 
   function chooseMention(person) {
-    const match = draft.match(/(^|\s)@([a-zA-Z0-9._]*)$/)
-    const prefix = match ? draft.slice(0, match.index + match[1].length) : ''
+    const match = draft.match(/@([a-zA-Z0-9._]*)$/)
+    const prefix = match ? draft.slice(0, match.index) : ''
     const nextValue = prefix + '@' + person.username + ' '
     const active = stickers.find(item => item.id === activeId)
     const mentions = [...(active?.mentions || []).filter(item => item.user_id !== person.id), {
