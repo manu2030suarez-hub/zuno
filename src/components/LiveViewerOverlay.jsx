@@ -8,6 +8,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const [hearts, setHearts] = useState(0)
   const [viewerCount, setViewerCount] = useState(0)
   const [notice, setNotice] = useState('')
+  const [liveEnded, setLiveEnded] = useState(false)
   const listRef = useRef(null)
   const host = stream?.host || {}
   const hostName = host.display_name || host.username || 'Usuario de ZUNO'
@@ -47,6 +48,17 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   }, [stream?.id, supabase])
 
   useEffect(() => {
+    if (!stream?.id || isHost) return
+    let active = true
+    const channel = supabase.channel('zuno-live-ended-' + stream.id)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'zuno_live_streams', filter: 'id=eq.' + stream.id }, payload => {
+        if (active && payload.new?.status === 'ended') setLiveEnded(true)
+      })
+      .subscribe()
+    return () => { active = false; supabase.removeChannel(channel) }
+  }, [stream?.id, isHost, supabase])
+
+  useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [comments])
 
@@ -77,6 +89,8 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       else { await navigator.clipboard.writeText(url); setNotice('Enlace del Live copiado') }
     } catch {}
   }
+
+  if (liveEnded) return <div className="zuno-live-stage zuno-live-ended-stage" role="dialog" aria-modal="true" aria-label="Live Finalizado"><div className="zuno-live-ended-card"><span className="zuno-live-ended-icon"><StopCircle size={34}/></span><h2>Live Finalizado</h2><p>Esta transmisión ya terminó. ¡Gracias por acompañar!</p><button type="button" onClick={onClose}>Cerrar</button></div></div>
 
   return <div className="zuno-live-stage" role="dialog" aria-modal="true" aria-label="Live de ZUNO">
     <div className="zuno-live-video-layer" ref={isHost ? undefined : mediaRef}>
