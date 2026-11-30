@@ -1668,15 +1668,19 @@ export default function App() {
   useEffect(() => {
     if (!storyViewer?.id || !Array.isArray(storyViewer.metadata?.stickers)) return
     let active = true
-    const interactive = storyViewer.metadata.stickers.filter(item => item?.type === 'question' || item?.type === 'poll')
-    Promise.all(interactive.map(async item => {
-      const { data, error } = await supabase.rpc('zuno_get_story_sticker_results', {
-        p_story_id: storyViewer.id, p_sticker_id: item.id
-      })
-      if (!error && active) setStoryStickerResults(current => ({ ...current, [storyViewer.id + ':' + item.id]: data }))
-    }))
-    return () => { active = false }
-  }, [storyViewer?.id, storyViewer?.metadata])
+    const interactive = storyViewer.metadata.stickers.filter(item => item?.type === 'poll' || (item?.type === 'question' && storyViewer.user_id === session?.user?.id))
+    const refresh = async () => {
+      await Promise.all(interactive.map(async item => {
+        const { data, error } = await supabase.rpc('zuno_get_story_sticker_results', {
+          p_story_id: storyViewer.id, p_sticker_id: item.id
+        })
+        if (!error && active) setStoryStickerResults(current => ({ ...current, [storyViewer.id + ':' + item.id]: data }))
+      }))
+    }
+    refresh()
+    const interval = window.setInterval(refresh, 2500)
+    return () => { active = false; window.clearInterval(interval) }
+  }, [storyViewer?.id, storyViewer?.metadata, storyViewer?.user_id, session?.user?.id])
 
   async function loadStoryPeople(ids) {
     if (!ids.length) return {}
