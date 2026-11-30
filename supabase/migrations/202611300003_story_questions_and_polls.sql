@@ -47,7 +47,7 @@ begin
   if public.zuno_is_blocked_between(v_user, v_story.user_id) then raise exception 'No podés interactuar con esta historia.'; end if;
 
   select item into v_sticker
-    from jsonb_array_elements(coalesce(v_story.metadata->'stickers','[]'::jsonb)) item
+    from jsonb_array_elements(coalesce(v_story.metadata->'stickers','[]'::jsonb)) as stickers(item)
    where item->>'id' = p_sticker_id
    limit 1;
   if v_sticker is null then raise exception 'No encontramos esta interacción en la historia.'; end if;
@@ -112,7 +112,7 @@ begin
     v_options := coalesce(v_sticker->'options','[]'::jsonb);
     select coalesce(jsonb_agg(jsonb_build_object('option_index',n,'count',coalesce(c.cnt,0)) order by n),'[]'::jsonb)
       into v_counts
-      from generate_series(0,jsonb_array_length(v_options)-1) n
+      from generate_series(0,jsonb_array_length(v_options)-1) as gs(n)
       left join (select option_index,count(*)::int cnt from public.story_sticker_responses
                  where story_id=p_story_id and sticker_id=p_sticker_id and option_index is not null
                  group by option_index) c on c.option_index=n;
