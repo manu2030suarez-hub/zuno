@@ -65,7 +65,9 @@ begin
     v_options := v_sticker->'options';
     if p_response_text is not null or p_option_index is null
        or jsonb_typeof(v_options) <> 'array'
-       or p_option_index < 0 or p_option_index >= jsonb_array_length(v_options) then
+       or jsonb_array_length(case when jsonb_typeof(v_options) = 'array' then v_options else '[]'::jsonb end) <> 2
+       or nullif(btrim(v_options->>0),'') is null or nullif(btrim(v_options->>1),'') is null
+       or p_option_index < 0 or p_option_index >= jsonb_array_length(case when jsonb_typeof(v_options) = 'array' then v_options else '[]'::jsonb end) then
       raise exception 'Elegí una opción válida.';
     end if;
     insert into public.story_sticker_responses(story_id,sticker_id,responder_id,option_index)
@@ -109,7 +111,7 @@ begin
   v_type := v_sticker->>'type';
 
   if v_type = 'poll' then
-    v_options := coalesce(v_sticker->'options','[]'::jsonb);
+    v_options := case when jsonb_typeof(v_sticker->'options') = 'array' then v_sticker->'options' else '[]'::jsonb end;
     select coalesce(jsonb_agg(jsonb_build_object('option_index',n,'count',coalesce(c.cnt,0)) order by n),'[]'::jsonb)
       into v_counts
       from generate_series(0,jsonb_array_length(v_options)-1) as gs(n)
