@@ -103,6 +103,12 @@ function formatApproxDistance(km) {
   return `${(meters / 1000).toLocaleString('es-UY',{maximumFractionDigits:2})} km`
 }
 
+function getStoryHashtags(story) {
+  const values = (Array.isArray(story?.metadata?.stickers) ? story.metadata.stickers : []).filter(item => item?.type === 'hashtag').map(item => item.value || '')
+  const captionMatches = String(story?.caption || '').match(/#[\p{L}\p{N}_]+/gu) || []
+  return [...new Set([...values, ...captionMatches].map(value => { const match = String(value).match(/#[\p{L}\p{N}_]+/u); return match ? match[0].toLowerCase() : '' }).filter(Boolean))]
+}
+
 function ProfileAvatar({ person, className = '' }) {
   const label = (person?.display_name || person?.username || '').trim()
   if (person?.avatar_url) return <span className={`zuno-avatar ${className}`}><img src={person.avatar_url} alt=""/></span>
@@ -908,6 +914,7 @@ export default function App() {
   const [storyStickerDrafts, setStoryStickerDrafts] = useState({})
   const [storyStickerBusy, setStoryStickerBusy] = useState({})
   const [storyStickerShareBusy, setStoryStickerShareBusy] = useState(false)
+  const [storyHashtagModal, setStoryHashtagModal] = useState(null)
   const [notificationActors, setNotificationActors] = useState({})
   const [notificationBusy, setNotificationBusy] = useState('')
   const [activeConversation, setActiveConversation] = useState(null)
@@ -1681,6 +1688,22 @@ export default function App() {
     const interval = window.setInterval(refresh, 2500)
     return () => { active = false; window.clearInterval(interval) }
   }, [storyViewer?.id, storyViewer?.metadata, storyViewer?.user_id, session?.user?.id])
+
+  async function openStoryHashtag(value) {
+    const match = String(value || '').match(/#[\p{L}\p{N}_]+/u)
+    const tag = match ? match[0].toLowerCase() : ''
+    if (!tag) return
+    if (!session?.user?.id) { setPeopleError('Iniciá sesión para explorar hashtags.'); return }
+    setStoryPaused(true)
+    setStoryHashtagModal({ tag, stories: [], loading: true, error: '' })
+    const { data, error } = await supabase.rpc('zuno_get_story_hashtag_results', { p_hashtag: tag })
+    if (error) { setStoryHashtagModal({ tag, stories: [], loading: false, error: error.message || 'No se pudieron cargar las historias de este hashtag.' }); return }
+    const rows = await Promise.all((data || []).map(async row => {
+      const { data: link, error: linkError } = await supabase.storage.from('zuno-stories').createSignedUrl(row.media_path, 3600)
+      return { ...row, url: linkError ? '' : (link?.signedUrl || '') }
+    }))
+    setStoryHashtagModal({ tag, stories: rows.filter(row => row.url), loading: false, error: '' })
+  }
 
   async function loadStoryPeople(ids) {
     if (!ids.length) return {}
@@ -5052,6 +5075,7 @@ export default function App() {
               {item.type === 'poll' && result && <small className="story-poll-total">{result.total || 0} votos</small>}
               {item.type === 'poll' && storyViewer.user_id === session.user.id && (result?.voters || []).length > 0 && <div className="story-poll-voters">{result.voters.map(voter => <span key={voter.user_id}>@{voter.username} · {(item.options || [])[voter.option_index]}</span>)}</div>}
             </div>;
+            if (item.type === 'hashtag') return <button type="button" key={item.id} className="story-rendered-sticker story-hashtag-link" style={style} onClick={event => { event.stopPropagation(); openStoryHashtag(item.value) }}>{item.value}</button>;
             const mentions = item.mentions || [];
             const matches = [...String(item.value || '').matchAll(/@([a-zA-Z0-9._]{1,30})/g)];
             if (!mentions.length || !matches.length) return <span key={item.id} className="story-rendered-sticker" style={style}>{item.value}</span>;
@@ -5064,7 +5088,7 @@ export default function App() {
             });
             if (cursor < String(item.value).length) parts.push(String(item.value).slice(cursor));
             return <span key={item.id} className="story-rendered-sticker" style={style}>{parts}</span>;
-          })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{payload.caption}</p>}</> })()}
+          })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{String(payload.caption).split(/(#[\p{L}\p{N}_]+)/gu).map((part,index) => part.startsWith('#') ? <button type="button" key={index} className="story-caption-hashtag" onClick={event => {event.stopPropagation();openStoryHashtag(part)}}>{part}</button> : part)}</p>}</> })()}
           {storyViewer.metadata?.repost && <div className="story-repost-attribution">Compartida de @{storyViewer.metadata.repost.original_username || 'usuario'}</div>}
           {Array.isArray(storyViewer.metadata?.mentions) && storyViewer.metadata.mentions.some(person => person?.user_id === session.user.id) && storyViewer.user_id !== session.user.id && !storyViewer.archived_at && new Date(storyViewer.expires_at).getTime() > Date.now() && <button type="button" className="story-reshare-button" disabled={storyBusy || storyReshareBusy} onClick={() => reshareMentionedStory(storyViewer)}><ImagePlus size={17}/>{storyBusy || storyReshareBusy ? 'Preparando…' : 'Resubir a mi historia'}</button>}
           {storyMessage && <p className="story-feedback" role="status">{storyMessage}</p>}
@@ -5080,7 +5104,8 @@ export default function App() {
           {storyViewer.user_id === session.user.id && storyViewer.archived_at && <button type="button" className="story-restore" disabled={storyBusy || !storyViewer.expires_at || new Date(storyViewer.expires_at).getTime() <= Date.now()} onClick={() => unarchiveStory(storyViewer)}><RefreshCw size={16}/> {storyViewer.expires_at && new Date(storyViewer.expires_at).getTime() > Date.now() ? 'Desarchivar y volver a publicar' : 'Venció · no se puede restaurar'}</button>}
           {storyViewer.user_id === session.user.id && <button type="button" className="story-delete" disabled={storyBusy} onClick={() => deleteStory(storyViewer)}><Trash2 size={16}/> Eliminar historia</button>}
         </section></div>}
-        {showStoryArchive && <div className="story-viewer-backdrop" onClick={() => setShowStoryArchive(false)}><section className="story-archive-panel" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}><div className="story-viewers-sheet-heading"><div><strong>Historias archivadas</strong><small>Solo vos podés verlas</small></div><button type="button" onClick={() => setShowStoryArchive(false)} aria-label="Cerrar archivo"><X size={19}/></button></div><div className="story-archive-grid">{archivedStories.length ? archivedStories.map(item => <button type="button" key={item.id} onClick={() => { setShowStoryArchive(false); openStory(item) }}>{item.media_type === 'video' ? <video src={item.url} muted playsInline/> : <img src={item.url} alt="Historia archivada"/>}<span>{new Date(item.archived_at).toLocaleDateString('es-UY')}{item.expires_at && new Date(item.expires_at).getTime() > Date.now() ? ' · Disponible para restaurar' : ' · Vencida'}</span></button>) : <p>Todavía no archivaste historias.</p>}</div></section></div>}
+        {storyHashtagModal && <div className="story-hashtag-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setStoryHashtagModal(null); setStoryPaused(false) } }}><section className="story-hashtag-modal" role="dialog" aria-modal="true" aria-label={'Historias con '+storyHashtagModal.tag} onClick={event => event.stopPropagation()}><header className="story-hashtag-modal-header"><div><small>EXPLORAR HASHTAG</small><h2>{storyHashtagModal.tag}</h2><span>{storyHashtagModal.loading ? 'Buscando historias…' : storyHashtagModal.stories.length+' historias encontradas'}</span></div><button type="button" onClick={() => {setStoryHashtagModal(null);setStoryPaused(false)}} aria-label="Cerrar hashtag"><X size={21}/></button></header>{storyHashtagModal.error ? <p className="story-hashtag-empty">{storyHashtagModal.error}</p> : storyHashtagModal.loading ? <div className="story-hashtag-empty">Cargando historias…</div> : storyHashtagModal.stories.length ? <div className="story-hashtag-results">{storyHashtagModal.stories.map(row => { const tags=getStoryHashtags(row); return <article className="story-hashtag-result" key={row.story_id}><div className="story-hashtag-result-media">{row.media_type==='video' ? <video src={row.url} muted playsInline preload="metadata"/> : <img src={row.url} alt="Historia con hashtag" loading="lazy"/>}{row.expires_at && new Date(row.expires_at).getTime()<=Date.now() && <span>Vencida</span>}</div><div className="story-hashtag-result-copy"><strong>@{row.username || 'usuario'}</strong>{row.caption && <p>{row.caption}</p>}<div className="story-hashtag-tags">{tags.map(tag => <button type="button" key={tag} className={tag===storyHashtagModal.tag?'selected':''} onClick={() => openStoryHashtag(tag)}>{tag}</button>)}</div><small>{new Date(row.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short',year:'numeric'})}</small></div></article>})}</div> : <div className="story-hashtag-empty">Todavía no hay historias con {storyHashtagModal.tag}.</div>}</section></div>}
+         {showStoryArchive && <div className="story-viewer-backdrop" onClick={() => setShowStoryArchive(false)}><section className="story-archive-panel" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}><div className="story-viewers-sheet-heading"><div><strong>Historias archivadas</strong><small>Solo vos podés verlas</small></div><button type="button" onClick={() => setShowStoryArchive(false)} aria-label="Cerrar archivo"><X size={19}/></button></div><div className="story-archive-grid">{archivedStories.length ? archivedStories.map(item => <button type="button" key={item.id} onClick={() => { setShowStoryArchive(false); openStory(item) }}>{item.media_type === 'video' ? <video src={item.url} muted playsInline/> : <img src={item.url} alt="Historia archivada"/>}<span>{new Date(item.archived_at).toLocaleDateString('es-UY')}{item.expires_at && new Date(item.expires_at).getTime() > Date.now() ? ' · Disponible para restaurar' : ' · Vencida'}</span></button>) : <p>Todavía no archivaste historias.</p>}</div></section></div>}
         
         {peopleError && <div className="notice error">{peopleError}</div>}
         {peopleLoading && !people.length ? <div className="empty-state">Buscando perfiles…</div> : (
