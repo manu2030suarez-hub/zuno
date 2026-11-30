@@ -103,7 +103,7 @@ begin
   if not found then raise exception 'Esta historia ya no está disponible.'; end if;
   if public.zuno_is_blocked_between(v_user, v_story.user_id) then raise exception 'No podés ver esta interacción.'; end if;
   select item into v_sticker
-    from jsonb_array_elements(coalesce(v_story.metadata->'stickers','[]'::jsonb)) item
+    from jsonb_array_elements(coalesce(v_story.metadata->'stickers','[]'::jsonb)) as stickers(item)
    where item->>'id' = p_sticker_id limit 1;
   if v_sticker is null then raise exception 'No encontramos esta interacción.'; end if;
   v_type := v_sticker->>'type';
