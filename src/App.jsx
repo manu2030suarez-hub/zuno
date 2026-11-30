@@ -302,6 +302,24 @@ export default function App() {
   }, [session?.user?.id, view])
 
   useEffect(() => {
+    if (!selectedArchivedLive?.id) { setArchivedLiveInteractions([]); return }
+    let active = true
+    const loadArchivedInteractions = async () => {
+      const { data, error } = await supabase.from('zuno_live_interactions')
+        .select('id,interaction_type,body,created_at,author_id')
+        .eq('stream_id', selectedArchivedLive.id).order('created_at', { ascending: true }).limit(2000)
+      if (!active) return
+      if (error) { setLiveArchiveMessage('No se pudieron cargar las interacciones guardadas: ' + error.message); return }
+      const ids = [...new Set((data || []).map(item => item.author_id))]
+      const { data: people } = ids.length ? await supabase.from('profiles').select('id,display_name,username').in('id', ids) : { data: [] }
+      const byId = Object.fromEntries((people || []).map(person => [person.id, person]))
+      if (active) setArchivedLiveInteractions((data || []).map(item => ({ ...item, author: byId[item.author_id] })))
+    }
+    loadArchivedInteractions()
+    return () => { active = false }
+  }, [selectedArchivedLive?.id])
+
+  useEffect(() => {
     if (!session?.user?.id || view !== 'lives') return
     let active = true
     const loadSavedLives = async () => {
