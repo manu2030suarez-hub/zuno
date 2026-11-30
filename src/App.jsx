@@ -907,6 +907,7 @@ export default function App() {
   const [storyStickerResults, setStoryStickerResults] = useState({})
   const [storyStickerDrafts, setStoryStickerDrafts] = useState({})
   const [storyStickerBusy, setStoryStickerBusy] = useState({})
+  const [storyStickerShareBusy, setStoryStickerShareBusy] = useState(false)
   const [notificationActors, setNotificationActors] = useState({})
   const [notificationBusy, setNotificationBusy] = useState('')
   const [activeConversation, setActiveConversation] = useState(null)
@@ -1750,8 +1751,8 @@ export default function App() {
   }
 
   async function shareStoryQuestionResponse(story, sticker, response) {
-    if (!story || !sticker || !response?.response_text || storyBusy) return
-    setStoryBusy(true)
+    if (!story || !sticker || !response?.response_text || storyStickerShareBusy || storyBusy) return
+    setStoryStickerShareBusy(true)
     setStoryMessage('')
     try {
       const canvas = document.createElement('canvas')
@@ -1802,7 +1803,7 @@ export default function App() {
     } catch (error) {
       setStoryMessage(error?.message || 'No se pudo compartir la respuesta.')
     } finally {
-      setStoryBusy(false)
+      setStoryStickerShareBusy(false)
     }
   }
 
@@ -5029,7 +5030,7 @@ export default function App() {
             if (item.type === 'question' || item.type === 'poll') return <div key={item.id} className="story-rendered-sticker story-interactive-sticker" style={style}>
               <strong className="story-interactive-prompt">{item.value}</strong>
               {item.type === 'question' ? (storyViewer.user_id === session.user.id
-                ? <div className="story-question-responses">{(result?.responses || []).length ? result.responses.map(response => <div key={response.id} className="story-question-response"><span>{response.response_text}</span><small>{response.display_name || response.username || 'Usuario'} · @{response.username || 'usuario'}</small><div className="story-question-response-actions"><button type="button" onClick={() => openChat({id:response.user_id,username:response.username,display_name:response.display_name})}>Responder por privado</button><button type="button" disabled={storyBusy} onClick={() => shareStoryQuestionResponse(storyViewer,item,response)}>Compartir en mi historia</button></div></div>) : <small>Todavía no recibiste respuestas.</small>}</div>
+                ? <div className="story-question-responses">{(result?.responses || []).length ? result.responses.map(response => <div key={response.id} className="story-question-response"><span>{response.response_text}</span><small>{response.display_name || response.username || 'Usuario'} · @{response.username || 'usuario'}</small><div className="story-question-response-actions"><button type="button" onClick={() => openChat({id:response.user_id,username:response.username,display_name:response.display_name})}>Responder por privado</button><button type="button" disabled={storyBusy || storyStickerShareBusy} onClick={() => shareStoryQuestionResponse(storyViewer,item,response)}>Compartir en mi historia</button></div></div>) : <small>Todavía no recibiste respuestas.</small>}</div>
                 : <form className="story-question-answer" onSubmit={event => {event.preventDefault();submitStoryQuestion(storyViewer,item,storyStickerDrafts[key])}}>
                     <input value={storyStickerDrafts[key] || ''} onFocus={() => setStoryPaused(true)} onChange={event => setStoryStickerDrafts(current => ({...current,[key]:event.target.value}))} maxLength={500} placeholder="Escribí tu respuesta…"/>
                     <button type="submit" disabled={!(storyStickerDrafts[key] || '').trim() || storyStickerBusy[key]}>{storyStickerBusy[key] ? '…' : 'Enviar'}</button>
