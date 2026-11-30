@@ -239,7 +239,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
     if (type === 'question') value = 'Haceme una pregunta'
     if (type === 'poll') value = '¿Qué preferís?'
     if (type === 'text') value = 'Escribí algo…'
-    const item = { id: crypto.randomUUID(), type, value, x: 50, y: 48, scale: 1, rotation: 0, color, ...(place ? { place } : {}) }
+    const item = { id: crypto.randomUUID(), type, value, ...(type === 'poll' ? { options: ['Opción 1', 'Opción 2'] } : {}), x: 50, y: 48, scale: 1, rotation: 0, color, ...(place ? { place } : {}) }
     setStickers(items => [...items, item])
     setActiveId(item.id)
     setDraft(value)
@@ -340,7 +340,12 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
         </div>
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
-          <input value={draft} disabled={active.type === 'location'} onChange={event => { const value = event.target.value; const validNames = [...value.matchAll(/@([a-zA-Z0-9._]{1,30})/g)].map(match => match[1].toLowerCase()); setDraft(value); updateSticker(active.id, { value, mentions: (active.mentions || []).filter(person => validNames.includes(String(person.username).toLowerCase())) }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : 'Escribí @ para mencionar a alguien'}/>
+          {active.type === 'poll' ? <div className="zuno-story-interactive-editor">
+            <label>Pregunta de la encuesta</label>
+            <input value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id,{value:event.target.value}) }} maxLength={120} placeholder="Escribí tu pregunta"/>
+            {(active.options || ['Opción 1','Opción 2']).map((option,index) => <input key={index} value={option} maxLength={40} onChange={event => updateSticker(active.id,{options:(active.options || ['Opción 1','Opción 2']).map((item,i)=>i===index?event.target.value:item)})} placeholder={'Opción '+(index+1)} aria-label={'Opción '+(index+1)}/>)}
+          </div> : <input value={draft} disabled={active.type === 'location'} onChange={event => { const value = event.target.value; const validNames = [...value.matchAll(/@([a-zA-Z0-9._]{1,30})/g)].map(match => match[1].toLowerCase()); setDraft(value); updateSticker(active.id, { value, mentions: (active.mentions || []).filter(person => validNames.includes(String(person.username).toLowerCase())) }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : active.type === 'question' ? 'Escribí qué querés preguntar' : 'Escribí @ para mencionar a alguien'}/>}
+          {active.type === 'question' && <small className="zuno-story-interactive-hint">Tus seguidores podrán responder directamente desde esta historia.</small>}
           {(mentionLoading || mentionResults.length > 0) && <div className="zuno-story-mention-suggestions">{mentionLoading && <small>Buscando personas…</small>}{mentionResults.map(person => <button type="button" key={person.id} onClick={() => chooseMention(person)}><span className="zuno-story-mention-avatar">{person.avatar_url ? <img src={person.avatar_url} alt=""/> : (person.display_name || person.username || '?').slice(0,1).toUpperCase()}</span><span><strong>{person.display_name || person.username}</strong><small>@{person.username}</small></span></button>)}</div>}
           <div className="zuno-story-edit-controls">
             {COLORS.map(c => <button key={c} aria-label={'Color '+c} style={{background:c}} className={active.color===c?'active':''} onClick={() => updateSticker(active.id,{color:c})}/>)}
