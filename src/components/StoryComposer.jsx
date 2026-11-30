@@ -296,7 +296,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       return
     }
     const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
-    const payload = { version: 3, caption, music, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
+    const payload = { version: 3, caption, music, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
       const result = await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
       if (!result?.ok) setPublishError(result?.message || 'No se pudo publicar la historia. Revisá tu conexión e intentá nuevamente.')
