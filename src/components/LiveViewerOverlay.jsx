@@ -20,12 +20,19 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, status, e
         .select('id,interaction_type,body,created_at,author_id')
         .eq('stream_id', stream.id).order('created_at', { ascending: true }).limit(80)
       if (alive && !loadError) {
-        const rows = data || []\n        const ids = [...new Set(rows.filter(item => item.interaction_type === 'comment').map(item => item.author_id))]\n        const { data: people } = ids.length ? await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids) : { data: [] }\n        const byId = Object.fromEntries((people || []).map(person => [person.id, person]))\n        setComments(rows.filter(item => item.interaction_type === 'comment').map(item => ({ ...item, author: byId[item.author_id] })))
+        const rows = data || []
+        const ids = [...new Set(rows.filter(item => item.interaction_type === 'comment').map(item => item.author_id))]
+        const { data: people } = ids.length ? await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids) : { data: [] }
+        const byId = Object.fromEntries((people || []).map(person => [person.id, person]))
+        setComments(rows.filter(item => item.interaction_type === 'comment').map(item => ({ ...item, author: byId[item.author_id] })))
         setHearts((data || []).filter(item => item.interaction_type === 'heart').length)
       }
     }
     load()
-    const presence = supabase.channel('zuno-live-presence-' + stream.id, { config: { presence: { key: session.user.id } } })\n    presence.on('presence', { event: 'sync' }, () => { if (alive) setViewerCount(Object.keys(presence.presenceState()).length) })\n    presence.subscribe(async state => { if (state === 'SUBSCRIBED') await presence.track({ user_id: session.user.id, joined_at: new Date().toISOString() }) })\n    const channel = supabase.channel('zuno-live-interactions-' + stream.id)
+    const presence = supabase.channel('zuno-live-presence-' + stream.id, { config: { presence: { key: session.user.id } } })
+    presence.on('presence', { event: 'sync' }, () => { if (alive) setViewerCount(Object.keys(presence.presenceState()).length) })
+    presence.subscribe(async state => { if (state === 'SUBSCRIBED') await presence.track({ user_id: session.user.id, joined_at: new Date().toISOString() }) })
+    const channel = supabase.channel('zuno-live-interactions-' + stream.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'zuno_live_interactions', filter: 'stream_id=eq.' + stream.id }, payload => {
         const item = payload.new
         if (item.interaction_type === 'heart') setHearts(value => value + 1)
