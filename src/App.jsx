@@ -104,9 +104,9 @@ function formatApproxDistance(km) {
 }
 
 function getStoryHashtags(story) {
-  const values = (Array.isArray(story?.metadata?.stickers) ? story.metadata.stickers : []).filter(item => item?.type === 'hashtag').map(item => item.value || '')
-  const captionMatches = String(story?.caption || '').match(/#[\p{L}\p{N}_]+/gu) || []
-  return [...new Set([...values, ...captionMatches].map(value => { const match = String(value).match(/#[\p{L}\p{N}_]+/u); return match ? match[0].toLowerCase() : '' }).filter(Boolean))]
+  const stickerValues = (Array.isArray(story?.metadata?.stickers) ? story.metadata.stickers : []).filter(item => item?.type === 'hashtag').flatMap(item => String(item.value || '').match(/#[\p{L}\p{N}_]+/gu) || [])
+  const captionValues = String(story?.caption || '').match(/#[\p{L}\p{N}_]+/gu) || []
+  return [...new Set([...stickerValues, ...captionValues].map(value => value.toLocaleLowerCase('es-UY')))]
 }
 
 function ProfileAvatar({ person, className = '' }) {
@@ -1690,8 +1690,8 @@ export default function App() {
   }, [storyViewer?.id, storyViewer?.metadata, storyViewer?.user_id, session?.user?.id])
 
   async function openStoryHashtag(value) {
-    const match = String(value || '').match(/#[\p{L}\p{N}_]+/u)
-    const tag = match ? match[0].toLowerCase() : ''
+    const matches = [...String(value || '').matchAll(/#[\p{L}\p{N}_]+/gu)]
+    const tag = matches.length ? matches[matches.length - 1][0].toLocaleLowerCase('es-UY') : ''
     if (!tag) return
     if (!session?.user?.id) { setPeopleError('Iniciá sesión para explorar hashtags.'); return }
     setStoryPaused(true)
@@ -5075,7 +5075,7 @@ export default function App() {
               {item.type === 'poll' && result && <small className="story-poll-total">{result.total || 0} votos</small>}
               {item.type === 'poll' && storyViewer.user_id === session.user.id && (result?.voters || []).length > 0 && <div className="story-poll-voters">{result.voters.map(voter => <span key={voter.user_id}>@{voter.username} · {(item.options || [])[voter.option_index]}</span>)}</div>}
             </div>;
-            if (item.type === 'hashtag') return <button type="button" key={item.id} className="story-rendered-sticker story-hashtag-link" style={style} onClick={event => { event.stopPropagation(); openStoryHashtag(item.value) }}>{item.value}</button>;
+            if (item.type === 'hashtag') return <span key={item.id} className="story-rendered-sticker story-hashtag-group" style={style}>{(String(item.value || '').match(/#[\p{L}\p{N}_]+/gu) || [String(item.value || '')]).map((tag,index) => <button type="button" key={index} className="story-hashtag-link" onClick={event => { event.stopPropagation(); openStoryHashtag(event.currentTarget.textContent || tag) }}>{tag}</button>)}</span>;
             const mentions = item.mentions || [];
             const matches = [...String(item.value || '').matchAll(/@([a-zA-Z0-9._]{1,30})/g)];
             if (!mentions.length || !matches.length) return <span key={item.id} className="story-rendered-sticker" style={style}>{item.value}</span>;
@@ -5088,7 +5088,7 @@ export default function App() {
             });
             if (cursor < String(item.value).length) parts.push(String(item.value).slice(cursor));
             return <span key={item.id} className="story-rendered-sticker" style={style}>{parts}</span>;
-          })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{String(payload.caption).split(/(#[\p{L}\p{N}_]+)/gu).map((part,index) => part.startsWith('#') ? <button type="button" key={index} className="story-caption-hashtag" onClick={event => {event.stopPropagation();openStoryHashtag(part)}}>{part}</button> : part)}</p>}</> })()}
+          })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{String(payload.caption).split(/(#[\p{L}\p{N}_]+)/gu).map((part,index) => part.startsWith('#') ? <button type="button" key={index} className="story-caption-hashtag" onClick={event => {event.stopPropagation();openStoryHashtag(event.currentTarget.textContent || part)}}>{part}</button> : part)}</p>}</> })()}
           {storyViewer.metadata?.repost && <div className="story-repost-attribution">Compartida de @{storyViewer.metadata.repost.original_username || 'usuario'}</div>}
           {Array.isArray(storyViewer.metadata?.mentions) && storyViewer.metadata.mentions.some(person => person?.user_id === session.user.id) && storyViewer.user_id !== session.user.id && !storyViewer.archived_at && new Date(storyViewer.expires_at).getTime() > Date.now() && <button type="button" className="story-reshare-button" disabled={storyBusy || storyReshareBusy} onClick={() => reshareMentionedStory(storyViewer)}><ImagePlus size={17}/>{storyBusy || storyReshareBusy ? 'Preparando…' : 'Resubir a mi historia'}</button>}
           {storyMessage && <p className="story-feedback" role="status">{storyMessage}</p>}
