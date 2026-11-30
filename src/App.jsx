@@ -265,6 +265,7 @@ export default function App() {
   const [liveStreamsError, setLiveStreamsError] = useState('')
   const [livesSection, setLivesSection] = useState('all')
   const [mySavedLives, setMySavedLives] = useState([])
+  const [liveCardMenu, setLiveCardMenu] = useState(null)
   const [mySavedLivesLoading, setMySavedLivesLoading] = useState(false)
   const [liveArchiveMessage, setLiveArchiveMessage] = useState('')
   const [pendingLiveArchive, setPendingLiveArchive] = useState(null)
@@ -359,8 +360,8 @@ export default function App() {
     const loadSavedLives = async () => {
       setMySavedLivesLoading(true)
       const { data, error } = await supabase.from('zuno_live_streams')
-        .select('id,title,started_at,ended_at,recording_path')
-        .eq('host_id', session.user.id).eq('status', 'ended').eq('is_saved', true)
+        .select('id,title,started_at,ended_at,recording_path,is_archived')
+        .eq('host_id', session.user.id).eq('status', 'ended').eq('is_saved', true).eq('is_archived', livesSection === 'archived')
         .order('ended_at', { ascending: false }).limit(100)
       if (!active) return
       if (error) {
@@ -4758,6 +4759,27 @@ export default function App() {
     setShowLiveSavePrompt(false)
   }
 
+  async function updateSavedLiveArchive(item, archived) {
+    const { error } = await supabase.from('zuno_live_streams').update({ is_archived: archived }).eq('id', item.id).eq('host_id', session.user.id)
+    if (error) { setLiveArchiveMessage('No se pudo actualizar el Live: ' + error.message); return }
+    setMySavedLives(rows => rows.filter(row => row.id !== item.id))
+    setLiveCardMenu(null)
+    setLiveArchiveMessage(archived ? 'Live archivado correctamente.' : 'Live desarchivado correctamente.')
+  }
+
+  async function deleteSavedLive(item) {
+    if (!window.confirm('¿Eliminar definitivamente este Live guardado?')) return
+    if (item.recording_path) {
+      const { error: storageError } = await supabase.storage.from('zuno-live-recordings').remove([item.recording_path])
+      if (storageError) { setLiveArchiveMessage('No se pudo eliminar el video: ' + storageError.message); return }
+    }
+    const { error } = await supabase.from('zuno_live_streams').delete().eq('id', item.id).eq('host_id', session.user.id)
+    if (error) { setLiveArchiveMessage('No se pudo eliminar el Live: ' + error.message); return }
+    setMySavedLives(rows => rows.filter(row => row.id !== item.id))
+    setLiveCardMenu(null)
+    setLiveArchiveMessage('Live eliminado definitivamente.')
+  }
+
   async function endLiveBroadcast() {
     const current = liveBroadcast
     if (!current || liveBroadcastBusy) return
@@ -4805,6 +4827,7 @@ export default function App() {
         <div className="lives-subtabs" role="tablist" aria-label="Secciones de Lives">
           <button type="button" role="tab" aria-selected={livesSection==='all'} className={livesSection==='all'?'active':''} onClick={()=>setLivesSection('all')}>Todos los Lives <span>{liveStreams.length}</span></button>
           <button type="button" role="tab" aria-selected={livesSection==='mine'} className={livesSection==='mine'?'active':''} onClick={()=>setLivesSection('mine')}>Mis Lives <span>{mySavedLives.length}</span></button>
+          <button type="button" role="tab" aria-selected={livesSection==='archived'} className={livesSection==='archived'?'active':''} onClick={()=>setLivesSection('archived')}>Lives archivados <span>{mySavedLives.length}</span></button>
         </div>
         {liveArchiveMessage && <div className="notice error" role="alert">{liveArchiveMessage}</div>}
         {livesSection==='all' ? <>
@@ -4815,9 +4838,9 @@ export default function App() {
                 <span className="live-stream-host"><ProfileAvatar person={stream.host || {display_name:'Usuario'}}/><span><strong>{stream.host?.display_name || stream.host?.username || 'Usuario de ZUNO'}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span><ChevronRight size={18}/></span>
               </button>)}</div>
             : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p></div>}
-        </> : mySavedLivesLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Cargando tus Lives guardados…</strong></div>
-          : mySavedLives.length ? <div className="lives-grid">{mySavedLives.map(item=><button type="button" className="live-stream-card saved-live-card" key={item.id} onClick={()=>setSelectedArchivedLive(item)}><span className="live-stream-cover"><span className="live-stream-cover-mark"><Archive size={34}/></span><span className="live-stream-badge saved-live-badge">GUARDADO</span></span><span className="live-stream-host"><span><strong>{item.title || 'Mi Live'}</strong><small>{item.ended_at ? new Date(item.ended_at).toLocaleString() : 'Transmisión guardada'}</small></span><ChevronRight size={18}/></span></button>)}</div>
-          : <div className="lives-empty"><span className="lives-empty-icon"><Archive size={30}/></span><strong>Todavía no guardaste ningún Live</strong><p>Cuando termines una transmisión, vas a poder guardar el video con sus comentarios y reacciones.</p></div>}
+        </> : mySavedLivesLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Cargando tus Lives…</strong></div>
+          : mySavedLives.length ? <div className="lives-grid">{mySavedLives.map(item=><div className="live-stream-card saved-live-card" key={item.id}><button type="button" className="saved-live-open" onClick={()=>setSelectedArchivedLive(item)}><span className="live-stream-cover"><span className="live-stream-cover-mark"><Archive size={34}/></span><span className="live-stream-badge saved-live-badge">{livesSection==='archived'?'ARCHIVADO':'GUARDADO'}</span></span><span className="live-stream-host"><span><strong>{item.title || 'Mi Live'}</strong><small>{item.ended_at ? new Date(item.ended_at).toLocaleString() : 'Transmisión guardada'}</small></span><ChevronRight size={18}/></span></button><div className="saved-live-menu-wrap"><button type="button" className="saved-live-menu-trigger" aria-label="Opciones del Live" onClick={()=>setLiveCardMenu(liveCardMenu===item.id?null:item.id)}><MoreHorizontal size={20}/></button>{liveCardMenu===item.id && <div className="saved-live-menu">{livesSection==='archived' ? <button type="button" onClick={()=>updateSavedLiveArchive(item,false)}><ArchiveRestore size={16}/> Desarchivar Live</button> : <><button type="button" onClick={()=>updateSavedLiveArchive(item,true)}><Archive size={16}/> Archivar Live</button><button type="button" className="danger" onClick={()=>deleteSavedLive(item)}><Trash2 size={16}/> Eliminar Live</button></>}</div>}</div></div>)}</div>
+          : <div className="lives-empty"><span className="lives-empty-icon"><Archive size={30}/></span><strong>{livesSection==='archived'?'No tenés Lives archivados':'Todavía no guardaste ningún Live'}</strong><p>{livesSection==='archived'?'Los Lives que archives aparecerán acá.':'Cuando termines una transmisión, vas a poder guardar el video con sus comentarios y reacciones.'}</p></div>}
       </section>
       {selectedLiveStream && <LiveViewerOverlay stream={selectedLiveStream} session={session} mediaRef={liveViewerMediaRef} status={liveViewerStatus} error={liveViewerError} onClose={()=>setSelectedLiveStream(null)} supabase={supabase}/>}
       {selectedArchivedLive && <div className="zuno-modal-backdrop lives-broadcast-backdrop live-viewer-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget){setSelectedArchivedLive(null);setShowArchivedReactions(false)}}}><section className="zuno-modal lives-broadcast-modal archived-live-modal" role="dialog" aria-modal="true" aria-label="Live guardado"><div className="zuno-modal-heading"><div><h2>{selectedArchivedLive.title || 'Mi Live'}</h2><p>Tu transmisión guardada</p></div><button type="button" className="logout-btn" onClick={()=>{setSelectedArchivedLive(null);setShowArchivedReactions(false)}} aria-label="Cerrar"><X size={18}/></button></div>{selectedArchivedLive.recordingUrl ? <video className="archived-live-video" controls playsInline src={selectedArchivedLive.recordingUrl}/> : <div className="notice error">No se pudo abrir el video guardado.</div>}<div className="archived-live-stats"><span><Heart size={15}/> {archivedLiveInteractions.filter(item=>item.interaction_type==='heart').length} reacciones</span><span><MessageCircle size={15}/> {archivedLiveInteractions.filter(item=>item.interaction_type==='comment').length} comentarios</span></div><button type="button" className="archived-reactions-trigger" onClick={()=>setShowArchivedReactions(true)}><Heart size={16} fill="currentColor"/> Ver quiénes reaccionaron <span>{archivedLiveInteractions.filter(item=>item.interaction_type==='heart').length}</span></button><div className="archived-live-comments">{archivedLiveInteractions.filter(item=>item.interaction_type==='comment').map(item=><p key={item.id}><strong>{item.author?.display_name || item.author?.username || 'Usuario'}</strong><span>{item.body}</span><small>{new Date(item.created_at).toLocaleTimeString()}</small></p>)}</div></section></div>}{showArchivedReactions && selectedArchivedLive && <div className="zuno-modal-backdrop archived-reactions-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowArchivedReactions(false)}}><section className="zuno-modal archived-reactions-modal" role="dialog" aria-modal="true" aria-label="Quiénes reaccionaron"><div className="zuno-modal-heading"><div><h2>Reacciones del Live</h2><p>Personas que enviaron corazones</p></div><button type="button" className="logout-btn" onClick={()=>setShowArchivedReactions(false)} aria-label="Cerrar"><X size={18}/></button></div>{(()=>{const totals=Object.values(archivedLiveInteractions.filter(item=>item.interaction_type==='heart').reduce((acc,item)=>{const key=item.author_id;acc[key]??={author:item.author,count:0};acc[key].count+=1;return acc},{}));return totals.length? <div className="archived-reactions-list">{totals.sort((x,y)=>y.count-x.count).map((entry,index)=><div className="archived-reaction-row" key={entry.author?.id || index}><ProfileAvatar person={entry.author || {display_name:'Usuario'}}/><span className="archived-reaction-name"><strong>{entry.author?.display_name || entry.author?.username || 'Usuario'}</strong><small>@{entry.author?.username || 'usuario'}</small></span><span className="archived-reaction-total"><Heart size={17} fill="currentColor"/> {entry.count}</span></div>)}</div>:<div className="lives-empty"><Heart size={26}/><strong>Todavía no hay reacciones</strong><p>Cuando alguien envíe un corazón, aparecerá acá.</p></div>})()}</section></div>}
