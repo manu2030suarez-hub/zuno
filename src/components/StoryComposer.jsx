@@ -138,7 +138,7 @@ export default function StoryComposer({ onPublish, onClose, busy = false }) {
           endpoint = 'https://photon.komoot.io/reverse'
           params.set('radius', '5')
           params.set('distance_sort', 'true')
-          ;['amenity', 'leisure', 'tourism', 'historic', 'shop'].forEach(tag => params.append('osm_tag', tag))
+          ;['amenity', 'leisure', 'tourism', 'historic', 'shop', 'place', 'natural'].forEach(tag => params.append('osm_tag', tag))
         } else {
           setLocationResults([])
           setLocationLoading(false)
