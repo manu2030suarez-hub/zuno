@@ -2,7 +2,7 @@ name: Deploy ZUNO to GitHub Pages
 
 on:
   push:
-    branches: ['main', 'feature/livekit-host-broadcast', 'feature/instagram-style-story-editor']
+    branches: ['main', 'feature/livekit-host-broadcast', 'feature/instagram-style-story-editor', 'fix/story-publish-location-layer']
   workflow_dispatch:
 
 permissions:
