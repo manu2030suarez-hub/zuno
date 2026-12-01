@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Heart, MessageCircle, Send, Bookmark, Plus, X, Volume2, VolumeX, Film, LoaderCircle, Compass, MessageCircle, Video, MapPin } from 'lucide-react'
+import { Heart, MessageCircle, Send, Bookmark, Plus, X, Volume2, VolumeX, Film, LoaderCircle, Compass, Video, MapPin } from 'lucide-react'
 
 const BUCKET = 'zuno-reels'
 export default function ReelsScreen({ supabase, user, profile, onBack, onNavigate }) {
