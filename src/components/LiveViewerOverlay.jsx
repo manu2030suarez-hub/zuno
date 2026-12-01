@@ -236,23 +236,34 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     let active = true
     const loadRequests = async () => {
       if (!isHost) {
-        const { data } = await supabase.from('zuno_live_guest_invites')
+        let result = await supabase.from('zuno_live_guest_invites')
           .select('id,status,host_muted').eq('stream_id', stream.id).eq('guest_id', session.user.id)
           .in('status', ['requested','accepted','rejected','cancelled']).order('created_at',{ascending:false}).limit(1)
-        if (active) { setRequestState(data?.[0] || null); setHostMuted(!!data?.[0]?.host_muted) }
+        // Compatibilidad: si la migración de moderación aún no se ejecutó, no bloquear la aceptación del Live.
+        if (result.error && /host_muted|column/i.test(result.error.message || '')) {
+          result = await supabase.from('zuno_live_guest_invites')
+            .select('id,status').eq('stream_id', stream.id).eq('guest_id', session.user.id)
+            .in('status', ['requested','accepted','rejected','cancelled']).order('created_at',{ascending:false}).limit(1)
+        }
+        if (active) { setRequestState(result.data?.[0] || null); setHostMuted(!!result.data?.[0]?.host_muted) }
         return
       }
       const { data } = await supabase.from('zuno_live_guest_invites')
         .select('id,guest_id,status,created_at').eq('stream_id', stream.id)
         .eq('host_id', session.user.id).eq('status','requested').order('created_at',{ascending:true})
       if (!active) return
-      const rows = data || []
+      // Una sola solicitud visible por cuenta, incluso si quedaron registros duplicados de intentos anteriores.
+      const latestByGuest = new Map()
+      for (const row of data || []) {
+        const current = latestByGuest.get(row.guest_id)
+        if (!current || new Date(row.created_at).getTime() > new Date(current.created_at).getTime()) latestByGuest.set(row.guest_id, row)
+      }
+      const rows = [...latestByGuest.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at))
       const ids = rows.map(row=>row.guest_id)
       const { data: people } = ids.length ? await supabase.from('profiles')
         .select('id,display_name,username,avatar_url').in('id',ids) : {data:[]}
       const byId = Object.fromEntries((people||[]).map(person=>[person.id,person]))
       setGuestRequests(rows.map(row=>({...row,person:byId[row.guest_id]})))
-      if (rows.length) setInviteOpen(true)
     }
     loadRequests()
     const channel = supabase.channel('zuno-live-guest-requests-'+stream.id+'-'+session.user.id)
@@ -358,7 +369,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       <button type="button" onClick={sendHeart} aria-label="Enviar corazón"><Heart size={27}/></button>
       <button type="button" onClick={shareLive} aria-label="Compartir Live"><Share2 size={22}/></button>
       <button type="button" onClick={()=>setNotice('Los regalos de ZUNO se habilitarán con el sistema de monedas.')} aria-label="Regalos"><Gift size={22}/></button>
-      <button type="button" onClick={()=>isHost ? setInviteOpen(true) : requestToJoin()} aria-label={isHost?'Ver solicitudes para unirse':'Solicitar unirme al Live'} disabled={!isHost && requestBusy}><UserPlus size={22}/></button>
+      <button type="button" className="zuno-live-invite-trigger" onClick={()=>isHost ? setInviteOpen(true) : requestToJoin()} aria-label={isHost?'Ver solicitudes para unirse':'Solicitar unirme al Live'} disabled={!isHost && requestBusy}><UserPlus size={22}/>{isHost && guestRequests.length > 0 && <span className="zuno-live-invite-count">{guestRequests.length > 99 ? '99+' : guestRequests.length}</span>}</button>
       <button type="button" onClick={()=>setNotice('La sección de preguntas está en preparación.')} aria-label="Preguntas"><HelpCircle size={22}/></button>
     </div>
     <section className="zuno-live-chat-panel">
