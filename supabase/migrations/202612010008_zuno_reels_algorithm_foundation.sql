@@ -144,7 +144,12 @@ create policy "Members can like reels as themselves"
 on public.zuno_reel_likes for insert to authenticated
 with check (user_id = auth.uid() and exists (select 1 from public.zuno_reels r
   where r.id = reel_id and r.status = 'published'
-    and not public.zuno_is_blocked_between(auth.uid(), r.user_id)));
+    and not public.zuno_is_blocked_between(auth.uid(), r.user_id)
+    and (r.visibility = 'public' or r.user_id = auth.uid() or (r.visibility = 'connections' and exists (
+      select 1 from public.connection_requests cr where cr.status = 'accepted'
+        and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+          or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+    )))));
 drop policy if exists "Members can remove their own reel likes" on public.zuno_reel_likes;
 create policy "Members can remove their own reel likes"
 on public.zuno_reel_likes for delete to authenticated
@@ -153,13 +158,24 @@ using (user_id = auth.uid());
 drop policy if exists "Members can view comments on visible reels" on public.zuno_reel_comments;
 create policy "Members can view comments on visible reels"
 on public.zuno_reel_comments for select to authenticated
-using (exists (select 1 from public.zuno_reels r where r.id = reel_id));
+using (exists (select 1 from public.zuno_reels r where r.id = reel_id and r.status = 'published'
+  and not public.zuno_is_blocked_between(auth.uid(), r.user_id)
+    and (r.visibility = 'public' or r.user_id = auth.uid() or (r.visibility = 'connections' and exists (
+      select 1 from public.connection_requests cr where cr.status = 'accepted'
+        and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+          or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+    )))));
 drop policy if exists "Members can comment as themselves" on public.zuno_reel_comments;
 create policy "Members can comment as themselves"
 on public.zuno_reel_comments for insert to authenticated
 with check (user_id = auth.uid() and exists (select 1 from public.zuno_reels r
   where r.id = reel_id and r.status = 'published' and r.allow_comments
-    and not public.zuno_is_blocked_between(auth.uid(), r.user_id)));
+    and not public.zuno_is_blocked_between(auth.uid(), r.user_id)
+    and (r.visibility = 'public' or r.user_id = auth.uid() or (r.visibility = 'connections' and exists (
+      select 1 from public.connection_requests cr where cr.status = 'accepted'
+        and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+          or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+    )))));
 drop policy if exists "Members can edit their own reel comments" on public.zuno_reel_comments;
 create policy "Members can edit their own reel comments"
 on public.zuno_reel_comments for update to authenticated
