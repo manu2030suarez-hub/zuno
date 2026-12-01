@@ -17,21 +17,21 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       if(rankError)throw rankError
       const ids=(ranked||[]).map(x=>x.reel_id)
       if(!ids.length){setItems([]);return}
-      const {data:rows,error:rowError}=await supabase.from('zuno_reels').select('id,user_id,video_path,cover_path,caption,hashtags,duration_seconds,visibility,allow_comments,published_at').in('id',ids).eq('status','published')
+      const {data:rows,error:rowError}=await supabase.from('zuno_reels').select('id,user_id,creator_bot_id,video_path,cover_path,caption,hashtags,duration_seconds,visibility,allow_comments,published_at').in('id',ids).eq('status','published')
       if(rowError)throw rowError
       const ordered=ids.map(id=>(rows||[]).find(x=>x.id===id)).filter(Boolean)
-      const creatorIds=[...new Set(ordered.map(x=>x.user_id))]
+      const creatorIds=[...new Set(ordered.filter(x=>!x.creator_bot_id).map(x=>x.user_id))],botIds=[...new Set(ordered.map(x=>x.creator_bot_id).filter(Boolean))]
       const [{data:creators},media]=await Promise.all([
         supabase.from('profiles').select('id,username,display_name,avatar_url').in('id',creatorIds),
         Promise.all(ordered.map(async x=>{const [{data:v},{data:c}]=await Promise.all([supabase.storage.from(BUCKET).createSignedUrl(x.video_path,3600),x.cover_path?supabase.storage.from(BUCKET).createSignedUrl(x.cover_path,3600):Promise.resolve({data:null})]);return [x.id,{videoUrl:v?.signedUrl||'',coverUrl:c?.signedUrl||''}]}))
       ])
-      const people=Object.fromEntries((creators||[]).map(x=>[x.id,x])),assets=Object.fromEntries(media)
+      const people=Object.fromEntries((creators||[]).map(x=>[x.id,x])),botPeople=Object.fromEntries((bots||[]).map(x=>[x.id,{...x,username:x.slug,is_bot:true}])),assets=Object.fromEntries(media)
       const [{data:likes},{data:saves}]=await Promise.all([
         supabase.from('zuno_reel_likes').select('reel_id').eq('user_id',user.id).in('reel_id',ids),
         supabase.from('zuno_reel_saves').select('reel_id').eq('user_id',user.id).in('reel_id',ids)
       ])
       const liked=new Set((likes||[]).map(x=>x.reel_id)),saved=new Set((saves||[]).map(x=>x.reel_id))
-      setItems(ordered.map(x=>({...x,creator:people[x.user_id]||{},...(assets[x.id]||{}),liked:liked.has(x.id),saved:saved.has(x.id)})))
+      setItems(ordered.map(x=>({...x,creator:(x.creator_bot_id?botPeople[x.creator_bot_id]:people[x.user_id])||{},...(assets[x.id]||{}),liked:liked.has(x.id),saved:saved.has(x.id)})))
     }catch(e){setError(e?.message||'No se pudo cargar Reels.')}finally{setLoading(false)}
   },[supabase,user?.id])
   useEffect(()=>{load()},[load])
