@@ -51,8 +51,17 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       if (element.parentNode === container) element.remove()
     })
     const handleGuestDisconnected = async participant => {
-      const guestId = String(participant?.identity || '').replace(/^u_/, '')
+      const identity = participant?.identity || ''
+      const guestId = String(identity).replace(/^u_/, '')
       if (!guestId) return
+      // LiveKit puede no disparar trackUnsubscribed en todos los cierres abruptos:
+      // retirar expresamente todas las pistas del invitado evita conservar la cuadrícula dividida.
+      container.querySelectorAll('[data-live-participant="' + identity + '"]').forEach(element => {
+        try { element.pause?.() } catch {}
+        element.remove()
+      })
+      setGuestParticipants(current => current.filter(item => item.identity !== identity))
+      setGuestMenuOpen(current => current === identity ? '' : current)
       const { data: person } = await supabase.from('profiles').select('display_name,username').eq('id', guestId).maybeSingle()
       const name = person?.display_name || person?.username || 'Un participante'
       setNotice(name + ' se desconectó del Live.')
