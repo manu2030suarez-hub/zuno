@@ -253,6 +253,10 @@ export default function App() {
   const [adminBotsError, setAdminBotsError] = useState('')
   const [adminBotsFeedback, setAdminBotsFeedback] = useState('')
   const [adminBotEditor, setAdminBotEditor] = useState(null)
+  const [adminBotReelFile, setAdminBotReelFile] = useState(null)
+  const [adminBotReelCaption, setAdminBotReelCaption] = useState('')
+  const [adminBotReelBusy, setAdminBotReelBusy] = useState(false)
+  const [adminBotReelFeedback, setAdminBotReelFeedback] = useState('')
   const [botLocationPickerOpen, setBotLocationPickerOpen] = useState(false)
   const [botLocationDraft, setBotLocationDraft] = useState(null)
   const botLocationMapContainerRef = useRef(null)
@@ -674,6 +678,35 @@ export default function App() {
     })
   }
 
+  async function publishAdminBotReel() {
+    const bot = adminBotEditor, file = adminBotReelFile
+    if (!bot?.id || !session?.user?.id || !adminAuthorized || !file || adminBotReelBusy) return
+    if (!file.type.startsWith('video/')) { setAdminBotReelFeedback('Elegí un archivo de video.'); return }
+    if (file.size > 50 * 1024 * 1024) { setAdminBotReelFeedback('El video no puede superar 50 MB.'); return }
+    setAdminBotReelBusy(true); setAdminBotReelFeedback('')
+    let uploadedPath = ''
+    try {
+      const objectUrl = URL.createObjectURL(file)
+      let duration = 0
+      try {
+        const probe = document.createElement('video')
+        duration = await new Promise((resolve,reject) => { probe.preload='metadata'; probe.onloadedmetadata=()=>resolve(probe.duration); probe.onerror=()=>reject(new Error('No pudimos leer la duración del video.')); probe.src=objectUrl })
+      } finally { URL.revokeObjectURL(objectUrl) }
+      if (!Number.isFinite(duration) || duration <= 0 || duration > 180) throw new Error('Para Reels, el video debe durar entre 1 segundo y 3 minutos.')
+      const extension = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g,'') || 'mp4'
+      uploadedPath = session.user.id + '/bots/' + bot.id + '/' + crypto.randomUUID() + '.' + extension
+      const { error: uploadError } = await supabase.storage.from('zuno-reels').upload(uploadedPath,file,{contentType:file.type,upsert:false})
+      if (uploadError) throw uploadError
+      const hashtags = [...new Set((adminBotReelCaption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(tag=>tag.slice(1).toLowerCase()))]
+      const { error: insertError } = await supabase.from('zuno_reels').insert({ user_id:session.user.id,creator_bot_id:bot.id,video_path:uploadedPath,caption:adminBotReelCaption.trim(),hashtags,duration_seconds:Number(duration.toFixed(2)),visibility:'public',status:'published',published_at:new Date().toISOString() })
+      if (insertError) throw insertError
+      setAdminBotReelFile(null); setAdminBotReelCaption('')
+      setAdminBotReelFeedback('¡Reel publicado! Aparecerá en Reels con el nombre y la foto de '+bot.display_name+'.')
+    } catch (error) {
+      if (uploadedPath) await supabase.storage.from('zuno-reels').remove([uploadedPath]).catch(()=>{})
+      setAdminBotReelFeedback(error?.message || 'No se pudo publicar el Reel.')
+    } finally { setAdminBotReelBusy(false) }
+  }
   async function saveAdminBot(event) {
     event.preventDefault()
     if (!adminBotEditor) return
@@ -5461,6 +5494,14 @@ export default function App() {
                   ].map(([key,label])=><label className="admin-communication-field" key={key}>{label}<input type={key.includes('minutes')||key.includes('seconds')?'number':'text'} min="0" value={adminBotEditor[key]??''} onChange={event=>setAdminBotEditor(current=>({...current,[key]:event.target.value}))}/></label>)}</div>
                   <label className="admin-platform-toggle"><span><strong>Visible en Explorar</strong><small>Desactivá el bot sin eliminar su perfil ni su historial.</small></span><input type="checkbox" checked={!!adminBotEditor.is_active} onChange={event=>setAdminBotEditor(current=>({...current,is_active:event.target.checked}))}/></label>
                 </section>
+                {adminBotEditor.id && <section className="admin-platform-settings-card admin-bot-reel-publisher">
+                  <div className="admin-platform-settings-card-heading"><span><Film size={19}/></span><div><h3>Publicar un Reel como {adminBotEditor.display_name}</h3><p>El video aparecerá en Reels con el nombre y la foto de este bot, no con tu perfil de administrador.</p></div></div>
+                  <label className="admin-communication-field">Video (máximo 50 MB y 3 minutos)<input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={event=>{setAdminBotReelFile(event.target.files?.[0]||null);setAdminBotReelFeedback('')}}/></label>
+                  {adminBotReelFile && <div className="admin-bot-reel-file"><Video size={18}/><span>{adminBotReelFile.name} · {(adminBotReelFile.size/1024/1024).toFixed(1)} MB</span><button type="button" className="admin-user-back" onClick={()=>setAdminBotReelFile(null)}>Quitar</button></div>}
+                  <label className="admin-communication-field">Descripción y hashtags<textarea rows={3} maxLength={2200} value={adminBotReelCaption} onChange={event=>setAdminBotReelCaption(event.target.value)} placeholder="¿Qué quiere compartir este bot? #zuno"/></label>
+                  {adminBotReelFeedback && <p className="admin-communication-success">{adminBotReelFeedback}</p>}
+                  <div className="admin-communication-footer"><small>Se publicará como contenido público de ZUNO.</small><button type="button" disabled={!adminBotReelFile||adminBotReelBusy} onClick={publishAdminBotReel}>{adminBotReelBusy?'Publicando...':'Subir Reel por este bot'}</button></div>
+                </section>}
                 <div className="admin-communication-footer"><small>Los cambios se guardan de forma segura en Supabase.</small><button type="submit" disabled={adminBotsSaving}>{adminBotsSaving?'Guardando...':'Guardar bot'}</button></div>
               </form> : adminBots.length ? <div className="admin-bot-list">{adminBots.map(bot=><article className="admin-bot-row" key={bot.id}><div className="admin-bot-avatar">{bot.avatar_url?<img src={bot.avatar_url} alt=""/>:<UserRound size={22}/>}</div><div className="admin-bot-copy"><strong>{bot.display_name} · {bot.age}</strong><small>{[bot.city,bot.country,bot.bot_role].filter(Boolean).join(' · ')}</small><span>{bot.is_active?'Activo en Explorar':'Desactivado'} · {bot.can_initiate?'Puede iniciar chats':'Solo responde'} · {bot.can_send_taps?'Puede mandar taps':'Sin taps'}</span></div><button type="button" className="admin-refresh" onClick={()=>setAdminBotEditor({...bot,difficulty:bot.difficulty||'normal',sexual_intensity:bot.sexual_intensity||'normal',online_frequency:bot.online_frequency??70,persona:bot.persona||{personality:'',speaking_style:'',backstory:'',system_prompt:'',safety_rules:[]}})}>Editar</button><button type="button" className="admin-user-back" onClick={()=>deleteAdminBot(bot)} aria-label={'Eliminar '+bot.display_name}><Trash2 size={16}/></button></article>)}</div> : <div className="admin-users-empty"><Sparkles size={24}/><strong>Todavía no hay bots</strong><span>Creá el primer personaje virtual de ZUNO.</span></div>}
             </section> : adminSection==='settings' ? <section className="admin-moderation-workspace admin-platform-settings">
