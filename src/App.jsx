@@ -990,6 +990,7 @@ export default function App() {
   const [showStoryViewers, setShowStoryViewers] = useState(false)
   const [storyBusy, setStoryBusy] = useState(false)
   const [storyReshareBusy, setStoryReshareBusy] = useState(false)
+  const [storyReshareDraft, setStoryReshareDraft] = useState(null)
   const [storyComposerOpen, setStoryComposerOpen] = useState(false)
   const [storyMessage, setStoryMessage] = useState('')
   const [storyStickerResults, setStoryStickerResults] = useState({})
@@ -2305,20 +2306,20 @@ export default function App() {
     if (!story || storyBusy || storyReshareBusy || !session?.user?.id) return
     const mentions = Array.isArray(story.metadata?.mentions) ? story.metadata.mentions : []
     if (!mentions.some(person => person?.user_id === session.user.id)) return
-    if (!story.expires_at || new Date(story.expires_at).getTime() <= Date.now()) { setStoryMessage('Esta historia ya venció y no se puede republicar.'); return }
-    setStoryReshareBusy(true); setStoryMessage('Preparando la historia para republicar…')
+    if (!story.expires_at || new Date(story.expires_at).getTime() <= Date.now()) { setStoryMessage('Esta historia ya venció y no se puede compartir.'); return }
+    setStoryReshareBusy(true); setStoryMessage('Preparando el editor…')
     try {
       const { data: blob, error } = await supabase.storage.from('zuno-stories').download(story.media_path)
-      if (error || !blob) throw new Error(error?.message || 'No pudimos descargar la historia original.')
+      if (error || !blob) throw new Error(error?.message || 'No pudimos cargar la historia original.')
       const mediaType = blob.type || (story.media_type === 'video' ? 'video/mp4' : 'image/jpeg')
       const extension = mediaType.includes('webm') ? 'webm' : mediaType.includes('quicktime') ? 'mov' : mediaType.includes('png') ? 'png' : mediaType.includes('webp') ? 'webp' : mediaType.startsWith('video/') ? 'mp4' : 'jpg'
-      const file = new File([blob], 'zuno-story-reshare.' + extension, { type: mediaType })
-      const source = story.metadata || {}
-      const payload = { version: 3, caption: story.caption || '', music: source.music || null, stickers: Array.isArray(source.stickers) ? source.stickers : [], drawings: Array.isArray(source.drawings) ? source.drawings : [], mentions: [], repost: { story_id: story.id, original_user_id: story.user_id, original_username: story.owner?.username || '', original_display_name: story.owner?.display_name || 'Usuario ZUNO' } }
-      const result = await uploadStory(file, 'zuno_story_v1:' + JSON.stringify(payload))
-      if (!result?.ok) throw new Error(result?.message || 'No se pudo republicar la historia.')
-      setStoryViewer(null); setStoryQueue([]); setStoryMessage('¡La historia se compartió en tu perfil!')
-    } catch (error) { setStoryMessage(error?.message || 'No se pudo republicar la historia.') }
+      const file = new File([blob], 'zuno-story-compartida.' + extension, { type: mediaType })
+      setStoryReshareDraft({
+        file,
+        repost: { story_id: story.id, original_user_id: story.user_id, original_username: story.owner?.username || '', original_display_name: story.owner?.display_name || 'Usuario ZUNO' }
+      })
+      setStoryViewer(null); setStoryQueue([]); setStoryComposerOpen(true); setStoryMessage('')
+    } catch (error) { setStoryMessage(error?.message || 'No se pudo preparar la historia.') }
     finally { setStoryReshareBusy(false) }
   }
 
@@ -5339,7 +5340,7 @@ export default function App() {
 
           </div>
           {storyMessage && <p className="story-feedback">{storyMessage}</p>}
-          {storyComposerOpen && <StoryComposer onClose={() => setStoryComposerOpen(false)} onPublish={uploadStory} onSearchUsers={searchStoryMentionUsers} busy={storyBusy}/>}
+          {storyComposerOpen && <StoryComposer initialDraft={storyReshareDraft} onClose={() => { setStoryComposerOpen(false); setStoryReshareDraft(null) }} onPublish={uploadStory} onSearchUsers={searchStoryMentionUsers} busy={storyBusy}/>}  onPublish={uploadStory} onSearchUsers={searchStoryMentionUsers} busy={storyBusy}/>}
         </section>
         </>
       )}
