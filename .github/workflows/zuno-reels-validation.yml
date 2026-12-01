@@ -1,6 +1,14 @@
 name: ZUNO Reels validation
 
 on:
+  push:
+    branches: [feature/zuno-reels-algorithm]
+    paths:
+      - 'src/**'
+      - 'supabase/migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/zuno-reels-validation.yml'
   pull_request:
     branches: [main]
     paths:
