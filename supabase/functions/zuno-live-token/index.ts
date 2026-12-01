@@ -41,14 +41,14 @@ Deno.serve(async (request: Request) => {
     const user = userData?.user;
     if (authError || !user) return jsonResponse(401, { error: "La sesión no es válida. Volvé a iniciar sesión." });
 
-    let body: { streamId?: unknown; role?: unknown };
+    let body: { streamId?: unknown; role?: unknown; inviteId?: unknown };
     try { body = await request.json(); } catch { return jsonResponse(400, { error: "Solicitud inválida." }); }
     const streamId = typeof body.streamId === "string" ? body.streamId : "";
     const role = body.role;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(streamId)) {
       return jsonResponse(400, { error: "Transmisión inválida." });
     }
-    if (role !== "host" && role !== "viewer") return jsonResponse(400, { error: "Rol de transmisión inválido." });
+    if (role !== "host" && role !== "viewer" && role !== "guest") return jsonResponse(400, { error: "Rol de transmisión inválido." });
 
     const { data: stream, error: streamError } = await supabase
       .from("zuno_live_streams")
@@ -72,7 +72,7 @@ Deno.serve(async (request: Request) => {
     token.addGrant({
       roomJoin: true,
       room: stream.room_name,
-      canPublish: role === "host",
+      canPublish: role === "host" || role === "guest",
       canSubscribe: true,
       canPublishData: false,
     });
