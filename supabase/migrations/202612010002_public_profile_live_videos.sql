@@ -27,3 +27,7 @@ create policy "Users can read own or public ZUNO live recordings"
   );
 
 grant select, update on public.zuno_live_streams to authenticated;
+
+
+-- By default, a saved recording is visible on its owner's profile unless they hide it.
+alter table public.zuno_live_streams alter column is_public set default true;
