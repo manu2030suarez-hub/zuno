@@ -95,14 +95,14 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       const [{ data }, { data: invites }] = await Promise.all([
         supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids),
         isHost
-          ? supabase.from('zuno_live_guest_invites').select('guest_id,host_muted').eq('stream_id', stream.id).eq('host_id', session.user.id).eq('status', 'accepted').in('guest_id', ids)
+          ? supabase.from('zuno_live_guest_invites').select('id,guest_id,host_muted').eq('stream_id', stream.id).eq('host_id', session.user.id).eq('status', 'accepted').in('guest_id', ids)
           : Promise.resolve({ data: [] })
       ])
       const byId = Object.fromEntries((data || []).map(p => [p.id, p]))
-      const mutedById = Object.fromEntries((invites || []).map(item => [item.guest_id, item.host_muted]))
+      const inviteById = Object.fromEntries((invites || []).map(item => [item.guest_id, item]))
       setGuestParticipants(participants.map(p => {
         const id = String(p.identity || '').replace(/^u_/, '')
-        return { id, identity: p.identity, person: byId[id] || {}, host_muted: !!mutedById[id] }
+        return { id, identity: p.identity, person: byId[id] || {}, invite_id: inviteById[id]?.id || null, host_muted: !!inviteById[id]?.host_muted }
       }))
     }
     sync()
@@ -152,15 +152,26 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
 
   const moderateGuest = async (guest, action) => {
     const nextMuted = !guest.host_muted
-    const update = action === 'kick'
-      ? { status: 'cancelled', responded_at: new Date().toISOString() }
-      : { host_muted: nextMuted }
-    const { error } = await supabase.from('zuno_live_guest_invites').update(update)
+    if (action === 'kick') {
+      if (!guest.invite_id) { setNotice('No se encontró la invitación activa de este participante.'); setGuestMenuOpen(''); return }
+      const { data: kicked, error } = await supabase.rpc('zuno_kick_live_guest', { p_invite_id: guest.invite_id })
+      if (error) setNotice('No se pudo expulsar al participante: ' + error.message)
+      else if (!kicked) setNotice('Este participante ya no estaba conectado al Live.')
+      else {
+        const root = localVideoRef?.current?.parentElement
+        root?.querySelectorAll('[data-live-participant="' + guest.identity + '"]').forEach(element => { try { element.pause?.() } catch {}; element.remove() })
+        setGuestParticipants(rows => rows.filter(row => row.id !== guest.id))
+        setNotice('Participante expulsado de la transmisión.')
+      }
+      setGuestMenuOpen('')
+      return
+    }
+    const { error } = await supabase.from('zuno_live_guest_invites').update({ host_muted: nextMuted })
       .eq('stream_id', stream.id).eq('host_id', session.user.id).eq('guest_id', guest.id).eq('status', 'accepted')
     if (error) setNotice(error.message)
     else {
-      if (action === 'mute') setGuestParticipants(rows => rows.map(row => row.id === guest.id ? { ...row, host_muted: nextMuted } : row))
-      setNotice(action === 'kick' ? 'Participante expulsado de la transmisión.' : (nextMuted ? 'Audio silenciado para todos.' : 'Audio reactivado para todos.'))
+      setGuestParticipants(rows => rows.map(row => row.id === guest.id ? { ...row, host_muted: nextMuted } : row))
+      setNotice(nextMuted ? 'Audio silenciado para todos.' : 'Audio reactivado para todos.')
     }
     setGuestMenuOpen('')
   }
@@ -245,16 +256,10 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     let active = true
     const loadRequests = async () => {
       if (!isHost) {
-        let result = await supabase.from('zuno_live_guest_invites')
-          .select('id,status,host_muted').eq('stream_id', stream.id).eq('guest_id', session.user.id)
+        const result = await supabase.from('zuno_live_guest_invites')
+          .select('id,status').eq('stream_id', stream.id).eq('guest_id', session.user.id)
           .in('status', ['requested','accepted','rejected','cancelled']).order('created_at',{ascending:false}).limit(1)
-        // Compatibilidad: si la migración de moderación aún no se ejecutó, no bloquear la aceptación del Live.
-        if (result.error && /host_muted|column/i.test(result.error.message || '')) {
-          result = await supabase.from('zuno_live_guest_invites')
-            .select('id,status').eq('stream_id', stream.id).eq('guest_id', session.user.id)
-            .in('status', ['requested','accepted','rejected','cancelled']).order('created_at',{ascending:false}).limit(1)
-        }
-        if (active) { setRequestState(result.data?.[0] || null); setHostMuted(!!result.data?.[0]?.host_muted) }
+        if (active) { setRequestState(result.data?.[0] || null); setHostMuted(false) }
         return
       }
       const { data } = await supabase.from('zuno_live_guest_invites')
