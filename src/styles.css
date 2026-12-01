@@ -3086,3 +3086,16 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .zuno-live-track-mount:has(>video:nth-of-type(3))>video:nth-of-type(3){grid-column:1/-1;width:50%!important;justify-self:center}
 .zuno-live-track-mount:has(>video:nth-of-type(4))>video:nth-of-type(3){grid-column:auto;width:100%!important}
 .zuno-live-track-mount:has(.live-viewer-guest-video:nth-of-type(4))>video:nth-of-type(3){grid-column:auto;width:100%!important}
+
+/* Live participant actions and per-device sound controls */
+.zuno-live-guest-menu-anchor{position:absolute;z-index:9;top:17%;right:calc(50% + 8px)}
+.zuno-live-guest-menu-anchor.guest-slot-1{top:17%;right:8px}
+.zuno-live-guest-menu-anchor.guest-slot-2{top:53%;right:calc(50% + 8px)}
+.zuno-live-guest-menu-anchor.guest-slot-3{top:53%;right:8px}
+.zuno-live-guest-dots{display:grid;place-items:center;width:34px;height:34px;border:1px solid #ffffff70;border-radius:50%;background:#15131ddd;color:#fff;cursor:pointer}
+.zuno-live-guest-menu{position:absolute;right:0;top:40px;min-width:220px;padding:6px;border:1px solid #ffffff25;border-radius:12px;background:#191722;box-shadow:0 12px 35px #0009}
+.zuno-live-guest-menu button{display:flex;align-items:center;gap:9px;width:100%;padding:10px;border:0;border-radius:8px;background:transparent;color:#fff;text-align:left;font-size:12px;cursor:pointer}
+.zuno-live-guest-menu button:hover{background:#ffffff12}
+.zuno-live-audio-controls{position:absolute;z-index:5;top:82px;left:14px;display:flex;flex-direction:column;gap:6px;max-width:190px}
+.zuno-live-audio-controls button{display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #ffffff30;border-radius:20px;background:#111b;color:#fff;font-size:11px;cursor:pointer}
+.zuno-live-audio-controls span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
