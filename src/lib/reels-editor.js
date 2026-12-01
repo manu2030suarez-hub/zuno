@@ -173,6 +173,7 @@ export async function captureReelCover(file, atSeconds = 0) {
         video.currentTime = target
       })
     }
+    if (video.readyState < 2) await waitFor(video, 'loadeddata')
     const canvas = document.createElement('canvas')
     const ratio = Math.min(1, 1080 / Math.max(video.videoWidth, video.videoHeight))
     canvas.width = Math.max(2, Math.round(video.videoWidth * ratio))
