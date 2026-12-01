@@ -335,7 +335,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       <button type="button" className="zuno-live-guest-dots" onClick={() => setGuestMenuOpen(guestMenuOpen === guest.identity ? '' : guest.identity)} aria-label={'Opciones de ' + (guest.person?.display_name || 'participante')}><MoreVertical size={18}/></button>
       {guestMenuOpen === guest.identity && <div className="zuno-live-guest-menu">
         <button type="button" onClick={() => moderateGuest(guest, 'kick')}><UserX size={15}/>Expulsar de la transmisión</button>
-        <button type="button" onClick={() => moderateGuest(guest, 'mute')}>{guest.host_muted ? <Volume2 size={15}/> : <VolumeX size={15}/ >}{guest.host_muted ? 'Reactivar audio para todos' : 'Silenciar para todos'}</button>
+        <button type="button" onClick={() => moderateGuest(guest, 'mute')}>{guest.host_muted ? <Volume2 size={15}/> : <VolumeX size={15}/>}{guest.host_muted ? 'Reactivar audio para todos' : 'Silenciar para todos'}</button>
       </div>}
     </div>)}
     <div className="zuno-live-vignette"/>
