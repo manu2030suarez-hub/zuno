@@ -2727,7 +2727,10 @@ export default function App() {
     if (discoveryWithPhotos && !(person.photos || []).length) return false
     if (person.isBot && ((discoveryAgeMin && Number(person.age) < Number(discoveryAgeMin)) || (discoveryAgeMax && Number(person.age) > Number(discoveryAgeMax)) || discoveryOnlineRecently || (discoveryDistanceKm && (person.approximateDistanceKm == null || person.approximateDistanceKm > Number(discoveryDistanceKm))))) return false
     return true
-  }).sort((a,b) => discoverySort === 'name' ? (a.display_name || '').localeCompare(b.display_name || '') : discoverySort === 'oldest' ? new Date(a.created_at || 0)-new Date(b.created_at || 0) : new Date(b.created_at || 0)-new Date(a.created_at || 0))
+  })
+  if (discoverySort === 'name') discoveryPeople.sort((a,b) => (a.display_name || '').localeCompare(b.display_name || ''))
+  else if (discoverySort === 'oldest') discoveryPeople.sort((a,b) => new Date(a.created_at || 0)-new Date(b.created_at || 0))
+  else if (discoverySort !== 'recent') discoveryPeople.sort((a,b) => new Date(b.created_at || 0)-new Date(a.created_at || 0))
   const discoveryFiltersActive = Boolean(discoverySearch || discoveryCity || discoveryInterest || discoveryLookingFor || discoveryVerifiedOnly || discoveryWithPhotos || discoverySort !== 'recent' || discoveryAgeMin || discoveryAgeMax || discoveryDistanceKm || discoveryOnlineRecently)
 
   async function sendProfileQuickMessage(event) {
