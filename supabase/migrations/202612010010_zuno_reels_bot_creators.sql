@@ -13,7 +13,7 @@ update storage.buckets
 set allowed_mime_types = array[
   'video/mp4','video/webm','video/quicktime',
   'image/jpeg','image/png','image/webp',
-  'audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/wav','audio/webm','audio/x-wav'
+  'audio/mpeg','audio/mp4','audio/m4a','audio/x-m4a','audio/aac','audio/ogg','audio/wav','audio/x-wav','audio/webm','audio/flac','audio/aiff','audio/3gpp'
 ]
 where id = 'zuno-reels';
 
