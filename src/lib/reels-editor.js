@@ -16,7 +16,7 @@ const chooseRecorderType = () => {
   return choices.find(type => window.MediaRecorder?.isTypeSupported?.(type)) || ''
 }
 
-export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayText = '', musicFile, remixSourceUrl, onProgress = () => {} }) {
+export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayText = '', overlayPosition = { x: 0.5, y: 0.72 }, musicFile, originalVolume = 1, musicVolume = 0.65, remixSourceUrl, onProgress = () => {} }) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
     throw new Error('Este navegador no permite exportar el Reel editado. Probá con un navegador actualizado compatible.')
   }
@@ -62,9 +62,9 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
     if (!AudioContextClass) throw new Error('El navegador no permite mezclar audio para exportar.')
     audioContext = new AudioContextClass()
     const mix = audioContext.createMediaStreamDestination()
-    const originalVideoGain = audioContext.createGain(); originalVideoGain.gain.value = remixVideo ? 0.55 : 1
+    const originalVideoGain = audioContext.createGain(); originalVideoGain.gain.value = (remixVideo ? 0.55 : 1) * Math.max(0,Math.min(1,Number(originalVolume)))
     audioContext.createMediaElementSource(video).connect(originalVideoGain).connect(mix)
-    if (remixVideo) { const remixGain = audioContext.createGain(); remixGain.gain.value = 0.45; audioContext.createMediaElementSource(remixVideo).connect(remixGain).connect(mix) }
+    if (remixVideo) { const remixGain = audioContext.createGain(); remixGain.gain.value = 0.45 * Math.max(0,Math.min(1,Number(originalVolume))); audioContext.createMediaElementSource(remixVideo).connect(remixGain).connect(mix) }
 
     if (musicUrl) {
       music = document.createElement('audio')
@@ -72,7 +72,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
       music.loop = true
       music.volume = 0.8
       await waitForMedia(music, 'canplay', 3)
-      const musicGain = audioContext.createGain(); musicGain.gain.value = 0.65
+      const musicGain = audioContext.createGain(); musicGain.gain.value = Math.max(0,Math.min(1,Number(musicVolume)))
       audioContext.createMediaElementSource(music).connect(musicGain).connect(mix)
     }
 
@@ -132,7 +132,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
           }
           if (line) lines.push(line)
           const lineHeight = Math.round(canvas.width * 0.07)
-          const y = canvas.height * 0.72 - ((lines.length - 1) * lineHeight) / 2
+          const y = canvas.height * Math.max(0.05,Math.min(0.95,Number(overlayPosition?.y)||0.72)) - ((lines.length - 1) * lineHeight) / 2
           context.textAlign = 'center'
           context.textBaseline = 'middle'
           context.lineJoin = 'round'
@@ -141,8 +141,8 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
           context.fillStyle = '#fff'
           lines.slice(0, 4).forEach((text, index) => {
             const lineY = y + index * lineHeight
-            context.strokeText(text, canvas.width / 2, lineY, maxWidth)
-            context.fillText(text, canvas.width / 2, lineY, maxWidth)
+            context.strokeText(text, canvas.width * Math.max(0.05,Math.min(0.95,Number(overlayPosition?.x)||0.5)), lineY, maxWidth)
+            context.fillText(text, canvas.width * Math.max(0.05,Math.min(0.95,Number(overlayPosition?.x)||0.5)), lineY, maxWidth)
           })
         }
       }
