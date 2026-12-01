@@ -1,0 +1,24 @@
+-- Public visibility controls for saved ZUNO Live recordings.
+alter table public.zuno_live_streams
+  add column if not exists is_public boolean not null default false;
+
+drop policy if exists "Users can read their own live recordings" on storage.objects;
+create policy "Users can read own or public ZUNO live recordings"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'zuno-live-recordings'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or exists (
+        select 1
+        from public.zuno_live_streams s
+        where s.recording_path = name
+          and s.status = 'ended'
+          and s.is_saved = true
+          and s.is_public = true
+          and s.is_archived = false
+      )
+    )
+  );
+
+grant select, update on public.zuno_live_streams to authenticated;
