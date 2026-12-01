@@ -67,7 +67,19 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       const restored=new File([data],draft.video_path.split('/').pop()||'zuno-borrador.mp4',{type:data.type||'video/mp4'})
       let restoredMusic=null
       if(draft.soundtrack_path){const {data:audio,error:audioError}=await supabase.storage.from(BUCKET).download(draft.soundtrack_path);if(!audioError&&audio)restoredMusic=new File([audio],draft.soundtrack_name||'musica-audio',{type:audio.type||'audio/mpeg'})}
-      setEditingDraft(draft);setFile(restored);setMusicFile(restoredMusic);setCaption(draft.caption||'');setVisibility(draft.visibility||'public');setTrimStart(Number(draft.trim_start_seconds)||0);setTrimEnd(Number(draft.trim_end_seconds)||Number(draft.duration_seconds)||0);setCoverAt(Number(draft.cover_at_seconds)||0);setOverlayText(draft.overlay_text||'');setAllowRemix(draft.allow_remix!==false);setAllowComments(draft.allow_comments!==false);setRemixSource(null);setDraftsOpen(false);setCreateOpen(true)
+      let restoredRemix=null
+      if(draft.remix_of_reel_id){
+        const {data:source,error:sourceError}=await supabase.from('zuno_reels').select('id,user_id,creator_bot_id,visibility,allow_remix,video_path,caption').eq('id',draft.remix_of_reel_id).eq('status','published').eq('visibility','public').eq('allow_remix',true).maybeSingle()
+        if(sourceError||!source)throw new Error('El Reel original de este Remix ya no está disponible.')
+        const [{data:media},{data:bot},{data:person}]=await Promise.all([
+          supabase.storage.from(BUCKET).createSignedUrl(source.video_path,3600),
+          source.creator_bot_id?supabase.from('zuno_bots').select('display_name,slug').eq('id',source.creator_bot_id).maybeSingle():Promise.resolve({data:null}),
+          !source.creator_bot_id?supabase.from('profiles').select('display_name,username').eq('id',source.user_id).maybeSingle():Promise.resolve({data:null})
+        ])
+        restoredRemix={...source,videoUrl:media?.signedUrl||'',creator:bot||person||{}}
+        if(!restoredRemix.videoUrl)throw new Error('No se pudo recuperar el video original del Remix.')
+      }
+      setEditingDraft(draft);setFile(restored);setMusicFile(restoredMusic);setCaption(draft.caption||'');setVisibility(draft.visibility||'public');setTrimStart(Number(draft.trim_start_seconds)||0);setTrimEnd(Number(draft.trim_end_seconds)||Number(draft.duration_seconds)||0);setCoverAt(Number(draft.cover_at_seconds)||0);setOverlayText(draft.overlay_text||'');setAllowRemix(draft.allow_remix!==false);setAllowComments(draft.allow_comments!==false);setRemixSource(restoredRemix);setDraftsOpen(false);setCreateOpen(true)
     }catch(err){setError(err?.message||'No se pudo abrir el borrador.')}finally{setDraftBusy(false)}
   }
   async function saveDraft(){
