@@ -87,7 +87,7 @@ create policy "Live hosts and viewers can create guest requests"
     and host_id <> auth.uid()
     and exists (
       select 1 from public.zuno_live_streams s
-      where s.id = stream_id and s.host_id = host_id and s.status = 'live'
+      where s.id = stream_id and s.host_id = zuno_live_guest_invites.host_id and s.status = 'live'
     )
   );
 
