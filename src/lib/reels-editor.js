@@ -12,13 +12,20 @@ const chooseRecorderType = () => {
   return choices.find(type => window.MediaRecorder?.isTypeSupported?.(type)) || ''
 }
 
-export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayText = '', musicFile, onProgress = () => {} }) {
+export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayText = '', musicFile, remixSourceUrl, onProgress = () => {} }) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
     throw new Error('Este navegador no permite exportar el Reel editado. Probá con Chrome actualizado.')
   }
 
   const sourceUrl = URL.createObjectURL(file)
   const musicUrl = musicFile ? URL.createObjectURL(musicFile) : ''
+  let remixUrl = ''
+  if (remixSourceUrl) {
+    const response = await fetch(remixSourceUrl)
+    if (!response.ok) throw new Error('No se pudo cargar el Reel original para el Remix.')
+    remixUrl = URL.createObjectURL(await response.blob())
+  }
+  const remixVideo = remixUrl ? document.createElement('video') : null
   const video = document.createElement('video')
   video.src = sourceUrl
   video.preload = 'auto'
@@ -34,6 +41,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
   let music
   try {
     await waitFor(video, 'loadedmetadata')
+    if (remixVideo) { remixVideo.src = remixUrl; remixVideo.preload = 'auto'; remixVideo.playsInline = true; await waitFor(remixVideo, 'loadedmetadata'); await waitFor(remixVideo, 'canplay') }
     const end = Math.min(Number(trimEnd) || video.duration, video.duration)
     const start = Math.max(0, Math.min(Number(trimStart) || 0, end - 1))
     if (!Number.isFinite(end) || end - start < 1) throw new Error('El recorte debe durar al menos un segundo.')
@@ -50,7 +58,9 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
     if (!AudioContextClass) throw new Error('El navegador no permite mezclar audio para exportar.')
     audioContext = new AudioContextClass()
     const mix = audioContext.createMediaStreamDestination()
-    audioContext.createMediaElementSource(video).connect(mix)
+    const originalVideoGain = audioContext.createGain(); originalVideoGain.gain.value = remixVideo ? 0.55 : 1
+    audioContext.createMediaElementSource(video).connect(originalVideoGain).connect(mix)
+    if (remixVideo) { const remixGain = audioContext.createGain(); remixGain.gain.value = 0.45; audioContext.createMediaElementSource(remixVideo).connect(remixGain).connect(mix) }
 
     if (musicUrl) {
       music = document.createElement('audio')
@@ -58,7 +68,8 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
       music.loop = true
       music.volume = 0.8
       await waitFor(music, 'canplay')
-      audioContext.createMediaElementSource(music).connect(mix)
+      const musicGain = audioContext.createGain(); musicGain.gain.value = 0.65
+      audioContext.createMediaElementSource(music).connect(musicGain).connect(mix)
     }
 
     outputStream = new MediaStream([
@@ -97,7 +108,11 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
 
     const draw = () => {
       if (video.readyState >= 2) {
-        context.drawImage(video, 0, 0, canvas.width, canvas.height)
+        if (remixVideo) {
+          const half = Math.floor(canvas.width / 2)
+          const drawCover = (source, x, width) => { const scale = Math.max(width / source.videoWidth, canvas.height / source.videoHeight); const sw = width / scale, sh = canvas.height / scale; const sx = (source.videoWidth - sw) / 2, sy = (source.videoHeight - sh) / 2; context.drawImage(source, sx, sy, sw, sh, x, 0, width, canvas.height) }
+          drawCover(remixVideo, 0, half); drawCover(video, half, canvas.width - half)
+        } else context.drawImage(video, 0, 0, canvas.width, canvas.height)
         if (overlayText.trim()) {
           const lines = []
           const words = overlayText.trim().split(/\\s+/)
@@ -139,6 +154,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
     }
 
     await video.play()
+    if (remixVideo) await remixVideo.play()
     if (music) await music.play()
     draw()
     const output = await result
@@ -148,11 +164,13 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
     cancelAnimationFrame(animationFrame)
     if (recorder?.state && recorder.state !== 'inactive') recorder.stop()
     video.pause()
+    remixVideo?.pause()
     music?.pause()
     canvasStream?.getTracks().forEach(track => track.stop())
     outputStream?.getTracks().forEach(track => track.stop())
     if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {})
     URL.revokeObjectURL(sourceUrl)
+    if (remixUrl) URL.revokeObjectURL(remixUrl)
     if (musicUrl) URL.revokeObjectURL(musicUrl)
   }
 }
