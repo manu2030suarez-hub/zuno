@@ -157,6 +157,8 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
   }
   function handleReelTap(event,item){
     if(event.target.closest('button,a,input'))return
+    const video=videos.current.get(item.id)
+    if(video?.paused){video.muted=false;video.play().catch(()=>{})}
     const now=Date.now()
     if(now-lastTap.current<320){
       lastTap.current=0
