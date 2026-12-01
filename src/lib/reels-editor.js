@@ -1,0 +1,184 @@
+const waitFor = (target, successEvent, failureEvent = 'error') => new Promise((resolve, reject) => {
+  target.addEventListener(successEvent, resolve, { once: true })
+  target.addEventListener(failureEvent, () => reject(new Error('No se pudo procesar el video.')), { once: true })
+})
+
+const chooseRecorderType = () => {
+  const choices = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm'
+  ]
+  return choices.find(type => window.MediaRecorder?.isTypeSupported?.(type)) || ''
+}
+
+export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayText = '', musicFile, onProgress = () => {} }) {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+    throw new Error('Este navegador no permite exportar el Reel editado. Probá con Chrome actualizado.')
+  }
+
+  const sourceUrl = URL.createObjectURL(file)
+  const musicUrl = musicFile ? URL.createObjectURL(musicFile) : ''
+  const video = document.createElement('video')
+  video.src = sourceUrl
+  video.preload = 'auto'
+  video.playsInline = true
+  video.muted = false
+  video.crossOrigin = 'anonymous'
+
+  let audioContext
+  let recorder
+  let animationFrame = 0
+  let canvasStream
+  let outputStream
+  let music
+  try {
+    await waitFor(video, 'loadedmetadata')
+    const end = Math.min(Number(trimEnd) || video.duration, video.duration)
+    const start = Math.max(0, Math.min(Number(trimStart) || 0, end - 1))
+    if (!Number.isFinite(end) || end - start < 1) throw new Error('El recorte debe durar al menos un segundo.')
+
+    const ratio = Math.min(1, 1080 / Math.max(video.videoWidth, video.videoHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(2, Math.round(video.videoWidth * ratio / 2) * 2)
+    canvas.height = Math.max(2, Math.round(video.videoHeight * ratio / 2) * 2)
+    const context = canvas.getContext('2d', { alpha: false })
+    if (!context) throw new Error('No se pudo preparar el editor de video.')
+
+    canvasStream = canvas.captureStream(30)
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) throw new Error('El navegador no permite mezclar audio para exportar.')
+    audioContext = new AudioContextClass()
+    const mix = audioContext.createMediaStreamDestination()
+    audioContext.createMediaElementSource(video).connect(mix)
+
+    if (musicUrl) {
+      music = document.createElement('audio')
+      music.src = musicUrl
+      music.loop = true
+      music.volume = 0.8
+      await waitFor(music, 'canplay')
+      audioContext.createMediaElementSource(music).connect(mix)
+    }
+
+    outputStream = new MediaStream([
+      ...canvasStream.getVideoTracks(),
+      ...mix.stream.getAudioTracks()
+    ])
+    const mimeType = chooseRecorderType()
+    recorder = new MediaRecorder(outputStream, {
+      ...(mimeType ? { mimeType } : {}),
+      videoBitsPerSecond: 2500000,
+      audioBitsPerSecond: 128000
+    })
+
+    const chunks = []
+    const result = new Promise((resolve, reject) => {
+      recorder.ondataavailable = event => {
+        if (event.data?.size) chunks.push(event.data)
+      }
+      recorder.onerror = () => reject(new Error('Falló la exportación del Reel.'))
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' })
+        if (!blob.size) reject(new Error('El editor no generó un video.'))
+        else resolve(new File([blob], 'zuno-reel-editado.webm', { type: blob.type }))
+      }
+    })
+
+    await new Promise((resolve, reject) => {
+      const onSeeked = () => resolve()
+      video.addEventListener('seeked', onSeeked, { once: true })
+      video.addEventListener('error', () => reject(new Error('No se pudo abrir el video.')), { once: true })
+      video.currentTime = start
+    })
+    await audioContext.resume()
+    recorder.start(500)
+
+    const draw = () => {
+      if (video.readyState >= 2) {
+        context.drawImage(video, 0, 0, canvas.width, canvas.height)
+        if (overlayText.trim()) {
+          const lines = []
+          const words = overlayText.trim().split(/\\s+/)
+          const maxWidth = canvas.width * 0.82
+          context.font = `700 ${Math.max(22, Math.round(canvas.width * 0.055)}px system-ui, sans-serif`
+          let line = ''
+          for (const word of words) {
+            const candidate = line ? line + ' ' + word : word
+            if (context.measureText(candidate).width > maxWidth && line) {
+              lines.push(line)
+              line = word
+            } else line = candidate
+          }
+          if (line) lines.push(line)
+          const lineHeight = Math.round(canvas.width * 0.07)
+          const y = canvas.height * 0.72 - ((lines.length - 1) * lineHeight) / 2
+          context.textAlign = 'center'
+          context.textBaseline = 'middle'
+          context.lineJoin = 'round'
+          context.lineWidth = Math.max(4, canvas.width * 0.009)
+          context.strokeStyle = 'rgba(0,0,0,.8)'
+          context.fillStyle = '#fff'
+          lines.slice(0, 4).forEach((text, index) => {
+            const lineY = y + index * lineHeight
+            context.strokeText(text, canvas.width / 2, lineY, maxWidth)
+            context.fillText(text, canvas.width / 2, lineY, maxWidth)
+          })
+        }
+      }
+      const progress = Math.min(1, Math.max(0, (video.currentTime - start) / (end - start)))
+      onProgress(progress)
+      if (video.currentTime >= end || video.ended) {
+        if (recorder.state !== 'inactive') recorder.stop()
+        video.pause()
+        music?.pause()
+        return
+      }
+      animationFrame = requestAnimationFrame(draw)
+    }
+
+    await video.play()
+    if (music) await music.play()
+    draw()
+    const output = await result
+    if (output.size > 50 * 1024 * 1024) throw new Error('El video editado supera el límite de 50 MB. Acortalo o elegí otro archivo.')
+    return output
+  } finally {
+    cancelAnimationFrame(animationFrame)
+    if (recorder?.state && recorder.state !== 'inactive') recorder.stop()
+    video.pause()
+    music?.pause()
+    canvasStream?.getTracks().forEach(track => track.stop())
+    outputStream?.getTracks().forEach(track => track.stop())
+    if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => {})
+    URL.revokeObjectURL(sourceUrl)
+    if (musicUrl) URL.revokeObjectURL(musicUrl)
+  }
+}
+
+export async function captureReelCover(file, atSeconds = 0) {
+  const url = URL.createObjectURL(file)
+  const video = document.createElement('video')
+  video.src = url
+  video.preload = 'auto'
+  video.muted = true
+  try {
+    await waitFor(video, 'loadedmetadata')
+    await new Promise((resolve, reject) => {
+      video.addEventListener('seeked', resolve, { once: true })
+      video.addEventListener('error', () => reject(new Error('No se pudo generar la portada.')), { once: true })
+      video.currentTime = Math.min(Math.max(0, atSeconds), Math.max(0, video.duration - 0.1))
+    })
+    const canvas = document.createElement('canvas')
+    const ratio = Math.min(1, 1080 / Math.max(video.videoWidth, video.videoHeight))
+    canvas.width = Math.max(2, Math.round(video.videoWidth * ratio))
+    canvas.height = Math.max(2, Math.round(video.videoHeight * ratio))
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88))
+    if (!blob) throw new Error('No se pudo generar la portada.')
+    return blob
+  } finally {
+    video.pause()
+    URL.revokeObjectURL(url)
+  }
+}
