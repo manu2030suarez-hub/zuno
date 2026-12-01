@@ -8,7 +8,7 @@ create table if not exists public.zuno_reels (
   cover_path text,
   caption text not null default '' check (char_length(caption) <= 2200),
   hashtags text[] not null default '{}',
-  duration_seconds numeric(7,2) not null check (duration_seconds > 0 and duration_seconds <= 180),
+  duration_seconds numeric(7,2) not null check (duration_seconds > 0 and duration_seconds <= 1200),
   visibility text not null default 'public' check (visibility in ('public','connections','private')),
   status text not null default 'draft' check (status in ('draft','published','archived')),
   allow_comments boolean not null default true,
@@ -132,7 +132,13 @@ using (viewer_id = auth.uid());
 drop policy if exists "Members can view reel likes" on public.zuno_reel_likes;
 create policy "Members can view reel likes"
 on public.zuno_reel_likes for select to authenticated
-using (exists (select 1 from public.zuno_reels r where r.id = reel_id));
+using (exists (select 1 from public.zuno_reels r where r.id = reel_id
+  and r.status = 'published' and not public.zuno_is_blocked_between(auth.uid(), r.user_id)
+  and (r.visibility = 'public' or r.user_id = auth.uid() or (r.visibility = 'connections' and exists (
+    select 1 from public.connection_requests cr where cr.status = 'accepted'
+      and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+        or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+  )))));
 drop policy if exists "Members can like reels as themselves" on public.zuno_reel_likes;
 create policy "Members can like reels as themselves"
 on public.zuno_reel_likes for insert to authenticated
@@ -228,7 +234,7 @@ using (bucket_id = 'zuno-reels' and (storage.foldername(name))[1] = auth.uid()::
 create or replace function public.zuno_reel_feed(p_limit integer default 30)
 returns table (reel_id uuid, ranking_score numeric, ranking_reason text)
 language sql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -267,6 +273,7 @@ as $$
           and e.event_type = 'not_interested') as rejected_by_me
     from public.zuno_reels r cross join viewer v
     where r.status = 'published'
+      and r.duration_seconds <= 180
       and r.user_id <> v.user_id
       and not public.zuno_is_blocked_between(v.user_id, r.user_id)
       and (r.visibility = 'public' or (r.visibility = 'connections' and exists (
