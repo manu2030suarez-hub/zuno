@@ -22,6 +22,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const [guestParticipants, setGuestParticipants] = useState([])
   const [guestMenuOpen, setGuestMenuOpen] = useState('')
   const [micMuted, setMicMuted] = useState(false)
+  const [hostMuted, setHostMuted] = useState(false)
   const [speakerMuted, setSpeakerMuted] = useState({})
   const acceptedRequestHandledRef = useRef(null)
   const listRef = useRef(null)
@@ -112,6 +113,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
           setNotice('El anfitrión te quitó de la transmisión. Volviste a ser espectador.')
           onGuestRemoved?.()
         } else if (typeof row.host_muted === 'boolean') {
+          setHostMuted(!!row.host_muted)
           await viewerRoom.localParticipant.setMicrophoneEnabled(!row.host_muted && !micMuted).catch(() => {})
           setNotice(row.host_muted ? 'El anfitrión silenció tu audio para todos.' : 'El anfitrión reactivó tu audio.')
         }
@@ -123,7 +125,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     const room = isHost ? hostRoom : viewerRoom
     if (!room?.localParticipant) return
     const next = !micMuted
-    await room.localParticipant.setMicrophoneEnabled(!next)
+    await room.localParticipant.setMicrophoneEnabled(!next && !(isHost ? false : hostMuted))
     setMicMuted(next)
   }
 
@@ -137,13 +139,17 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   }
 
   const moderateGuest = async (guest, action) => {
+    const nextMuted = !guest.host_muted
     const update = action === 'kick'
       ? { status: 'cancelled', responded_at: new Date().toISOString() }
-      : { host_muted: !guest.host_muted }
+      : { host_muted: nextMuted }
     const { error } = await supabase.from('zuno_live_guest_invites').update(update)
       .eq('stream_id', stream.id).eq('host_id', session.user.id).eq('guest_id', guest.id).eq('status', 'accepted')
     if (error) setNotice(error.message)
-    else setNotice(action === 'kick' ? 'Participante expulsado de la transmisión.' : (guest.host_muted ? 'Audio reactivado para todos.' : 'Audio silenciado para todos.'))
+    else {
+      if (action === 'mute') setGuestParticipants(rows => rows.map(row => row.id === guest.id ? { ...row, host_muted: nextMuted } : row))
+      setNotice(action === 'kick' ? 'Participante expulsado de la transmisión.' : (nextMuted ? 'Audio silenciado para todos.' : 'Audio reactivado para todos.'))
+    }
     setGuestMenuOpen('')
   }
 
@@ -228,9 +234,9 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     const loadRequests = async () => {
       if (!isHost) {
         const { data } = await supabase.from('zuno_live_guest_invites')
-          .select('id,status').eq('stream_id', stream.id).eq('guest_id', session.user.id)
+          .select('id,status,host_muted').eq('stream_id', stream.id).eq('guest_id', session.user.id)
           .in('status', ['requested','accepted','rejected','cancelled']).order('created_at',{ascending:false}).limit(1)
-        if (active) setRequestState(data?.[0] || null)
+        if (active) { setRequestState(data?.[0] || null); setHostMuted(!!data?.[0]?.host_muted) }
         return
       }
       const { data } = await supabase.from('zuno_live_guest_invites')
@@ -329,7 +335,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       <button type="button" className="zuno-live-guest-dots" onClick={() => setGuestMenuOpen(guestMenuOpen === guest.identity ? '' : guest.identity)} aria-label={'Opciones de ' + (guest.person?.display_name || 'participante')}><MoreVertical size={18}/></button>
       {guestMenuOpen === guest.identity && <div className="zuno-live-guest-menu">
         <button type="button" onClick={() => moderateGuest(guest, 'kick')}><UserX size={15}/>Expulsar de la transmisión</button>
-        <button type="button" onClick={() => moderateGuest(guest, 'mute')}><VolumeX size={15}/>Silenciar / reactivar para todos</button>
+        <button type="button" onClick={() => moderateGuest(guest, 'mute')}>{guest.host_muted ? <Volume2 size={15}/> : <VolumeX size={15}/ >}{guest.host_muted ? 'Reactivar audio para todos' : 'Silenciar para todos'}</button>
       </div>}
     </div>)}
     <div className="zuno-live-vignette"/>
