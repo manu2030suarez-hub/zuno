@@ -32,6 +32,15 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   const [locationLoading, setLocationLoading] = useState(false)
   const [locationCoordinates, setLocationCoordinates] = useState(null)
   const [publishError, setPublishError] = useState('')
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [cameraReady, setCameraReady] = useState(false)
+  const [cameraRecording, setCameraRecording] = useState(false)
+  const [cameraFacing, setCameraFacing] = useState('environment')
+  const cameraStreamRef = useRef(null)
+  const cameraVideoRef = useRef(null)
+  const recorderRef = useRef(null)
+  const recordedChunksRef = useRef([])
+  const cameraDiscardRef = useRef(false)
   const [mentionResults, setMentionResults] = useState([])
   const [mentionLoading, setMentionLoading] = useState(false)
   const [drawMode, setDrawMode] = useState(false)
@@ -64,6 +73,73 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   const activePath = useRef(null)
   const mentionSearchRef = useRef(onSearchUsers)
   useEffect(() => { mentionSearchRef.current = onSearchUsers }, [onSearchUsers])
+  useEffect(() => () => { cameraStreamRef.current?.getTracks().forEach(track => track.stop()) }, [])
+
+  function stopCamera() {
+    cameraDiscardRef.current = true
+    if (recorderRef.current?.state === 'recording') { try { recorderRef.current.stop() } catch {} }
+    cameraStreamRef.current?.getTracks().forEach(track => track.stop())
+    cameraStreamRef.current = null
+    if (cameraVideoRef.current) cameraVideoRef.current.srcObject = null
+    setCameraReady(false); setCameraRecording(false); setCameraOpen(false)
+  }
+
+  async function openCamera() {
+    setLocationError('')
+    if (!navigator.mediaDevices?.getUserMedia) { setLocationError('Este navegador no permite abrir la cámara. Usá Galería o probá desde HTTPS en un navegador compatible.'); return }
+    setCameraOpen(true)
+    try {
+      let stream
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: cameraFacing } }, audio: true }) }
+      catch { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: cameraFacing } }, audio: false }) }
+      cameraStreamRef.current = stream
+      if (cameraVideoRef.current) { cameraVideoRef.current.srcObject = stream; await cameraVideoRef.current.play().catch(() => {}) }
+      setCameraReady(true)
+    } catch (error) {
+      setCameraOpen(false)
+      setLocationError(error?.name === 'NotAllowedError' ? 'Necesitás permitir el acceso a la cámara en el navegador.' : error?.name === 'NotFoundError' ? 'No encontramos una cámara conectada a este dispositivo.' : 'No se pudo iniciar la cámara. Revisá los permisos del navegador.')
+    }
+  }
+
+  async function switchCamera() {
+    const next = cameraFacing === 'environment' ? 'user' : 'environment'
+    setCameraFacing(next)
+    cameraStreamRef.current?.getTracks().forEach(track => track.stop())
+    cameraStreamRef.current = null
+    setCameraReady(false)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: next } }, audio: true })
+      cameraStreamRef.current = stream
+      if (cameraVideoRef.current) { cameraVideoRef.current.srcObject = stream; await cameraVideoRef.current.play().catch(() => {}) }
+      setCameraReady(true)
+    } catch { setLocationError('No se pudo cambiar de cámara.') }
+  }
+
+  function capturePhoto() {
+    const video = cameraVideoRef.current
+    if (!video || !video.videoWidth) return
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+    canvas.toBlob(blob => { if (blob) { const photo = new File([blob], 'zuno-historia-' + Date.now() + '.jpg', { type: 'image/jpeg' }); stopCamera(); chooseFile(photo) } }, 'image/jpeg', 0.94)
+  }
+
+  function toggleRecording() {
+    const stream = cameraStreamRef.current
+    if (!stream) return
+    if (recorderRef.current?.state === 'recording') { recorderRef.current.stop(); return }
+    if (!window.MediaRecorder) { setLocationError('Este navegador no permite grabar video desde la cámara.'); return }
+    const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || ''
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+    recorderRef.current = recorder; recordedChunksRef.current = []; cameraDiscardRef.current = false
+    recorder.ondataavailable = event => { if (event.data?.size) recordedChunksRef.current.push(event.data) }
+    recorder.onstop = () => {
+      if (cameraDiscardRef.current) return
+      const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || 'video/webm' })
+      if (blob.size) { cameraDiscardRef.current = true; const videoFile = new File([blob], 'zuno-historia-' + Date.now() + '.webm', { type: 'video/webm' }); stopCamera(); chooseFile(videoFile) }
+    }
+    recorder.start(250); setCameraRecording(true)
+  }
 
   useEffect(() => {
     if (!initialDraft?.file) return
@@ -412,11 +488,11 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
           <div className="zuno-story-start-preview"><Sparkles size={38}/><strong>Compartí un momento</strong><small>Elegí una foto o video para empezar</small></div>
           <div className="zuno-story-source-grid">
             <button onClick={() => inputRef.current?.click()}><ImagePlus/><strong>Galería</strong><small>Elegir una foto o video</small></button>
-            <button onClick={() => cameraRef.current?.click()}><Camera/><strong>Cámara</strong><small>Tomar una foto o grabar</small></button>
+            <button onClick={openCamera}><Camera/><strong>Cámara</strong><small>Tomar una foto o grabar</small></button>
           </div>
         </div>
         <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
-        <input ref={cameraRef} type="file" hidden accept="image/*,video/*" capture="environment" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
+        {cameraOpen && <div className="zuno-story-camera-backdrop"><section className="zuno-story-camera" role="dialog" aria-modal="true" aria-label="Cámara de historia"><header><button type="button" onClick={stopCamera} aria-label="Cerrar cámara"><X/></button><strong>Cámara de historia</strong><button type="button" onClick={switchCamera} disabled={!cameraReady || cameraRecording} aria-label="Cambiar cámara"><RotateCcw/></button></header><div className="zuno-story-camera-preview"><video ref={cameraVideoRef} autoPlay muted playsInline/><span className="zuno-story-camera-status">{cameraRecording ? '● Grabando video…' : cameraReady ? 'Cámara lista' : 'Iniciando cámara…'}</span></div><footer><button type="button" onClick={capturePhoto} disabled={!cameraReady || cameraRecording} aria-label="Tomar foto"><span className="zuno-story-camera-shutter"/></button><button type="button" className={cameraRecording ? 'recording' : ''} onClick={toggleRecording} disabled={!cameraReady} aria-label={cameraRecording ? 'Detener grabación' : 'Grabar video'}>{cameraRecording ? 'Detener' : 'Grabar video'}</button></footer></section></div>}
       </> : <>
         <header className="zuno-story-topbar">
           <button className="zuno-story-close" onClick={onClose} aria-label="Cerrar"><X/></button>
