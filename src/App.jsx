@@ -4548,15 +4548,16 @@ export default function App() {
     let active = true
     let room = null
     const mediaContainer = liveViewerMediaRef.current
-    const attachTrack = track => {
+    const hostIdentity = 'u_' + (selectedLiveStream.host_id || selectedLiveStream.host?.id || '')
+    const attachTrack = (track, participant) => {
       if (!active || !mediaContainer) return
-      if (track.kind === 'video' && mediaContainer.querySelector('video')) return
-      mediaContainer.querySelector('.live-viewer-placeholder')?.remove()
+      if (track.kind === 'video' && mediaContainer.querySelector('[data-live-track="' + track.sid + '"]')) return
       const element = track.attach()
       element.autoplay = true
       if (element instanceof HTMLVideoElement) {
         element.playsInline = true
-        element.className = 'live-viewer-video'
+        element.className = 'live-viewer-video' + (participant?.identity && participant.identity !== hostIdentity ? ' live-viewer-guest-video' : '')
+        element.dataset.liveTrack = track.sid || ''
       } else {
         element.className = 'live-viewer-audio'
       }
@@ -4575,9 +4576,9 @@ export default function App() {
         }
         room = new Room({ adaptiveStream: true, dynacast: true })
         liveViewerRoomRef.current = room
-        room.on(RoomEvent.TrackSubscribed, track => attachTrack(track))
+        room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => attachTrack(track, participant))
         room.on(RoomEvent.TrackUnsubscribed, track => {
-          track.detach().forEach(element => element.remove())
+          track.detach().forEach(element => { if (element.parentNode === mediaContainer) element.remove() })
         })
         room.on(RoomEvent.Disconnected, () => {
           if (active) setLiveViewerStatus('La conexión con el Live se interrumpió.')
@@ -4598,7 +4599,7 @@ export default function App() {
         }
         for (const participant of room.remoteParticipants.values()) {
           for (const publication of participant.trackPublications.values()) {
-            if (publication.isSubscribed && publication.track) attachTrack(publication.track)
+            if (publication.isSubscribed && publication.track) attachTrack(publication.track, participant)
           }
         }
         setLiveViewerStatus('Estás viendo en vivo')
@@ -4615,7 +4616,7 @@ export default function App() {
       active = false
       room?.disconnect()
       if (liveViewerRoomRef.current === room) liveViewerRoomRef.current = null
-      if (mediaContainer) mediaContainer.replaceChildren()
+      if (mediaContainer) mediaContainer.querySelectorAll('video,audio').forEach(element => element.remove())
     }
   }, [selectedLiveStream?.id, selectedLiveStream?.viewerRole, selectedLiveStream?.guestInviteId])
 
