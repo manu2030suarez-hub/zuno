@@ -19,6 +19,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const [guestRequests, setGuestRequests] = useState([])
   const [requestState, setRequestState] = useState(null)
   const [requestBusy, setRequestBusy] = useState(false)
+  const acceptedRequestHandledRef = useRef(null)
   const listRef = useRef(null)
   const host = stream?.host || {}
   const hostName = host.display_name || host.username || 'Usuario de ZUNO'
@@ -122,7 +123,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
 
   useEffect(() => {
     if (!liveEnded || isHost) return
-    const timer = window.setTimeout(() => onClose?.(), 3500)
+    const timer = window.setTimeout(() => onClose?.(), 2200)
     return () => window.clearTimeout(timer)
   }, [liveEnded, isHost, onClose])
 
@@ -147,6 +148,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
         .select('id,display_name,username,avatar_url').in('id',ids) : {data:[]}
       const byId = Object.fromEntries((people||[]).map(person=>[person.id,person]))
       setGuestRequests(rows.map(row=>({...row,person:byId[row.guest_id]})))
+      if (rows.length) setInviteOpen(true)
     }
     loadRequests()
     const channel = supabase.channel('zuno-live-guest-requests-'+stream.id+'-'+session.user.id)
@@ -157,11 +159,14 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
 
   useEffect(() => {
     if (isHost || !requestState || requestState.status !== 'accepted') return
+    if (acceptedRequestHandledRef.current === requestState.id) return
+    acceptedRequestHandledRef.current = requestState.id
     onJoinAsGuest?.(requestState.id)
-  }, [isHost,requestState?.id,requestState?.status,onJoinAsGuest])
+  }, [isHost,requestState?.id,requestState?.status])
 
   const requestToJoin = async () => {
     if (requestBusy) return
+    if (requestState?.status === 'accepted') { setNotice('Ya estás participando en este Live.'); return }
     if (requestState?.status === 'requested') { setNotice('Ya enviaste una solicitud. Esperá la respuesta del anfitrión.'); return }
     setRequestBusy(true)
     const { data, error } = await supabase.from('zuno_live_guest_invites').insert({
