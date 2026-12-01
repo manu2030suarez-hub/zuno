@@ -3100,3 +3100,13 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .zuno-live-audio-controls{position:absolute;z-index:5;top:82px;left:14px;display:flex;flex-direction:column;gap:6px;max-width:190px}
 .zuno-live-audio-controls button{display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #ffffff30;border-radius:20px;background:#111b;color:#fff;font-size:11px;cursor:pointer}
 .zuno-live-audio-controls span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+/* Shared Reels in direct messages */
+.chat-shared-reel{display:flex;flex-direction:column;gap:0;width:min(100%,320px);overflow:hidden;border:1px solid #ffffff20;border-radius:14px;background:#100d15;color:#fff;cursor:pointer}
+.chat-shared-reel>video,.chat-shared-reel>img{display:block;width:100%;max-height:340px;aspect-ratio:9/14;object-fit:cover;background:#050505}
+.chat-shared-reel-copy{display:flex;flex-direction:column;gap:5px;padding:10px 12px}
+.chat-shared-reel-copy strong{font-size:12px}
+.chat-shared-reel-copy p{font-size:12px;line-height:1.35;max-height:3.8em;overflow:hidden}
+.chat-shared-reel-copy span{font-size:11px;font-weight:700;color:#e8a1ff}
+.chat-shared-reel:active{transform:scale(.99)}
