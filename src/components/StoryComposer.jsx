@@ -16,8 +16,9 @@ const STICKERS = [
 const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
 const COLORS = ['#ffffff','#111827','#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899']
 
-export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy = false }) {
+export default function StoryComposer({ onPublish, onClose, onSearchUsers, initialDraft = null, busy = false }) {
   const [file, setFile] = useState(null)
+  const [repost, setRepost] = useState(null)
   const [preview, setPreview] = useState('')
   const [stickers, setStickers] = useState([])
   const [panel, setPanel] = useState('')
@@ -54,6 +55,19 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
   const activePath = useRef(null)
   const mentionSearchRef = useRef(onSearchUsers)
   useEffect(() => { mentionSearchRef.current = onSearchUsers }, [onSearchUsers])
+
+  useEffect(() => {
+    if (!initialDraft?.file) return
+    setFile(initialDraft.file)
+    setRepost(initialDraft.repost || null)
+    setStickers([])
+    setCaption('')
+    setPaths([])
+    setMusic(null)
+    setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 })
+    setPanel('')
+    setPublishError('')
+  }, [initialDraft])
 
   useEffect(() => {
     if (!file) return
@@ -222,7 +236,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       setLocationError('Elegí una foto o video compatible de hasta 50 MB.')
       return
     }
-    setFile(next); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError(''); setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 }); mediaPointersRef.current.clear(); mediaGestureRef.current = null
+    setFile(next); setRepost(null); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError(''); setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 }); mediaPointersRef.current.clear(); mediaGestureRef.current = null
   }
 
   function addSticker(type, valueOverride, place = null) {
@@ -352,7 +366,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, busy 
       return
     }
     const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
-    const payload = { version: 3, caption, music, mediaTransform, mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
+    const payload = { version: 3, caption, music, mediaTransform, ...(repost ? { repost } : {}), mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
       const result = await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
       if (!result?.ok) setPublishError(result?.message || 'No se pudo publicar la historia. Revisá tu conexión e intentá nuevamente.')
