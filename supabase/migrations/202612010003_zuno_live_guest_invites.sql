@@ -1,7 +1,7 @@
 -- ZUNO Live: secure invitations for co-host participation.
+-- Older ZUNO versions may already have additional notification types; do not
+-- reintroduce a restrictive whitelist that would reject existing notification types.
 alter table public.notifications drop constraint if exists notifications_notification_type_check;
-alter table public.notifications add constraint notifications_notification_type_check
-  check (notification_type in ('message','connection_request','favorite','live_invite'));
 create table if not exists public.zuno_live_guest_invites (
   id uuid primary key default gen_random_uuid(),
   stream_id uuid not null references public.zuno_live_streams(id) on delete cascade,
