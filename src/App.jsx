@@ -1220,6 +1220,7 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
+  const [usernameChangeDraft, setUsernameChangeDraft] = useState('')
   const [bio, setBio] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [city, setCity] = useState('')
@@ -1561,7 +1562,7 @@ export default function App() {
     setProfileLoading(true)
     setProfileLoadError('')
     let active = true
-    supabase.from('profiles').select('display_name, username, bio, avatar_url, zuno_verified, city, region, interests, looking_for, preferred_age_min, preferred_age_max, preferred_distance_km, show_online, show_distance, show_age, show_location, location_terms_accepted').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('display_name, username, username_changed_at, bio, avatar_url, zuno_verified, city, region, interests, looking_for, preferred_age_min, preferred_age_max, preferred_distance_km, show_online, show_distance, show_age, show_location, location_terms_accepted').eq('id', session.user.id).maybeSingle()
       .then(async ({ data, error: profileError }) => {
         if (!active) return
         if (profileError) { setProfileLoadError(profileError.message); setProfileLoading(false); return }
@@ -1569,6 +1570,7 @@ export default function App() {
           setProfile(data)
           setDisplayName(data.display_name || '')
           setUsername(data.username || '')
+          setUsernameChangeDraft(data.username || '')
           setBio(data.bio || '')
           setCity(data.city || '')
           setRegion(data.region || '')
@@ -2582,7 +2584,7 @@ export default function App() {
         let botProfiles = []
         if (view === 'home' || view === 'favorites') {
           const { data: bots, error: botsError } = await supabase.from('zuno_bots')
-            .select('id,slug,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,latitude,longitude,country,city,neighborhood,is_active,online_frequency,sort_order,created_at')
+            .select('id,slug,username,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,latitude,longitude,country,city,neighborhood,is_active,online_frequency,sort_order,created_at')
             .eq('is_active', true).order('sort_order', { ascending: true })
           if (!active) return
           if (botsError) console.warn('No se pudieron cargar los bots de ZUNO:', botsError.message)
@@ -2593,7 +2595,7 @@ export default function App() {
             id: 'bot:' + bot.id,
             approximateDistanceKm,
             show_distance: approximateDistanceKm !== null,
-            username: bot.slug,
+            username: bot.username || ('zuno_' + String(bot.id).replace(/-/g, '').slice(0, 8)),
             isBot: true,
             role: bot.bot_role,
             photos: bot.avatar_url ? [{ url: bot.avatar_url }] : [],
@@ -4279,14 +4281,16 @@ export default function App() {
         setError('Supabase todavía exige confirmar el correo. Desactivá Confirm email en la configuración de autenticación del proyecto para habilitar el registro directo.')
       } else {
         const newUserId = result.data.user.id
-        const [{ error: profileCreateError }, { error: birthDateError }] = await Promise.all([
-          supabase.from('profiles').upsert({ id: newUserId, display_name: displayName.trim() }, { onConflict: 'id' }),
+        const [{ data: createdProfile, error: profileCreateError }, { error: birthDateError }] = await Promise.all([
+          supabase.from('profiles').upsert({ id: newUserId, display_name: displayName.trim() }, { onConflict: 'id' }).select('id,display_name,username,username_changed_at').single(),
           supabase.from('private_profiles').upsert({ user_id: newUserId, birth_date: birthDate, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
         ])
         setBusy(false)
         if (profileCreateError || birthDateError) setError('La cuenta se creó, pero no pudimos completar el perfil inicial: ' + (profileCreateError?.message || birthDateError?.message || 'error desconocido'))
         else {
-          setProfile({ id: newUserId, display_name: displayName.trim() })
+          setProfile(createdProfile || { id: newUserId, display_name: displayName.trim() })
+          setUsername(createdProfile?.username || '')
+          setUsernameChangeDraft(createdProfile?.username || '')
           setBirthDate(birthDate)
           setView('home')
           setMessage('¡Cuenta creada! Tu fecha de nacimiento quedó guardada de forma privada.')
@@ -4301,13 +4305,30 @@ export default function App() {
     } else setMessage('¡Sesión iniciada!')
   }
 
+  async function saveUsernameChange(event) {
+    event.preventDefault()
+    if (!session?.user?.id || busy) return
+    const normalized = usernameChangeDraft.trim().toLowerCase()
+    if (!/^[a-z0-9_.]{3,24}$/.test(normalized)) { setError('El usuario debe tener entre 3 y 24 caracteres: letras, números, puntos o guion bajo.'); return }
+    const changedAt = profile?.username_changed_at ? new Date(profile.username_changed_at).getTime() : 0
+    const nextAllowedAt = changedAt + 30 * 24 * 60 * 60 * 1000
+    if (changedAt && Date.now() < nextAllowedAt) { setError('Vas a poder cambiar tu nombre de usuario nuevamente el ' + new Date(nextAllowedAt).toLocaleDateString('es-UY') + '.'); return }
+    setBusy(true); setError(''); setMessage('')
+    const { data, error: changeError } = await supabase.from('profiles').update({ username: normalized }).eq('id', session.user.id).select('username,username_changed_at').single()
+    setBusy(false)
+    if (changeError) { setError(changeError.code === '23505' ? 'Ese nombre de usuario ya está ocupado. Probá con otro.' : changeError.message); return }
+    setUsername(data.username); setUsernameChangeDraft(data.username)
+    setProfile(current => ({ ...(current || {}), ...data }))
+    setMessage('¡Nombre de usuario actualizado! Podrás volver a cambiarlo dentro de 30 días.')
+  }
+
   async function saveProfile(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('')
     const normalizedUsername = username.trim().toLowerCase()
     if (normalizedUsername && !/^[a-z0-9_.]{3,24}$/.test(normalizedUsername)) { setBusy(false); setError('El usuario debe tener entre 3 y 24 caracteres: letras, números, puntos o guion bajo.'); return }
     if (!birthDate || Math.floor((Date.now()-new Date(birthDate+'T00:00:00').getTime())/31557600000)<18) { setBusy(false); setError('Ingresá una fecha válida: ZUNO es exclusivo para mayores de 18 años.'); return }
     if (Number(ageMin)>Number(ageMax)) { setBusy(false); setError('La edad mínima no puede superar la máxima.'); return }
-    const payload = {id:session.user.id,display_name:displayName.trim(),username:normalizedUsername||null,bio:bio.trim(),city:city.trim()||null,region:region.trim()||null,interests,looking_for:lookingFor,preferred_age_min:Number(ageMin),preferred_age_max:Number(ageMax),preferred_distance_km:Number(distanceKm),...privacy,show_distance:privacy.show_distance ?? true,location_terms_accepted:locationTermsAccepted}
+    const payload = {id:session.user.id,display_name:displayName.trim(),bio:bio.trim(),city:city.trim()||null,region:region.trim()||null,interests,looking_for:lookingFor,preferred_age_min:Number(ageMin),preferred_age_max:Number(ageMax),preferred_distance_km:Number(distanceKm),...privacy,show_distance:privacy.show_distance ?? true,location_terms_accepted:locationTermsAccepted}
     const {data,error:saveError}=await supabase.from('profiles').upsert(payload,{onConflict:'id'}).select('display_name,username,bio,avatar_url,zuno_verified,city,region,interests,looking_for,preferred_age_min,preferred_age_max,preferred_distance_km,show_online,show_distance,show_age,show_location,location_terms_accepted').maybeSingle()
     if(saveError){setBusy(false);setError(saveError.code==='23505'?'Ese nombre de usuario ya está ocupado. Probá con otro.':saveError.message);return}
     const {error:privateError}=await supabase.from('private_profiles').upsert({user_id:session.user.id,birth_date:birthDate,updated_at:new Date().toISOString()},{onConflict:'user_id'})
@@ -5461,6 +5482,21 @@ export default function App() {
     )
   }
 
+  if (session?.user && view === 'account-settings') return (
+    <main className="app-shell">{callOverlay}
+      <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Volver a ZUNO</button></div></header>
+      <section className="account-layout"><div className="auth-card profile-card"><div className="card-icon"><Settings size={21}/></div><h2>Ajustes de cuenta</h2><p className="card-sub">Administrá tu nombre de usuario.</p>
+        <div className="profile-section"><h3><AtSign size={17}/> Tu nombre de usuario</h3><p className="field-hint">Actual: <strong>@{profile?.username || username || 'pendiente'}</strong></p>
+          <form onSubmit={saveUsernameChange}><label htmlFor="usernameChangeDraft">Nuevo nombre de usuario</label><input id="usernameChangeDraft" value={usernameChangeDraft} onChange={event=>setUsernameChangeDraft(event.target.value.replace(/[^a-zA-Z0-9_.]/g,'').slice(0,24))} minLength={3} maxLength={24} placeholder="ej. manu_uy" required/><p className="field-hint">3 a 24 caracteres. Letras, números, puntos y guion bajo. Podés cambiarlo una vez cada 30 días.</p>
+            {profile?.username_changed_at && Date.now() < new Date(profile.username_changed_at).getTime() + 30 * 24 * 60 * 60 * 1000 && <p className="field-hint">Próximo cambio disponible: {new Date(new Date(profile.username_changed_at).getTime() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-UY')}.</p>}
+            {error && <p className="form-error">{error}</p>}{message && <p className="form-success">{message}</p>}
+            <button className="submit-btn" type="submit" disabled={busy || usernameChangeDraft.trim().toLowerCase() === (profile?.username || username || '').toLowerCase()}>{busy ? 'Guardando…' : 'Guardar nombre de usuario'}</button>
+          </form>
+        </div>
+      </div></section>
+    </main>
+  )
+
   if (session?.user && ['home', 'favorites', 'connections'].includes(view)) return (
     <main className="app-shell">{callOverlay}
       <header className="topbar discovery-topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="discovery-topbar-actions"><span className="verification-badge">{profile?.zuno_verified ? "✓ Cuenta verificada" : "Cuenta no verificada"}</span>{view === "home" && <><button type="button" className="discovery-filter-trigger discovery-top-filter" onClick={()=>setShowDiscoveryFilters(true)} aria-label="Abrir filtros y secciones"><SlidersHorizontal size={17}/> Filtros{discoveryFiltersActive && <span className="filter-active-dot" aria-label="Filtros activos"/>}</button><button type="button" className="discovery-top-notifications" onClick={()=>setView("notifications")} aria-label="Abrir notificaciones"><Bell size={18}/>{notifications.filter(item=>!item.read_at).length>0&&<i>{notifications.filter(item=>!item.read_at).length>99?"99+":notifications.filter(item=>!item.read_at).length}</i>}</button><button type="button" className="discovery-top-refresh" onClick={()=>setPeopleRefresh(value=>value+1)} disabled={peopleLoading} aria-label="Actualizar perfiles"><RefreshCw size={16} className={peopleLoading?"discovery-refresh-icon":""}/> <span>Actualizar</span></button></>}</div></header>
@@ -5560,7 +5596,7 @@ export default function App() {
         <div className="auth-card profile-card"><div className="card-icon"><UserRound size={21}/></div><h2>{profile?.display_name ? 'Editá tu perfil' : 'Completá tu perfil'}</h2><p className="card-sub">{profile?.display_name ? 'Actualizá la información que ve la comunidad.' : 'Estos datos ayudan a presentar quién sos.'}</p>
           <form onSubmit={saveProfile}>
             <label htmlFor="displayName">Nombre para mostrar</label><input id="displayName" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Cómo querés que te llamen" required maxLength={40}/>
-            <label htmlFor="username">Nombre de usuario</label><input id="username" value={username} onChange={e=>setUsername(e.target.value.replace(/[^a-zA-Z0-9_.]/g,''))} placeholder="ej. manu_uy" minLength={3} maxLength={24}/><p className="field-hint">3 a 24 caracteres. Letras, números, puntos y guion bajo.</p>
+            <div className="profile-section"><h3><AtSign size={17}/> Nombre de usuario</h3><p className="field-hint">ZUNO asigna automáticamente tu nombre de usuario: <strong>@{username || 'se generará al crear tu cuenta'}</strong>. Podés cambiarlo desde Ajustes de cuenta una vez cada 30 días.</p></div>
             <label htmlFor="bio">Sobre vos</label><textarea id="bio" value={bio} onChange={e=>setBio(e.target.value)} placeholder="Contá algo sobre vos…" maxLength={300} rows={4}/><div className="char-count">{bio.length}/300</div>
             <div className="profile-section"><h3><ImagePlus size={17}/> Fotos y galería</h3><p className="field-hint">Hasta 6 fotos. JPG, PNG o WEBP de hasta 10 MB.</p><div className="photo-gallery">{photos.map(photo=><div className="photo-thumb" key={photo.id}>{photo.url&&<img src={photo.url} alt="Foto de perfil"/>}<button type="button" onClick={()=>deletePhoto(photo)} disabled={photoBusy} aria-label="Eliminar foto"><Trash2 size={15}/></button></div>)}<label className="photo-add"><ImagePlus size={22}/><span>{photoBusy?'Procesando…':'Agregar fotos'}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={uploadPhotos} disabled={photoBusy||photos.length>=6}/></label></div></div>
             <div className="profile-section"><h3><Images size={17}/> Álbum privado</h3><p className="field-hint">Hasta 20 fotos. Solo las personas a quienes apruebes podrán verlas. Las solicitudes las decidís vos.</p><div className="photo-gallery">{privateAlbumPhotos.map(photo=><div className="photo-thumb" key={photo.id}>{photo.url&&<img src={photo.url} alt="Foto privada"/>}<button type="button" onClick={()=>deletePrivateAlbumPhoto(photo)} disabled={privateAlbumBusy} aria-label="Eliminar foto privada"><Trash2 size={15}/></button></div>)}<label className="photo-add"><Images size={22}/><span>{privateAlbumBusy?'Procesando…':'Agregar al álbum privado'}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={uploadPrivateAlbumPhotos} disabled={privateAlbumBusy||privateAlbumPhotos.length>=20}/></label></div>{privateAlbumMessage&&<div className="notice">{privateAlbumMessage}</div>}<h4>Solicitudes recibidas</h4>{privateAlbumRequests.filter(r=>r.status==='pending').length ? <div className="blocked-users-list">{privateAlbumRequests.filter(r=>r.status==='pending').map(request=><div className="blocked-user-row" key={request.id}><span><strong>{request.requester?.display_name || request.requester?.username || "Usuario ZUNO"}</strong><small>{request.requester?.username ? "@"+request.requester.username+" · " : ""}{new Date(request.created_at).toLocaleString()}</small></span><button type="button" className="submit-btn" disabled={privateAlbumBusy} onClick={()=>decidePrivateAlbumRequestFromProfile(request.id,'approved')}>Aceptar</button><button type="button" className="logout-btn" disabled={privateAlbumBusy} onClick={()=>decidePrivateAlbumRequestFromProfile(request.id,'rejected')}>Rechazar</button></div>)}</div>:<p className="detail-private-note">No tenés solicitudes pendientes.</p>}<h4>Personas con acceso</h4>{privateAlbumRequests.filter(r=>r.status==='approved').length ? <div className="blocked-users-list">{privateAlbumRequests.filter(r=>r.status==='approved').map(request=><div className="blocked-user-row" key={request.id}><span><strong>{request.requester?.display_name || request.requester?.username || "Usuario ZUNO"}</strong><small>{request.requester?.username ? "@"+request.requester.username+" · " : ""}Puede ver tu álbum privado</small></span><button type="button" className="logout-btn" disabled={privateAlbumBusy} onClick={()=>revokePrivateAlbumAccess(request.id)}>Revocar acceso</button></div>)}</div>:<p className="detail-private-note">Todavía no compartiste tu álbum con nadie.</p>}</div>
@@ -5618,6 +5654,7 @@ function ZunoBottomNav({ view, setView, unreadCount, notificationCount, mapReque
       <div className="zuno-profile-nav-wrap">
         {profileMenuOpen && <div className="zuno-profile-menu" role="menu">
           <button type="button" role="menuitem" onClick={()=>go('profile')}><Pencil size={17}/><span>Editar perfil</span></button>
+          <button type="button" role="menuitem" onClick={()=>go('account-settings')}><Settings size={17}/><span>Ajustes de cuenta</span></button>
           <button type="button" role="menuitem" onClick={()=>{setProfileMenuOpen(false);onLogout()}}><LogOut size={17}/><span>Cerrar sesión</span></button>
         </div>}
         <button type="button" className={active==='profile'?'active':''} aria-expanded={profileMenuOpen} aria-haspopup="menu" onClick={()=>setProfileMenuOpen(open=>!open)}><UserRound size={21}/><span>Perfil</span></button>
