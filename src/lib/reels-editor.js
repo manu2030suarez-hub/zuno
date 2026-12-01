@@ -43,7 +43,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
   let music
   try {
     await waitForMedia(video, 'loadedmetadata', 1)
-    if (remixVideo) { remixVideo.src = remixUrl; remixVideo.preload = 'auto'; remixVideo.playsInline = true; await waitForMedia(remixVideo, 'loadedmetadata', 1); await waitForMedia(remixVideo, 'canplay', 3) }
+    if (remixVideo) { remixVideo.src = remixUrl; remixVideo.preload = 'auto'; remixVideo.playsInline = true; remixVideo.loop = true; await waitForMedia(remixVideo, 'loadedmetadata', 1); await waitForMedia(remixVideo, 'canplay', 3) }
     const end = Math.min(Number(trimEnd) || video.duration, video.duration)
     const start = Math.max(0, Math.min(Number(trimStart) || 0, end - 1))
     if (!Number.isFinite(end) || end - start < 1) throw new Error('El recorte debe durar al menos un segundo.')
