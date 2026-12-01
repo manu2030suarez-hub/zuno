@@ -3,6 +3,10 @@ alter table public.zuno_live_streams
   add column if not exists is_public boolean not null default false,
   add column if not exists thumbnail_path text;
 
+update storage.buckets
+set allowed_mime_types = array['video/webm','video/mp4','image/jpeg']
+where id = 'zuno-live-recordings';
+
 drop policy if exists "Users can read their own live recordings" on storage.objects;
 create policy "Users can read own or public ZUNO live recordings"
   on storage.objects for select to authenticated
