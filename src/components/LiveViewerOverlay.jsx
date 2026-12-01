@@ -11,6 +11,11 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const [showViewers, setShowViewers] = useState(false)
   const [notice, setNotice] = useState('')
   const [liveEnded, setLiveEnded] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [invitePeople, setInvitePeople] = useState([])
+  const [inviteSelected, setInviteSelected] = useState('')
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteLoading, setInviteLoading] = useState(false)
   const listRef = useRef(null)
   const host = stream?.host || {}
   const hostName = host.display_name || host.username || 'Usuario de ZUNO'
@@ -90,6 +95,33 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     return () => window.clearTimeout(timer)
   }, [liveEnded, isHost, onClose])
 
+  useEffect(() => {
+    if (!inviteOpen || !isHost || !session?.user?.id) return
+    let active = true
+    const loadInvitePeople = async () => {
+      setInviteLoading(true)
+      const filter = 'sender_id.eq.' + session.user.id + ',receiver_id.eq.' + session.user.id
+      const { data: links, error } = await supabase.from('connection_requests').select('sender_id,receiver_id').eq('status','accepted').or(filter)
+      if (error) { if (active) setNotice('No se pudieron cargar tus conexiones.'); setInviteLoading(false); return }
+      const ids = [...new Set((links || []).map(row => row.sender_id === session.user.id ? row.receiver_id : row.sender_id).filter(Boolean))]
+      if (!ids.length) { if (active) setInvitePeople([]); setInviteLoading(false); return }
+      const { data: people } = await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id',ids)
+      if (active) setInvitePeople(people || [])
+      setInviteLoading(false)
+    }
+    loadInvitePeople()
+    return () => { active = false }
+  }, [inviteOpen, isHost, session?.user?.id, supabase])
+
+  const sendGuestInvite = async () => {
+    if (!inviteSelected || inviteBusy) return
+    setInviteBusy(true)
+    const { error } = await supabase.from('zuno_live_guest_invites').insert({ stream_id: stream.id, host_id: session.user.id, guest_id: inviteSelected })
+    setInviteBusy(false)
+    if (error) setNotice('No se pudo enviar la invitación: ' + error.message)
+    else { setInviteOpen(false); setInviteSelected(''); setNotice('Invitación enviada. Esperando que la acepte…') }
+  }
+
   const sendComment = async event => {
     event?.preventDefault()
     const body = draft.trim()
@@ -124,6 +156,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     <div className="zuno-live-video-layer" ref={isHost ? undefined : mediaRef}>
       {isHost ? <video ref={localVideoRef} autoPlay playsInline muted className="live-viewer-video"/> : <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>}
     </div>
+    {inviteOpen && isHost && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setInviteOpen(false)}}><section className="zuno-live-viewers-modal" role="dialog" aria-modal="true" aria-label="Invitar a participar"><header><div><h2>Invitar a unirse al Live</h2><p>La persona podrá aceptar o rechazar participar con cámara y micrófono</p></div><button type="button" onClick={()=>setInviteOpen(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{inviteLoading ? <p className="zuno-live-viewers-empty">Cargando conexiones…</p> : invitePeople.length ? invitePeople.map(person=><label className="zuno-live-viewer-row" key={person.id}><input type="radio" name="zuno-live-invite-person" checked={inviteSelected===person.id} onChange={()=>setInviteSelected(person.id)}/><span className="zuno-live-viewer-avatar">{person.avatar_url?<img src={person.avatar_url} alt=""/>:(person.display_name||person.username||'U').slice(0,1).toUpperCase()}</span><span><strong>{person.display_name||person.username||'Usuario'}</strong>{person.username&&<small>@{person.username}</small>}</span></label>) : <p className="zuno-live-viewers-empty">Todavía no tenés conexiones aceptadas para invitar.</p>}</div><button type="button" className="lives-start-button" disabled={!inviteSelected||inviteBusy||inviteLoading} onClick={sendGuestInvite}>{inviteBusy?'Enviando…':'Enviar invitación'}</button></section></div>}
     {showViewers && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowViewers(false)}}><section className="zuno-live-viewers-modal" role="dialog" aria-modal="true" aria-label="Espectadores del Live"><header><div><h2>Espectadores</h2><p>{viewerCount} {viewerCount===1?'persona conectada':'personas conectadas'}</p></div><button type="button" onClick={()=>setShowViewers(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{liveViewers.length ? liveViewers.map(person=><div className="zuno-live-viewer-row" key={person.id}><span className="zuno-live-viewer-avatar"><span>{(person.display_name||person.username||'U').slice(0,1).toUpperCase()}</span>{person.avatar_url&&<img src={person.avatar_url} alt={person.display_name||person.username||'Foto de perfil'} onError={event=>{event.currentTarget.style.display='none'}}/>}</span><span><strong>{person.display_name||person.username||'Usuario de ZUNO'}</strong>{person.username&&<small>@{person.username}</small>}</span><i>EN VIVO</i></div>) : <p className="zuno-live-viewers-empty">Todavía no hay espectadores conectados.</p>}</div></section></div>}
     <div className="zuno-live-vignette"/>
     <header className="zuno-live-top">
@@ -138,7 +171,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       <button type="button" onClick={sendHeart} aria-label="Enviar corazón"><Heart size={27}/></button>
       <button type="button" onClick={shareLive} aria-label="Compartir Live"><Share2 size={22}/></button>
       <button type="button" onClick={()=>setNotice('Los regalos de ZUNO se habilitarán con el sistema de monedas.')} aria-label="Regalos"><Gift size={22}/></button>
-      <button type="button" onClick={()=>setNotice('Las solicitudes para participar estarán disponibles en la siguiente etapa.')} aria-label="Invitar"><UserPlus size={22}/></button>
+      <button type="button" onClick={()=>isHost ? setInviteOpen(true) : setNotice('Solo el anfitrión puede invitar participantes.')} aria-label="Invitar a unirse al Live"><UserPlus size={22}/></button>
       <button type="button" onClick={()=>setNotice('La sección de preguntas está en preparación.')} aria-label="Preguntas"><HelpCircle size={22}/></button>
     </div>
     <section className="zuno-live-chat-panel">
