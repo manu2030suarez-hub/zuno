@@ -2281,6 +2281,12 @@ export default function App() {
 
   async function openNotification(item) {
     const actor = notificationActors[item.actor_id]
+    if (item.notification_type === 'live_guest_request') {
+      await markNotificationRead(item.id)
+      setLivesSection('all')
+      setView('lives')
+      return
+    }
     if (item.notification_type === 'live_invite' && item.entity_id) {
       await markNotificationRead(item.id)
       const { data: invite, error: inviteError } = await supabase.from('zuno_live_guest_invites')
