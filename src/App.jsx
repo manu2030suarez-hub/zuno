@@ -4561,7 +4561,7 @@ export default function App() {
         setLiveViewerError('')
         setLiveViewerStatus('Conectando al Live…')
         const { data: credentials, error: tokenError } = await supabase.functions.invoke('zuno-live-token', {
-          body: { streamId: selectedLiveStream.id, role: 'viewer' }
+          body: { streamId: selectedLiveStream.id, role: selectedLiveStream.viewerRole || 'viewer', inviteId: selectedLiveStream.guestInviteId }
         })
         if (tokenError) throw tokenError
         if (!credentials?.server_url || !credentials?.participant_token) {
@@ -4578,6 +4578,18 @@ export default function App() {
         })
         await room.connect(credentials.server_url, credentials.participant_token)
         if (!active) { room.disconnect(); return }
+        if (selectedLiveStream.viewerRole === 'guest') {
+          await room.localParticipant.setCameraEnabled(true)
+          await room.localParticipant.setMicrophoneEnabled(true)
+          for (const publication of room.localParticipant.videoTrackPublications.values()) {
+            if (publication.track && mediaContainer) {
+              const ownVideo = publication.track.attach()
+              ownVideo.autoplay = true; ownVideo.playsInline = true; ownVideo.muted = true
+              ownVideo.className = 'live-viewer-video live-viewer-guest-video'
+              mediaContainer.appendChild(ownVideo)
+            }
+          }
+        }
         for (const participant of room.remoteParticipants.values()) {
           for (const publication of participant.trackPublications.values()) {
             if (publication.isSubscribed && publication.track) attachTrack(publication.track)
