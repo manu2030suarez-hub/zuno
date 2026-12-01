@@ -3,6 +3,8 @@ const waitFor = (target, successEvent, failureEvent = 'error') => new Promise((r
   target.addEventListener(failureEvent, () => reject(new Error('No se pudo procesar el video.')), { once: true })
 })
 
+const waitForMedia = (target, eventName, readyState) => target.readyState >= readyState ? Promise.resolve() : waitFor(target, eventName)
+
 const chooseRecorderType = () => {
   const choices = [
     'video/webm;codecs=vp9,opus',
@@ -40,8 +42,8 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
   let outputStream
   let music
   try {
-    await waitFor(video, 'loadedmetadata')
-    if (remixVideo) { remixVideo.src = remixUrl; remixVideo.preload = 'auto'; remixVideo.playsInline = true; await waitFor(remixVideo, 'loadedmetadata'); await waitFor(remixVideo, 'canplay') }
+    await waitForMedia(video, 'loadedmetadata', 1)
+    if (remixVideo) { remixVideo.src = remixUrl; remixVideo.preload = 'auto'; remixVideo.playsInline = true; await waitForMedia(remixVideo, 'loadedmetadata', 1); await waitForMedia(remixVideo, 'canplay', 3) }
     const end = Math.min(Number(trimEnd) || video.duration, video.duration)
     const start = Math.max(0, Math.min(Number(trimStart) || 0, end - 1))
     if (!Number.isFinite(end) || end - start < 1) throw new Error('El recorte debe durar al menos un segundo.')
@@ -67,7 +69,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
       music.src = musicUrl
       music.loop = true
       music.volume = 0.8
-      await waitFor(music, 'canplay')
+      await waitForMedia(music, 'canplay', 3)
       const musicGain = audioContext.createGain(); musicGain.gain.value = 0.65
       audioContext.createMediaElementSource(music).connect(musicGain).connect(mix)
     }
@@ -182,7 +184,7 @@ export async function captureReelCover(file, atSeconds = 0) {
   video.preload = 'auto'
   video.muted = true
   try {
-    await waitFor(video, 'loadedmetadata')
+    await waitForMedia(video, 'loadedmetadata', 1)
     const target = Math.min(Math.max(0, atSeconds), Math.max(0, video.duration - 0.1))
     if (target > 0.01) {
       await new Promise((resolve, reject) => {
@@ -191,7 +193,7 @@ export async function captureReelCover(file, atSeconds = 0) {
         video.currentTime = target
       })
     }
-    if (video.readyState < 2) await waitFor(video, 'loadeddata')
+    if (video.readyState < 2) await waitForMedia(video, 'loadeddata', 2)
     const canvas = document.createElement('canvas')
     const ratio = Math.min(1, 1080 / Math.max(video.videoWidth, video.videoHeight))
     canvas.width = Math.max(2, Math.round(video.videoWidth * ratio))
