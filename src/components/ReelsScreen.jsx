@@ -6,7 +6,7 @@ const BUCKET = 'zuno-reels'
 export default function ReelsScreen({ supabase, user, profile, onBack, onNavigate }) {
   const [items,setItems]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
   const [createOpen,setCreateOpen]=useState(false),[file,setFile]=useState(null),[caption,setCaption]=useState(''),[visibility,setVisibility]=useState('public'),[busy,setBusy]=useState(false)
-  const [videoDuration,setVideoDuration]=useState(0),[trimStart,setTrimStart]=useState(0),[trimEnd,setTrimEnd]=useState(0),[coverAt,setCoverAt]=useState(0),[overlayText,setOverlayText]=useState(''),[musicFile,setMusicFile]=useState(null),[allowRemix,setAllowRemix]=useState(true),[allowComments,setAllowComments]=useState(true),[remixSource,setRemixSource]=useState(null),[exportProgress,setExportProgress]=useState(0),[draftsOpen,setDraftsOpen]=useState(false),[drafts,setDrafts]=useState([]),[draftBusy,setDraftBusy]=useState(false),[editingDraft,setEditingDraft]=useState(null)
+  const [videoDuration,setVideoDuration]=useState(0),[trimStart,setTrimStart]=useState(0),[trimEnd,setTrimEnd]=useState(0),[coverAt,setCoverAt]=useState(0),[overlayText,setOverlayText]=useState(''),[musicFile,setMusicFile]=useState(null),[allowRemix,setAllowRemix]=useState(true),[allowComments,setAllowComments]=useState(true),[remixSource,setRemixSource]=useState(null),[exportProgress,setExportProgress]=useState(0),[draftsOpen,setDraftsOpen]=useState(false),[drafts,setDrafts]=useState([]),[draftBusy,setDraftBusy]=useState(false),[editingDraft,setEditingDraft]=useState(null),[savedOnly,setSavedOnly]=useState(false)
   const [muted,setMuted]=useState(true),[commentsFor,setCommentsFor]=useState(null),[comments,setComments]=useState([]),[draftComment,setDraftComment]=useState('')
   const videos=useRef(new Map()),seen=useRef(new Set()),skipped=useRef(new Set()),lastWatch=useRef(new Map())
   const previewUrl=useMemo(()=>file?URL.createObjectURL(file):'', [file])
@@ -16,9 +16,16 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
     if(!user?.id)return
     setLoading(true);setError('')
     try{
-      const {data:ranked,error:rankError}=await supabase.rpc('zuno_reel_feed',{p_limit:30})
-      if(rankError)throw rankError
-      const ids=(ranked||[]).map(x=>x.reel_id)
+      let ids=[]
+      if(savedOnly){
+        const {data:savedRows,error:savedError}=await supabase.from('zuno_reel_saves').select('reel_id').eq('user_id',user.id).order('created_at',{ascending:false})
+        if(savedError)throw savedError
+        ids=(savedRows||[]).map(x=>x.reel_id)
+      }else{
+        const {data:ranked,error:rankError}=await supabase.rpc('zuno_reel_feed',{p_limit:30})
+        if(rankError)throw rankError
+        ids=(ranked||[]).map(x=>x.reel_id)
+      }
       if(!ids.length){setItems([]);return}
       const {data:rows,error:rowError}=await supabase.from('zuno_reels').select('id,user_id,creator_bot_id,video_path,cover_path,caption,hashtags,duration_seconds,visibility,allow_comments,allow_remix,remix_of_reel_id,published_at').in('id',ids).eq('status','published')
       if(rowError)throw rowError
@@ -37,7 +44,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       const liked=new Set((likes||[]).map(x=>x.reel_id)),saved=new Set((saves||[]).map(x=>x.reel_id))
       setItems(ordered.map(x=>({...x,creator:(x.creator_bot_id?botPeople[x.creator_bot_id]:people[x.user_id])||{},...(assets[x.id]||{}),liked:liked.has(x.id),saved:saved.has(x.id)})))
     }catch(e){setError(e?.message||'No se pudo cargar Reels.')}finally{setLoading(false)}
-  },[supabase,user?.id])
+  },[supabase,user?.id,savedOnly])
   useEffect(()=>{load()},[load])
   const track=useCallback((id,type,extra={})=>{if(user?.id)supabase.from('zuno_reel_events').insert({reel_id:id,viewer_id:user.id,event_type:type,...extra}).then(({error:e})=>e&&console.warn(e.message))},[supabase,user?.id])
   useEffect(()=>{
@@ -134,11 +141,11 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       const result=editingDraft?await supabase.from('zuno_reels').update(values).eq('id',editingDraft.id).eq('user_id',user.id):await supabase.from('zuno_reels').insert(values)
       if(result.error)throw result.error
       if(editingDraft){const oldPaths=[editingDraft.video_path,editingDraft.cover_path,editingDraft.soundtrack_path].filter(Boolean);if(oldPaths.length)await supabase.storage.from(BUCKET).remove(oldPaths)}
-      setCreateOpen(false);setFile(null);setMusicFile(null);setCaption('');setOverlayText('');setRemixSource(null);setEditingDraft(null);setExportProgress(0);seen.current.clear();await load()
+      setCreateOpen(false);setFile(null);setMusicFile(null);setCaption('');setOverlayText('');setRemixSource(null);setEditingDraft(null);setExportProgress(0);setSavedOnly(false);seen.current.clear();await load()
     }catch(err){if(videoPath)await supabase.storage.from(BUCKET).remove([videoPath]);if(coverPath)await supabase.storage.from(BUCKET).remove([coverPath]);setError(err?.message||'No se pudo publicar.')}finally{setBusy(false)}
   }
   return <main className="zuno-reels-screen">
-    <header className="zuno-reels-header"><button onClick={onBack}>‹</button><strong>Reels</strong><button onClick={openDrafts} disabled={draftBusy}>Borradores</button><button onClick={()=>{setError('');setEditingDraft(null);setRemixSource(null);setCreateOpen(true)}}><Plus size={20}/> Crear</button></header>
+    <header className="zuno-reels-header"><button onClick={onBack}>‹</button><strong>{savedOnly?'Reels guardados':'Reels'}</strong><button onClick={()=>setSavedOnly(v=>!v)}>{savedOnly?'Volver al feed':'Guardados'}</button><button onClick={openDrafts} disabled={draftBusy}>Borradores</button><button onClick={()=>{setError('');setEditingDraft(null);setRemixSource(null);setCreateOpen(true)}}><Plus size={20}/> Crear</button></header>
     {error&&<p className="zuno-reels-error">{error}</p>}
     {loading?<div className="zuno-reels-empty"><LoaderCircle/> Cargando Reels…</div>:!items.length?<div className="zuno-reels-empty"><Film size={44}/><h2>Descubrí Reels en ZUNO</h2><p>Publicá el primer video y empezá a descubrir creadores.</p><button onClick={()=>setCreateOpen(true)}>Crear Reel</button></div>:<div className="zuno-reels-feed">{items.map(item=><article className="zuno-reel" id={'reel-'+item.id} key={item.id}>
       {item.videoUrl?<video ref={node=>{if(node)videos.current.set(item.id,node);else videos.current.delete(item.id)}} data-reel-id={item.id} src={item.videoUrl} poster={item.coverUrl||undefined} playsInline loop muted={muted} preload="metadata" onTimeUpdate={e=>{const v=e.currentTarget;if(v.currentTime<=0)return;const ratio=Math.min(1,v.currentTime/(v.duration||item.duration_seconds||1));const bucket=Math.floor(v.currentTime/5);const progress=lastWatch.current.get(item.id)||{bucket:-1,completed:false};if(bucket>=1&&bucket>progress.bucket){progress.bucket=bucket;track(item.id,'watch',{watch_ms:Math.round(v.currentTime*1000),completion_ratio:ratio})}if(ratio>=.85&&!progress.completed){progress.completed=true;track(item.id,'watch',{watch_ms:Math.round(v.currentTime*1000),completion_ratio:ratio})}lastWatch.current.set(item.id,progress)}}/>:<div className="zuno-reel-video-fallback">Video no disponible</div>}
