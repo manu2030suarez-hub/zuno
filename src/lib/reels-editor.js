@@ -117,7 +117,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
         } else context.drawImage(video, 0, 0, canvas.width, canvas.height)
         if (overlayText.trim()) {
           const lines = []
-          const words = overlayText.trim().split(/\\s+/)
+          const words = overlayText.trim().split(/\s+/)
           const maxWidth = canvas.width * 0.82
           context.font = `700 ${Math.max(22, Math.round(canvas.width * 0.055))}px system-ui, sans-serif`
           let line = ''
