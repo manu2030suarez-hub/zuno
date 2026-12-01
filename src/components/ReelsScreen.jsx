@@ -134,7 +134,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       const ext=edited.type.includes('mp4')?'mp4':'webm'
       videoPath=user.id+'/'+crypto.randomUUID()+'.'+ext
       const {error:up}=await supabase.storage.from(BUCKET).upload(videoPath,edited,{contentType:edited.type,upsert:false});if(up)throw up
-      const cover=await captureReelCover(file,coverAt)
+      const cover=await captureReelCover(edited,Math.max(0,coverAt-trimStart))
       coverPath=user.id+'/'+crypto.randomUUID()+'-cover.jpg'
       const {error:coverError}=await supabase.storage.from(BUCKET).upload(coverPath,cover,{contentType:'image/jpeg',upsert:false});if(coverError)throw coverError
       const hashtags=[...new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))]
