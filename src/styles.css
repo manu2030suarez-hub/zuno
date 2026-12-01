@@ -3082,6 +3082,7 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .zuno-live-video-layer:has(.zuno-live-track-mount video) .live-viewer-placeholder{display:none}
 .zuno-live-track-mount:has(.live-viewer-guest-video){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr;gap:3px;padding:3px;box-sizing:border-box}
 .zuno-live-track-mount:has(.live-viewer-guest-video)>video{position:relative!important;inset:auto!important;width:100%!important;height:100%!important;min-width:0;min-height:0;max-height:none!important;object-fit:cover!important;border:1px solid rgba(255,255,255,.22);border-radius:8px}
-.zuno-live-track-mount:has(.live-viewer-guest-video:nth-of-type(3)){grid-template-rows:repeat(2,minmax(0,1fr))}
-.zuno-live-track-mount:has(.live-viewer-guest-video:nth-of-type(3))>video:nth-of-type(3){grid-column:1/-1;width:50%!important;justify-self:center}
+.zuno-live-track-mount:has(>video:nth-of-type(3)){grid-template-rows:repeat(2,minmax(0,1fr))}
+.zuno-live-track-mount:has(>video:nth-of-type(3))>video:nth-of-type(3){grid-column:1/-1;width:50%!important;justify-self:center}
+.zuno-live-track-mount:has(>video:nth-of-type(4))>video:nth-of-type(3){grid-column:auto;width:100%!important}
 .zuno-live-track-mount:has(.live-viewer-guest-video:nth-of-type(4))>video:nth-of-type(3){grid-column:auto;width:100%!important}
