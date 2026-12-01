@@ -45,7 +45,7 @@ as $$
         + case when visited_profile then 1.0 else 0 end
         + case when followed then 4.0 else 0 end
         - case when skipped then 1.0 else 0 end
-        - case when rejected then 8.0 else 0 end
+        - case when rejected then 2.5 else 0 end
       ) as affinity_score
     from creator_reel_signals
     group by creator_id
