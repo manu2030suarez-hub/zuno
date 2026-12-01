@@ -8,6 +8,14 @@ alter table public.zuno_reels
 alter table public.zuno_reels
   add column if not exists remix_of_reel_id uuid references public.zuno_reels(id) on delete set null;
 
+alter table public.zuno_reels
+  add column if not exists trim_start_seconds numeric(7,2) not null default 0,
+  add column if not exists trim_end_seconds numeric(7,2),
+  add column if not exists cover_at_seconds numeric(7,2) not null default 0,
+  add column if not exists overlay_text text not null default '',
+  add column if not exists soundtrack_path text,
+  add column if not exists soundtrack_name text;
+
 create index if not exists zuno_reels_remix_source_idx
   on public.zuno_reels (remix_of_reel_id, published_at desc)
   where remix_of_reel_id is not null;
