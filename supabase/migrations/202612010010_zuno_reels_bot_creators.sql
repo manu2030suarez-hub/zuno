@@ -3,7 +3,7 @@
 -- creator_bot_id controls the public creator identity shown in the Reels feed.
 
 alter table public.zuno_reels
-  add column if not exists creator_bot_id uuid references public.zuno_bots(id) on delete set null;
+  add column if not exists creator_bot_id uuid references public.zuno_bots(id) on delete cascade;
 
 alter table public.zuno_reels
   add column if not exists remix_of_reel_id uuid references public.zuno_reels(id) on delete set null;
