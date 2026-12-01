@@ -80,11 +80,15 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       const participants = [...hostRoom.remoteParticipants.values()]
       const ids = participants.map(p => String(p.identity || '').replace(/^u_/, '')).filter(Boolean)
       if (!ids.length) { setGuestParticipants([]); return }
-      const { data } = await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids)
+      const [{ data }, { data: invites }] = await Promise.all([
+        supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids),
+        supabase.from('zuno_live_guest_invites').select('guest_id,host_muted').eq('stream_id', stream.id).eq('host_id', session.user.id).eq('status', 'accepted').in('guest_id', ids)
+      ])
       const byId = Object.fromEntries((data || []).map(p => [p.id, p]))
+      const mutedById = Object.fromEntries((invites || []).map(item => [item.guest_id, item.host_muted]))
       setGuestParticipants(participants.map(p => {
         const id = String(p.identity || '').replace(/^u_/, '')
-        return { id, identity: p.identity, person: byId[id] || {} }
+        return { id, identity: p.identity, person: byId[id] || {}, host_muted: !!mutedById[id] }
       }))
     }
     sync()
@@ -94,7 +98,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       hostRoom.off('participantConnected', sync)
       hostRoom.off('participantDisconnected', sync)
     }
-  }, [isHost, hostRoom, supabase])
+  }, [isHost, hostRoom, supabase, stream?.id, session?.user?.id])
 
   useEffect(() => {
     if (isHost || !requestState?.id || !viewerRoom) return
