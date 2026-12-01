@@ -3038,3 +3038,17 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .person-live-now-badge i,.profile-live-now-action i{display:inline-block;width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #ffffff30;animation:zuno-live-pulse 1.4s infinite}
 .profile-top-five-actions button.profile-live-now-action{width:auto!important;min-width:0;padding:0 10px!important;height:34px!important;border:1px solid #ff4d72!important;border-radius:999px!important;background:#c51f50!important;display:inline-flex;align-items:center;justify-content:center;gap:7px;color:#fff!important;font-size:9px;font-weight:900;letter-spacing:.02em;white-space:nowrap}
 @keyframes zuno-live-pulse{0%,100%{opacity:1;box-shadow:0 0 0 3px #ffffff30}50%{opacity:.55;box-shadow:0 0 0 5px #ffffff12}}
+
+/* Galería pública de transmisiones guardadas en perfiles */
+.profile-live-gallery{border-top:1px solid #ffffff12}
+.profile-live-gallery-heading{display:flex;align-items:center;gap:9px;margin-bottom:13px}
+.profile-live-gallery-heading h2{margin:0}
+.profile-live-gallery-heading>span{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:#ffffff12;color:#e9c6e8;font-size:11px;font-weight:800}
+.profile-live-gallery-empty{margin:0;color:#a99eaf;font-size:13px}
+.profile-live-gallery-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.profile-live-gallery-item{position:relative;display:block;overflow:hidden;aspect-ratio:9/14;padding:0;border:1px solid #ffffff18;border-radius:10px;background:#21182a;cursor:pointer}
+.profile-live-gallery-item>img,.saved-live-thumbnail{width:100%;height:100%;object-fit:cover}
+.profile-live-gallery-placeholder{display:grid;width:100%;height:100%;place-items:center;color:#d78bd5;background:linear-gradient(145deg,#34203e,#17131e)}
+.profile-live-gallery-play{position:absolute;right:7px;bottom:7px;display:grid;width:27px;height:27px;place-items:center;border-radius:50%;background:#09060bbd;color:white}
+.profile-live-player{max-width:min(92vw,760px)}
+@media(max-width:520px){.profile-live-gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
