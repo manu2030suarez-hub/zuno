@@ -6,7 +6,7 @@ const BUCKET = 'zuno-reels'
 export default function ReelsScreen({ supabase, user, profile, onBack, onNavigate }) {
   const [items,setItems]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
   const [createOpen,setCreateOpen]=useState(false),[file,setFile]=useState(null),[caption,setCaption]=useState(''),[visibility,setVisibility]=useState('public'),[busy,setBusy]=useState(false)
-  const [videoDuration,setVideoDuration]=useState(0),[trimStart,setTrimStart]=useState(0),[trimEnd,setTrimEnd]=useState(0),[coverAt,setCoverAt]=useState(0),[overlayText,setOverlayText]=useState(''),[musicFile,setMusicFile]=useState(null),[allowRemix,setAllowRemix]=useState(true),[remixSource,setRemixSource]=useState(null),[exportProgress,setExportProgress]=useState(0),[draftsOpen,setDraftsOpen]=useState(false),[drafts,setDrafts]=useState([]),[draftBusy,setDraftBusy]=useState(false),[editingDraft,setEditingDraft]=useState(null)
+  const [videoDuration,setVideoDuration]=useState(0),[trimStart,setTrimStart]=useState(0),[trimEnd,setTrimEnd]=useState(0),[coverAt,setCoverAt]=useState(0),[overlayText,setOverlayText]=useState(''),[musicFile,setMusicFile]=useState(null),[allowRemix,setAllowRemix]=useState(true),[allowComments,setAllowComments]=useState(true),[remixSource,setRemixSource]=useState(null),[exportProgress,setExportProgress]=useState(0),[draftsOpen,setDraftsOpen]=useState(false),[drafts,setDrafts]=useState([]),[draftBusy,setDraftBusy]=useState(false),[editingDraft,setEditingDraft]=useState(null)
   const [muted,setMuted]=useState(true),[commentsFor,setCommentsFor]=useState(null),[comments,setComments]=useState([]),[draftComment,setDraftComment]=useState('')
   const videos=useRef(new Map()),seen=useRef(new Set()),skipped=useRef(new Set()),lastWatch=useRef(new Map())
   const previewUrl=useMemo(()=>file?URL.createObjectURL(file):'', [file])
@@ -56,7 +56,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
   async function addComment(e){e.preventDefault();if(!draftComment.trim()||!commentsFor)return;const {data,error:e2}=await supabase.from('zuno_reel_comments').insert({reel_id:commentsFor.id,user_id:user.id,body:draftComment.trim()}).select('id,user_id,body,created_at').single();if(e2)setError(e2.message);else{setComments(a=>[...a,{...data,person:profile||{}}]);setDraftComment('');track(commentsFor.id,'comment')}}
   async function openDrafts(){
     setDraftBusy(true);setError('')
-    const {data,error:e}=await supabase.from('zuno_reels').select('id,video_path,cover_path,caption,duration_seconds,visibility,trim_start_seconds,trim_end_seconds,cover_at_seconds,overlay_text,soundtrack_path,soundtrack_name,allow_remix,remix_of_reel_id,created_at').eq('user_id',user.id).eq('status','draft').order('created_at',{ascending:false})
+    const {data,error:e}=await supabase.from('zuno_reels').select('id,video_path,cover_path,caption,duration_seconds,visibility,trim_start_seconds,trim_end_seconds,cover_at_seconds,overlay_text,soundtrack_path,soundtrack_name,allow_remix,allow_comments,remix_of_reel_id,created_at').eq('user_id',user.id).eq('status','draft').order('created_at',{ascending:false})
     if(e)setError(e.message);else{setDrafts(data||[]);setDraftsOpen(true)}
     setDraftBusy(false)
   }
@@ -67,7 +67,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       const restored=new File([data],draft.video_path.split('/').pop()||'zuno-borrador.mp4',{type:data.type||'video/mp4'})
       let restoredMusic=null
       if(draft.soundtrack_path){const {data:audio,error:audioError}=await supabase.storage.from(BUCKET).download(draft.soundtrack_path);if(!audioError&&audio)restoredMusic=new File([audio],draft.soundtrack_name||'musica-audio',{type:audio.type||'audio/mpeg'})}
-      setEditingDraft(draft);setFile(restored);setMusicFile(restoredMusic);setCaption(draft.caption||'');setVisibility(draft.visibility||'public');setTrimStart(Number(draft.trim_start_seconds)||0);setTrimEnd(Number(draft.trim_end_seconds)||Number(draft.duration_seconds)||0);setCoverAt(Number(draft.cover_at_seconds)||0);setOverlayText(draft.overlay_text||'');setAllowRemix(draft.allow_remix!==false);setRemixSource(null);setDraftsOpen(false);setCreateOpen(true)
+      setEditingDraft(draft);setFile(restored);setMusicFile(restoredMusic);setCaption(draft.caption||'');setVisibility(draft.visibility||'public');setTrimStart(Number(draft.trim_start_seconds)||0);setTrimEnd(Number(draft.trim_end_seconds)||Number(draft.duration_seconds)||0);setCoverAt(Number(draft.cover_at_seconds)||0);setOverlayText(draft.overlay_text||'');setAllowRemix(draft.allow_remix!==false);setAllowComments(draft.allow_comments!==false);setRemixSource(null);setDraftsOpen(false);setCreateOpen(true)
     }catch(err){setError(err?.message||'No se pudo abrir el borrador.')}finally{setDraftBusy(false)}
   }
   async function saveDraft(){
@@ -84,7 +84,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       let soundtrackPath=editingDraft?.soundtrack_path||null
       if(musicFile){soundtrackPath=user.id+'/'+crypto.randomUUID()+'-draft-audio-'+musicFile.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error:musicError}=await supabase.storage.from(BUCKET).upload(soundtrackPath,musicFile,{contentType:musicFile.type,upsert:false});if(musicError)throw musicError;uploadedMusic=soundtrackPath}
       const hashtags=[...new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))]
-      const values={user_id:user.id,video_path:videoPath,caption:caption.trim(),hashtags,duration_seconds:Number(duration.toFixed(2)),visibility,status:'draft',published_at:null,allow_remix:allowRemix,remix_of_reel_id:editingDraft?.remix_of_reel_id||remixSource?.id||null,trim_start_seconds:trimStart,trim_end_seconds:trimEnd,cover_at_seconds:coverAt,overlay_text:overlayText,soundtrack_path:soundtrackPath,soundtrack_name:musicFile?.name||editingDraft?.soundtrack_name||null}
+      const values={user_id:user.id,video_path:videoPath,caption:caption.trim(),hashtags,duration_seconds:Number(duration.toFixed(2)),visibility,status:'draft',published_at:null,allow_remix:allowRemix,allow_comments:allowComments,remix_of_reel_id:editingDraft?.remix_of_reel_id||remixSource?.id||null,trim_start_seconds:trimStart,trim_end_seconds:trimEnd,cover_at_seconds:coverAt,overlay_text:overlayText,soundtrack_path:soundtrackPath,soundtrack_name:musicFile?.name||editingDraft?.soundtrack_name||null}
       const result=editingDraft?await supabase.from('zuno_reels').update(values).eq('id',editingDraft.id).eq('user_id',user.id):await supabase.from('zuno_reels').insert(values)
       if(result.error)throw result.error
       if(editingDraft?.soundtrack_path&&musicFile&&editingDraft.soundtrack_path!==soundtrackPath)await supabase.storage.from(BUCKET).remove([editingDraft.soundtrack_path])
@@ -116,7 +116,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       coverPath=user.id+'/'+crypto.randomUUID()+'-cover.jpg'
       const {error:coverError}=await supabase.storage.from(BUCKET).upload(coverPath,cover,{contentType:'image/jpeg',upsert:false});if(coverError)throw coverError
       const hashtags=[...new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))]
-      const values={user_id:user.id,video_path:videoPath,cover_path:coverPath,caption:caption.trim(),hashtags,duration_seconds:Number(duration.toFixed(2)),visibility,status:'published',published_at:new Date().toISOString(),allow_remix:allowRemix,remix_of_reel_id:editingDraft?.remix_of_reel_id||remixSource?.id||null,trim_start_seconds:trimStart,trim_end_seconds:trimEnd,cover_at_seconds:coverAt,overlay_text:overlayText,soundtrack_path:null,soundtrack_name:musicFile?.name||editingDraft?.soundtrack_name||null}
+      const values={user_id:user.id,video_path:videoPath,cover_path:coverPath,caption:caption.trim(),hashtags,duration_seconds:Number(duration.toFixed(2)),visibility,status:'published',published_at:new Date().toISOString(),allow_remix:allowRemix,allow_comments:allowComments,remix_of_reel_id:editingDraft?.remix_of_reel_id||remixSource?.id||null,trim_start_seconds:trimStart,trim_end_seconds:trimEnd,cover_at_seconds:coverAt,overlay_text:overlayText,soundtrack_path:null,soundtrack_name:musicFile?.name||editingDraft?.soundtrack_name||null}
       const result=editingDraft?await supabase.from('zuno_reels').update(values).eq('id',editingDraft.id).eq('user_id',user.id):await supabase.from('zuno_reels').insert(values)
       if(result.error)throw result.error
       if(editingDraft){const oldPaths=[editingDraft.video_path,editingDraft.cover_path,editingDraft.soundtrack_path].filter(Boolean);if(oldPaths.length)await supabase.storage.from(BUCKET).remove(oldPaths)}
@@ -142,7 +142,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       </>}
       <label>Descripción<textarea value={caption} onChange={e=>setCaption(e.target.value)} maxLength={2200} placeholder="Contá algo sobre tu Reel… #hashtags"/></label>
       <label>Quién puede verlo<select value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="public">Todo ZUNO</option><option value="connections">Mis conexiones</option><option value="private">Solo yo</option></select></label>
-      <label className="zuno-reels-remix-toggle"><input type="checkbox" checked={allowRemix} onChange={e=>setAllowRemix(e.target.checked)}/> Permitir que otras personas hagan Remix</label>
+      <label className="zuno-reels-remix-toggle"><input type="checkbox" checked={allowComments} onChange={e=>setAllowComments(e.target.checked)}/> Permitir comentarios</label><label className="zuno-reels-remix-toggle"><input type="checkbox" checked={allowRemix} onChange={e=>setAllowRemix(e.target.checked)}/> Permitir que otras personas hagan Remix</label>
       <div className="zuno-reels-draft-actions"><button type="button" disabled={!file||busy||draftBusy} onClick={saveDraft}>{draftBusy?'Guardando…':'Guardar borrador'}</button></div>
       {busy&&<div className="zuno-reels-export-progress"><span>Preparando video… {Math.round(exportProgress*100)}%</span><progress max="1" value={exportProgress}/></div>}
       {error&&<p className="zuno-reels-error">{error}</p>}
