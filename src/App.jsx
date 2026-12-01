@@ -348,7 +348,7 @@ export default function App() {
     const loadProfileLives = async () => {
       setProfileSavedLivesLoading(true)
       const { data, error } = await supabase.from('zuno_live_streams')
-        .select('id,title,started_at,ended_at,recording_path,thumbnail_url')
+        .select('id,title,started_at,ended_at,recording_path,thumbnail_path,thumbnail_url')
         .eq('host_id', personId).eq('status', 'ended').eq('is_saved', true)
         .eq('is_public', true).eq('is_archived', false)
         .order('ended_at', { ascending: false }).limit(30)
@@ -356,7 +356,8 @@ export default function App() {
       if (error) { console.warn('No se pudieron cargar los videos Live del perfil:', error.message); setProfileSavedLives([]); setProfileSavedLivesLoading(false); return }
       const items = await Promise.all((data || []).map(async item => {
         const { data: signed, error: signedError } = await supabase.storage.from('zuno-live-recordings').createSignedUrl(item.recording_path, 3600)
-        return { ...item, recordingUrl: signedError ? '' : (signed?.signedUrl || '') }
+        const { data: thumb } = item.thumbnail_path ? await supabase.storage.from('zuno-live-recordings').createSignedUrl(item.thumbnail_path, 3600) : { data: null }
+        return { ...item, recordingUrl: signedError ? '' : (signed?.signedUrl || ''), thumbnailUrl: thumb?.signedUrl || item.thumbnail_url || '' }
       }))
       if (active) { setProfileSavedLives(items.filter(item => item.recordingUrl)); setProfileSavedLivesLoading(false) }
     }
@@ -388,7 +389,7 @@ export default function App() {
     const loadSavedLives = async () => {
       setMySavedLivesLoading(true)
       const { data, error } = await supabase.from('zuno_live_streams')
-        .select('id,title,started_at,ended_at,recording_path,is_archived,is_public,thumbnail_url')
+        .select('id,title,started_at,ended_at,recording_path,thumbnail_path,is_archived,is_public,thumbnail_url')
         .eq('host_id', session.user.id).eq('status', 'ended').eq('is_saved', true).eq('is_archived', livesSection === 'archived')
         .order('ended_at', { ascending: false }).limit(100)
       if (!active) return
@@ -398,7 +399,8 @@ export default function App() {
       } else {
         const items = await Promise.all((data || []).map(async item => {
           const { data: signed, error: signedError } = await supabase.storage.from('zuno-live-recordings').createSignedUrl(item.recording_path, 3600)
-          return { ...item, recordingUrl: signedError ? '' : (signed?.signedUrl || '') }
+          const { data: thumb } = item.thumbnail_path ? await supabase.storage.from('zuno-live-recordings').createSignedUrl(item.thumbnail_path, 3600) : { data: null }
+          return { ...item, recordingUrl: signedError ? '' : (signed?.signedUrl || ''), thumbnailUrl: thumb?.signedUrl || item.thumbnail_url || '' }
         }))
         if (active) setMySavedLives(items)
       }
@@ -4729,7 +4731,7 @@ export default function App() {
               {selectedProfile.activityStatus && <div className="profile-stat-row"><Clock3 size={18}/><span>{selectedProfile.activityStatus}</span></div>}
               {selectedProfile.approximateDistanceKm!=null && selectedProfile.show_distance && <div className="profile-stat-row"><Navigation size={18}/><span>A {formatApproxDistance(selectedProfile.approximateDistanceKm)}</span></div>}
             </section>
-            {!selectedProfile.isBot && <section className="detail-section profile-live-gallery"><div className="profile-live-gallery-heading"><h2>VIDEOS LIVE</h2>{profileSavedLives.length > 0 && <span>{profileSavedLives.length}</span>}</div>{profileSavedLivesLoading ? <p className="profile-live-gallery-empty">Cargando videos…</p> : profileSavedLives.length ? <div className="profile-live-gallery-grid">{profileSavedLives.map(item=><button type="button" className="profile-live-gallery-item" key={item.id} onClick={()=>setSelectedProfileLive(item)} aria-label={'Reproducir '+(item.title||'video Live')}>{item.thumbnail_url ? <img src={item.thumbnail_url} alt="Miniatura del Live"/> : <span className="profile-live-gallery-placeholder"><Video size={25}/></span>}<span className="profile-live-gallery-play"><Video size={17}/></span></button>)}</div> : <p className="profile-live-gallery-empty">No tiene videos visibles.</p>}</section>}
+            {!selectedProfile.isBot && <section className="detail-section profile-live-gallery"><div className="profile-live-gallery-heading"><h2>VIDEOS LIVE</h2>{profileSavedLives.length > 0 && <span>{profileSavedLives.length}</span>}</div>{profileSavedLivesLoading ? <p className="profile-live-gallery-empty">Cargando videos…</p> : profileSavedLives.length ? <div className="profile-live-gallery-grid">{profileSavedLives.map(item=><button type="button" className="profile-live-gallery-item" key={item.id} onClick={()=>setSelectedProfileLive(item)} aria-label={'Reproducir '+(item.title||'video Live')}>{item.thumbnailUrl || item.thumbnail_url ? <img src={item.thumbnailUrl || item.thumbnail_url} alt="Miniatura del Live"/> : <span className="profile-live-gallery-placeholder"><Video size={25}/></span>}<span className="profile-live-gallery-play"><Video size={17}/></span></button>)}</div> : <p className="profile-live-gallery-empty">No tiene videos visibles.</p>}</section>}
             {selectedProfile.bio && <section className="detail-section"><h2>SOBRE MÍ</h2><p>{selectedProfile.bio}</p></section>}
             {selectedProfile.interests?.length>0 && <section className="detail-section"><h2>INTERESES</h2><div className="person-tags">{selectedProfile.interests.map(tag=><span key={tag}>{tag}</span>)}</div></section>}
             {selectedProfile.looking_for?.length>0 && <section className="detail-section"><h2>PREFERENCIAS</h2><div className="profile-stat-row"><Users size={18}/><span>Lo que busco: <strong>{selectedProfile.looking_for.join(', ')}</strong></span></div></section>}
@@ -4879,10 +4881,32 @@ export default function App() {
       const blob = pendingLiveArchive.blob
       const extension = blob.type.includes('mp4') ? 'mp4' : 'webm'
       const path = session.user.id + '/' + pendingLiveArchive.streamId + '.' + extension
+      let thumbnailPath = null
+      try {
+        const objectUrl = URL.createObjectURL(blob)
+        try {
+          const video = document.createElement('video')
+          video.muted = true; video.playsInline = true; video.preload = 'auto'; video.src = objectUrl
+          await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = reject })
+          if (video.duration > 1) { video.currentTime = Math.min(1, video.duration / 2); await new Promise(resolve => { video.onseeked = resolve }) }
+          const canvas = document.createElement('canvas')
+          canvas.width = 360; canvas.height = 640
+          const context = canvas.getContext('2d')
+          const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight)
+          const width = video.videoWidth * scale, height = video.videoHeight * scale
+          context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height)
+          const thumbnail = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82))
+          if (thumbnail) {
+            thumbnailPath = session.user.id + '/' + pendingLiveArchive.streamId + '-thumb.jpg'
+            const { error: thumbError } = await supabase.storage.from('zuno-live-recordings').upload(thumbnailPath, thumbnail, { contentType: 'image/jpeg', upsert: true })
+            if (thumbError) thumbnailPath = null
+          }
+        } finally { URL.revokeObjectURL(objectUrl) }
+      } catch (thumbnailError) { console.warn('No se pudo crear la miniatura del Live:', thumbnailError) }
       const { error: uploadError } = await supabase.storage.from('zuno-live-recordings').upload(path, blob, { contentType: blob.type || 'video/webm', upsert: true })
       if (uploadError) throw uploadError
       const { error: updateError } = await supabase.from('zuno_live_streams')
-        .update({ is_saved: true, recording_path: path })
+        .update({ is_saved: true, recording_path: path, thumbnail_path: thumbnailPath })
         .eq('id', pendingLiveArchive.streamId).eq('host_id', session.user.id)
       if (updateError) throw updateError
       setShowLiveSavePrompt(false)
@@ -4987,7 +5011,7 @@ export default function App() {
               </button>)}</div>
             : <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>Todavía no hay lives activos</strong><p>Cuando alguien comience a transmitir, va a aparecer acá automáticamente.</p></div>}
         </> : mySavedLivesLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Cargando tus Lives…</strong></div>
-          : mySavedLives.length ? <div className="lives-grid">{mySavedLives.map(item=><div className="live-stream-card saved-live-card" key={item.id}><button type="button" className="saved-live-open" onClick={()=>setSelectedArchivedLive(item)}><span className="live-stream-cover">{item.thumbnail_url ? <img className="saved-live-thumbnail" src={item.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Archive size={34}/></span>}<span className="live-stream-badge saved-live-badge">{livesSection==='archived'?'ARCHIVADO':item.is_public?'VISIBLE EN PERFIL':'GUARDADO'}</span></span><span className="live-stream-host"><span><strong>{item.title || 'Mi Live'}</strong><small>{item.ended_at ? new Date(item.ended_at).toLocaleString() : 'Transmisión guardada'}</small></span><ChevronRight size={18}/></span></button><div className="saved-live-menu-wrap"><button type="button" className="saved-live-menu-trigger" aria-label="Opciones del Live" onClick={()=>setLiveCardMenu(liveCardMenu===item.id?null:item.id)}><MoreVertical size={20}/></button>{liveCardMenu===item.id && <div className="saved-live-menu">{livesSection==='archived' ? <button type="button" onClick={()=>updateSavedLiveArchive(item,false)}><ArchiveRestore size={16}/> Desarchivar Live</button> : <><button type="button" onClick={()=>updateSavedLiveVisibility(item,!item.is_public)}>{item.is_public?<EyeOff size={16}/>:<Eye size={16}/>} {item.is_public?'Ocultar del perfil':'Mostrar en mi perfil'}</button><button type="button" onClick={()=>updateSavedLiveArchive(item,true)}><Archive size={16}/> Archivar Live</button><button type="button" className="danger" onClick={()=>deleteSavedLive(item)}><Trash2 size={16}/> Eliminar Live</button></>}</div>}</div></div>)}</div>
+          : mySavedLives.length ? <div className="lives-grid">{mySavedLives.map(item=><div className="live-stream-card saved-live-card" key={item.id}><button type="button" className="saved-live-open" onClick={()=>setSelectedArchivedLive(item)}><span className="live-stream-cover">{item.thumbnailUrl || item.thumbnail_url ? <img className="saved-live-thumbnail" src={item.thumbnailUrl || item.thumbnail_url} alt=""/> : <span className="live-stream-cover-mark"><Archive size={34}/></span>}<span className="live-stream-badge saved-live-badge">{livesSection==='archived'?'ARCHIVADO':item.is_public?'VISIBLE EN PERFIL':'GUARDADO'}</span></span><span className="live-stream-host"><span><strong>{item.title || 'Mi Live'}</strong><small>{item.ended_at ? new Date(item.ended_at).toLocaleString() : 'Transmisión guardada'}</small></span><ChevronRight size={18}/></span></button><div className="saved-live-menu-wrap"><button type="button" className="saved-live-menu-trigger" aria-label="Opciones del Live" onClick={()=>setLiveCardMenu(liveCardMenu===item.id?null:item.id)}><MoreVertical size={20}/></button>{liveCardMenu===item.id && <div className="saved-live-menu">{livesSection==='archived' ? <button type="button" onClick={()=>updateSavedLiveArchive(item,false)}><ArchiveRestore size={16}/> Desarchivar Live</button> : <><button type="button" onClick={()=>updateSavedLiveVisibility(item,!item.is_public)}>{item.is_public?<EyeOff size={16}/>:<Eye size={16}/>} {item.is_public?'Ocultar del perfil':'Mostrar en mi perfil'}</button><button type="button" onClick={()=>updateSavedLiveArchive(item,true)}><Archive size={16}/> Archivar Live</button><button type="button" className="danger" onClick={()=>deleteSavedLive(item)}><Trash2 size={16}/> Eliminar Live</button></>}</div>}</div></div>)}</div>
           : <div className="lives-empty"><span className="lives-empty-icon"><Archive size={30}/></span><strong>{livesSection==='archived'?'No tenés Lives archivados':'Todavía no guardaste ningún Live'}</strong><p>{livesSection==='archived'?'Los Lives que archives aparecerán acá.':'Cuando termines una transmisión, vas a poder guardar el video con sus comentarios y reacciones.'}</p></div>}
       </section>
       {selectedLiveStream && <LiveViewerOverlay stream={selectedLiveStream} session={session} mediaRef={liveViewerMediaRef} status={liveViewerStatus} error={liveViewerError} onClose={()=>setSelectedLiveStream(null)} supabase={supabase}/>}
