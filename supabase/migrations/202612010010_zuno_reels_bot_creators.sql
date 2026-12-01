@@ -184,3 +184,137 @@ $$;
 
 revoke all on function public.zuno_reel_feed(integer) from public, anon;
 grant execute on function public.zuno_reel_feed(integer) to authenticated;
+
+
+-- Bot Reels belong to the bot identity for interaction permissions too.
+-- Do not accidentally apply the administrator uploader's block relationships.
+drop policy if exists "Members can record their own reel events" on public.zuno_reel_events;
+create policy "Members can record their own reel events"
+on public.zuno_reel_events for insert to authenticated
+with check (
+  viewer_id = auth.uid()
+  and exists (
+    select 1 from public.zuno_reels r
+    where r.id = reel_id and r.status = 'published'
+      and (r.creator_bot_id is not null
+        or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+  )
+);
+
+drop policy if exists "Members can view reel likes" on public.zuno_reel_likes;
+create policy "Members can view reel likes"
+on public.zuno_reel_likes for select to authenticated
+using (exists (
+  select 1 from public.zuno_reels r
+  where r.id = reel_id and r.status = 'published'
+    and (r.creator_bot_id is not null
+      or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+    and (r.visibility = 'public' or r.user_id = auth.uid()
+      or (r.creator_bot_id is null and r.visibility = 'connections' and exists (
+        select 1 from public.connection_requests cr
+        where cr.status = 'accepted'
+          and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+            or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+      )))
+));
+
+drop policy if exists "Members can like reels as themselves" on public.zuno_reel_likes;
+create policy "Members can like reels as themselves"
+on public.zuno_reel_likes for insert to authenticated
+with check (
+  user_id = auth.uid()
+  and exists (
+    select 1 from public.zuno_reels r
+    where r.id = reel_id and r.status = 'published'
+      and (r.creator_bot_id is not null
+        or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+      and (r.visibility = 'public' or r.user_id = auth.uid()
+        or (r.creator_bot_id is null and r.visibility = 'connections' and exists (
+          select 1 from public.connection_requests cr
+          where cr.status = 'accepted'
+            and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+              or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+        )))
+  )
+);
+
+drop policy if exists "Members can view comments on visible reels" on public.zuno_reel_comments;
+create policy "Members can view comments on visible reels"
+on public.zuno_reel_comments for select to authenticated
+using (exists (
+  select 1 from public.zuno_reels r
+  where r.id = reel_id and r.status = 'published'
+    and (r.creator_bot_id is not null
+      or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+    and (r.visibility = 'public' or r.user_id = auth.uid()
+      or (r.creator_bot_id is null and r.visibility = 'connections' and exists (
+        select 1 from public.connection_requests cr
+        where cr.status = 'accepted'
+          and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+            or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+      )))
+));
+
+drop policy if exists "Members can comment as themselves" on public.zuno_reel_comments;
+create policy "Members can comment as themselves"
+on public.zuno_reel_comments for insert to authenticated
+with check (
+  user_id = auth.uid()
+  and exists (
+    select 1 from public.zuno_reels r
+    where r.id = reel_id and r.status = 'published' and r.allow_comments
+      and (r.creator_bot_id is not null
+        or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+      and (r.visibility = 'public' or r.user_id = auth.uid()
+        or (r.creator_bot_id is null and r.visibility = 'connections' and exists (
+          select 1 from public.connection_requests cr
+          where cr.status = 'accepted'
+            and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+              or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+        )))
+  )
+);
+
+drop policy if exists "Members can save visible reels" on public.zuno_reel_saves;
+create policy "Members can save visible reels"
+on public.zuno_reel_saves for insert to authenticated
+with check (
+  user_id = auth.uid()
+  and exists (
+    select 1 from public.zuno_reels r
+    where r.id = reel_id and r.status = 'published'
+      and (r.creator_bot_id is not null
+        or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+      and (r.visibility = 'public' or r.user_id = auth.uid()
+        or (r.creator_bot_id is null and r.visibility = 'connections' and exists (
+          select 1 from public.connection_requests cr
+          where cr.status = 'accepted'
+            and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+              or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+        )))
+  )
+);
+
+drop policy if exists "Members can view media for visible reels" on storage.objects;
+create policy "Members can view media for visible reels"
+on storage.objects for select to authenticated
+using (
+  (
+    bucket_id = 'zuno-reels'
+    and exists (
+      select 1 from public.zuno_reels r
+      where (r.video_path = name or r.cover_path = name)
+        and r.status = 'published'
+        and (r.creator_bot_id is not null
+          or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+        and (r.visibility = 'public' or r.user_id = auth.uid()
+          or (r.creator_bot_id is null and r.visibility = 'connections' and exists (
+            select 1 from public.connection_requests cr
+            where cr.status = 'accepted'
+              and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+                or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+          )))
+    )
+  )
+  or (bucket_id = 'zuno-reels' and (storage.foldername(name))[1] = auth.uid()::text)
+);
