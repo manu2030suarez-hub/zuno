@@ -15,8 +15,40 @@ on public.zuno_reels for insert to authenticated
 with check (
   user_id = auth.uid()
   and video_path like auth.uid()::text || '/%'
-  and (creator_bot_id is null or public.zuno_is_admin())
+  and (
+    creator_bot_id is null
+    or (
+      public.zuno_is_admin()
+      and exists (
+        select 1 from public.zuno_bots b
+        where b.id = creator_bot_id and b.is_active = true
+      )
+    )
+  )
 );
+
+drop policy if exists "Members can update their own reels" on public.zuno_reels;
+create policy "Members can update their own reels"
+on public.zuno_reels for update to authenticated
+using (user_id = auth.uid())
+with check (
+  user_id = auth.uid()
+  and video_path like auth.uid()::text || '/%'
+  and (
+    creator_bot_id is null
+    or (public.zuno_is_admin() and exists (
+      select 1 from public.zuno_bots b
+      where b.id = creator_bot_id and b.is_active = true
+    ))
+  )
+);
+
+-- Reels are limited to three minutes in both the UI and database.
+alter table public.zuno_reels
+  drop constraint if exists zuno_reels_duration_limit;
+alter table public.zuno_reels
+  add constraint zuno_reels_duration_limit
+  check (duration_seconds > 0 and duration_seconds <= 180);
 
 drop policy if exists "Members can view reels allowed by visibility" on public.zuno_reels;
 create policy "Members can view reels allowed by visibility"
