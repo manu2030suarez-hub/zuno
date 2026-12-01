@@ -21,8 +21,9 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       if(rowError)throw rowError
       const ordered=ids.map(id=>(rows||[]).find(x=>x.id===id)).filter(Boolean)
       const creatorIds=[...new Set(ordered.filter(x=>!x.creator_bot_id).map(x=>x.user_id))],botIds=[...new Set(ordered.map(x=>x.creator_bot_id).filter(Boolean))]
-      const [{data:creators},media]=await Promise.all([
-        supabase.from('profiles').select('id,username,display_name,avatar_url').in('id',creatorIds),
+      const [{data:creators},{data:bots},media]=await Promise.all([
+        creatorIds.length?supabase.from('profiles').select('id,username,display_name,avatar_url').in('id',creatorIds):Promise.resolve({data:[]}),
+        botIds.length?supabase.from('zuno_bots').select('id,slug,display_name,avatar_url').in('id',botIds):Promise.resolve({data:[]}),
         Promise.all(ordered.map(async x=>{const [{data:v},{data:c}]=await Promise.all([supabase.storage.from(BUCKET).createSignedUrl(x.video_path,3600),x.cover_path?supabase.storage.from(BUCKET).createSignedUrl(x.cover_path,3600):Promise.resolve({data:null})]);return [x.id,{videoUrl:v?.signedUrl||'',coverUrl:c?.signedUrl||''}]}))
       ])
       const people=Object.fromEntries((creators||[]).map(x=>[x.id,x])),botPeople=Object.fromEntries((bots||[]).map(x=>[x.id,{...x,username:x.slug,is_bot:true}])),assets=Object.fromEntries(media)
