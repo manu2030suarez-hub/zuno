@@ -1926,7 +1926,9 @@ export default function App() {
     setStoryQueue(completeQueue)
     setStoryViewer(story)
     setStoryMessage('')
-    setStoryRemainingMs(7000); setStoryPaused(false); setShowStoryMenu(false)
+    const storyMusic = story.metadata?.music || null
+    const musicDurationMs = story.media_type === 'image' && storyMusic?.url ? Math.min(15000, Math.max(1000, (Number(storyMusic.duration) || 15) * 1000)) : 7000
+    setStoryRemainingMs(story.media_type === 'video' ? 60000 : musicDurationMs); setStoryPaused(false); setShowStoryMenu(false)
     setShowStoryViewers(false)
     setStoryViewers([]); setStoryLikes([]); setStoryLiked(false); setStoryLikeCount(0); setStoryReplyDraft('')
     const [{ data: likes, error: likesError }, { count: likeCount, error: countError }] = await Promise.all([
@@ -4561,7 +4563,7 @@ export default function App() {
             });
             if (cursor < String(item.value).length) parts.push(String(item.value).slice(cursor));
             return <span key={item.id} className="story-rendered-sticker" style={style}>{parts}</span>;
-          })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio controls src={payload.music.url} onPlay={() => setStoryPaused(true)} onPause={() => setStoryPaused(false)}/><small>{payload.music.title} · {payload.music.artist} · {payload.music.attribution}</small></div>}{payload.caption && <p>{String(payload.caption).split(/(#[\p{L}\p{N}_]+)/gu).map((part,index) => part.startsWith('#') ? <button type="button" key={index} className="story-caption-hashtag" onClick={event => {event.stopPropagation();openStoryHashtag(event.currentTarget.textContent || part)}}>{part}</button> : part)}</p>}</> })()}
+          })}</div>{payload.music?.url && <div className="story-viewer-audio"><audio autoPlay playsInline preload="auto" src={payload.music.url} onLoadedMetadata={event => { const start=Math.max(0,Number(payload.music.start)||0); if(start) event.currentTarget.currentTime=start; const attempt=event.currentTarget.play(); if(attempt?.catch) attempt.catch(() => {}) }} onTimeUpdate={event => { const end=(Number(payload.music.start)||0)+(Number(payload.music.duration)||15); if(event.currentTarget.currentTime>=end) event.currentTarget.pause() }}/><span>♫ <strong>{payload.music.title}</strong>{payload.music.artist ? ' · '+payload.music.artist : ''}</span></div>}{payload.caption && <p>{String(payload.caption).split(/(#[\p{L}\p{N}_]+)/gu).map((part,index) => part.startsWith('#') ? <button type="button" key={index} className="story-caption-hashtag" onClick={event => {event.stopPropagation();openStoryHashtag(event.currentTarget.textContent || part)}}>{part}</button> : part)}</p>}</> })()}
           {storyViewer.metadata?.repost && <div className="story-repost-attribution">Compartida de @{storyViewer.metadata.repost.original_username || 'usuario'}</div>}
           {Array.isArray(storyViewer.metadata?.mentions) && storyViewer.metadata.mentions.some(person => person?.user_id === session.user.id) && storyViewer.user_id !== session.user.id && !storyViewer.archived_at && new Date(storyViewer.expires_at).getTime() > Date.now() && <button type="button" className="story-reshare-button" disabled={storyBusy || storyReshareBusy} onClick={() => reshareMentionedStory(storyViewer)}><ImagePlus size={17}/>{storyBusy || storyReshareBusy ? 'Preparando…' : 'Resubir a mi historia'}</button>}
           {storyMessage && <p className="story-feedback" role="status">{storyMessage}</p>}
