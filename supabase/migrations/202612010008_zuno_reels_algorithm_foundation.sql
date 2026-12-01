@@ -202,7 +202,7 @@ using (user_id = auth.uid());
 
 -- Private video storage. Public visibility is enforced through the reel row and this policy.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('zuno-reels', 'zuno-reels', false, 209715200,
+values ('zuno-reels', 'zuno-reels', false, 52428800,
   array['video/mp4','video/webm','video/quicktime','image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public = false,
   file_size_limit = 209715200,
