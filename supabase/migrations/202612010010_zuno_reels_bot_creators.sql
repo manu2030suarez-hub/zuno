@@ -8,6 +8,15 @@ alter table public.zuno_reels
 alter table public.zuno_reels
   add column if not exists remix_of_reel_id uuid references public.zuno_reels(id) on delete set null;
 
+-- Draft soundtrack files share the private Reels bucket.
+update storage.buckets
+set allowed_mime_types = array[
+  'video/mp4','video/webm','video/quicktime',
+  'image/jpeg','image/png','image/webp',
+  'audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/wav','audio/webm','audio/x-wav'
+]
+where id = 'zuno-reels';
+
 alter table public.zuno_reels
   add column if not exists trim_start_seconds numeric(7,2) not null default 0,
   add column if not exists trim_end_seconds numeric(7,2),
