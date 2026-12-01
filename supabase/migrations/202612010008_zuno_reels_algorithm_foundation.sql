@@ -205,7 +205,7 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('zuno-reels', 'zuno-reels', false, 52428800,
   array['video/mp4','video/webm','video/quicktime','image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public = false,
-  file_size_limit = 209715200,
+  file_size_limit = 52428800,
   allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "Reel owners can upload their media" on storage.objects;
