@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Send, Heart, Users, Share2, MoreHorizontal, MessageCircle, Gift, HelpCircle, UserPlus, StopCircle } from 'lucide-react'
 
-export default function LiveViewerOverlay({ stream, session, mediaRef, localVideoRef, isHost = false, status, error, onClose, supabase }) {
+export default function LiveViewerOverlay({ stream, session, mediaRef, localVideoRef, hostRoom, isHost = false, status, error, onClose, supabase }) {
   const [comments, setComments] = useState([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -19,6 +19,35 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const listRef = useRef(null)
   const host = stream?.host || {}
   const hostName = host.display_name || host.username || 'Usuario de ZUNO'
+
+  useEffect(() => {
+    if (!isHost || !hostRoom || !localVideoRef?.current) return
+    const container = localVideoRef.current.parentElement
+    if (!container) return
+    const attachGuestTrack = track => {
+      if (track.kind !== 'video') return
+      const element = track.attach()
+      element.autoplay = true
+      element.playsInline = true
+      element.className = 'live-viewer-video live-viewer-guest-video'
+      container.appendChild(element)
+    }
+    const detachGuestTrack = track => track.detach().forEach(element => {
+      if (element.classList?.contains('live-viewer-guest-video')) element.remove()
+    })
+    hostRoom.on('trackSubscribed', attachGuestTrack)
+    hostRoom.on('trackUnsubscribed', detachGuestTrack)
+    for (const participant of hostRoom.remoteParticipants.values()) {
+      for (const publication of participant.trackPublications.values()) {
+        if (publication.isSubscribed && publication.track) attachGuestTrack(publication.track)
+      }
+    }
+    return () => {
+      hostRoom.off('trackSubscribed', attachGuestTrack)
+      hostRoom.off('trackUnsubscribed', detachGuestTrack)
+      container.querySelectorAll('.live-viewer-guest-video').forEach(element => element.remove())
+    }
+  }, [isHost, hostRoom, localVideoRef])
 
   useEffect(() => {
     if (!stream?.id) return
