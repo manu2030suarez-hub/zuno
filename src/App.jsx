@@ -2189,7 +2189,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -2216,7 +2216,7 @@ export default function App() {
     const channel = supabase.channel('zuno-notifications-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + session.user.id }, async payload => {
         const item = payload.new
-        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response'].includes(item.notification_type)) return
+        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite'].includes(item.notification_type)) return
         const peerId = activeConversation?.person?.id
         if (item.notification_type === 'message' && view === 'chat' && peerId === item.actor_id) return
         setNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 100))
@@ -2281,7 +2281,30 @@ export default function App() {
 
   async function openNotification(item) {
     const actor = notificationActors[item.actor_id]
-    if (['story_mention','story_question_response'].includes(item.notification_type) && item.entity_id) {
+    if (item.notification_type === 'live_invite' && item.entity_id) {
+      await markNotificationRead(item.id)
+      const { data: invite, error: inviteError } = await supabase.from('zuno_live_guest_invites')
+        .select('id,stream_id,status,guest_id').eq('id', item.entity_id).eq('guest_id', session.user.id).maybeSingle()
+      if (inviteError || !invite || invite.status !== 'pending') { setPeopleError('Esta invitación ya no está disponible.'); return }
+      const { data: stream } = await supabase.from('zuno_live_streams')
+        .select('id,host_id,title,status').eq('id', invite.stream_id).eq('status','live').maybeSingle()
+      if (!stream) { await supabase.from('zuno_live_guest_invites').update({status:'rejected',responded_at:new Date().toISOString()}).eq('id',invite.id); setPeopleError('Este Live ya finalizó.'); return }
+      const { data: host } = await supabase.from('profiles').select('id,display_name,username,avatar_url').eq('id',stream.host_id).maybeSingle()
+      const accepted = window.confirm((host?.display_name || host?.username || 'El anfitrión') + ' te invita a participar en su Live con cámara y micrófono. ¿Aceptás?')
+      const { error: responseError } = await supabase.from('zuno_live_guest_invites')
+        .update({status:accepted?'accepted':'rejected',responded_at:new Date().toISOString()})
+        .eq('id',invite.id).eq('guest_id',session.user.id).eq('status','pending')
+      if (responseError) { setPeopleError('No se pudo responder la invitación. ' + responseError.message); return }
+      if (accepted) {
+        setSelectedLiveStream({...stream,host:host||null,viewerRole:'guest',guestInviteId:invite.id})
+        setLiveViewerStatus('Conectando como invitado…')
+        setLiveViewerError('')
+        setLivesSection('all')
+        setView('lives')
+      }
+      return
+    }
+    if (['story_mention','story_question_response','live_invite'].includes(item.notification_type) && item.entity_id) {
       await markNotificationRead(item.id)
       const { data: row, error } = await supabase.from('stories').select('id,user_id,media_path,media_type,caption,metadata,created_at,expires_at,archived_at').eq('id', item.entity_id).maybeSingle()
       if (error || !row || new Date(row.expires_at).getTime() <= Date.now()) { setPeopleError('Esta historia ya no está disponible. Las historias vencen después de 24 horas.'); return }
@@ -5052,7 +5075,7 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="notifications-page">
         <div className="home-heading notifications-heading"><div><h1>Notificaciones</h1></div>
-          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
+          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
         <div className="notifications-list">
