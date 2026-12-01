@@ -4464,6 +4464,7 @@ export default function App() {
           {storyViewer.user_id === session.user.id && storyViewer.archived_at && <button type="button" className="story-restore" disabled={storyBusy || !storyViewer.expires_at || new Date(storyViewer.expires_at).getTime() <= Date.now()} onClick={() => unarchiveStory(storyViewer)}><RefreshCw size={16}/> {storyViewer.expires_at && new Date(storyViewer.expires_at).getTime() > Date.now() ? 'Desarchivar y volver a publicar' : 'Venció · no se puede restaurar'}</button>}
           {storyViewer.user_id === session.user.id && <button type="button" className="story-delete" disabled={storyBusy} onClick={() => deleteStory(storyViewer)}><Trash2 size={16}/> Eliminar historia</button>}
         </section></div>}
+      {storyComposerOpen && <StoryComposer initialDraft={storyReshareDraft} onClose={() => { setStoryComposerOpen(false); setStoryReshareDraft(null) }} onPublish={uploadStory} onSearchUsers={searchStoryMentionUsers} busy={storyBusy}/>}
       {callError && <div className="call-feedback" role="status">{callError}<button type="button" onClick={()=>setCallError('')} aria-label="Cerrar aviso"><X size={15}/></button></div>}
       {incomingCall && !callSession && <div className="call-incoming-banner" role="alert"><div className="call-incoming-banner-icon"><Phone size={19}/></div><div className="call-incoming-banner-copy"><strong>{incomingCall._caller?.display_name || activeConversation?.person?.display_name || 'Llamada entrante'}</strong><span>{incomingCall.call_type === 'video' ? 'Videollamada entrante' : 'Llamada de voz entrante'}</span></div><button type="button" className="call-banner-decline" onClick={declineCall} disabled={callBusy} aria-label="Rechazar llamada"><PhoneOff size={18}/></button><button type="button" className="call-banner-accept" onClick={acceptCall} disabled={callBusy}><Phone size={17}/>{callBusy?'Conectando':'Aceptar'}</button></div>}
       {callSession && <div className="call-active-backdrop"><section className={'call-active-card '+(callSession.call_type==='video'?'is-video':'is-audio')}>
@@ -5340,7 +5341,7 @@ export default function App() {
 
           </div>
           {storyMessage && <p className="story-feedback">{storyMessage}</p>}
-          {storyComposerOpen && <StoryComposer initialDraft={storyReshareDraft} onClose={() => { setStoryComposerOpen(false); setStoryReshareDraft(null) }} onPublish={uploadStory} onSearchUsers={searchStoryMentionUsers} busy={storyBusy}/>}  onPublish={uploadStory} onSearchUsers={searchStoryMentionUsers} busy={storyBusy}/>}
+
         </section>
         </>
       )}
