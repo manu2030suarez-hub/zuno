@@ -64,6 +64,19 @@ Deno.serve(async (request: Request) => {
       return jsonResponse(403, { error: "Solo quien inició este Live puede transmitir." });
     }
 
+    if (role === "guest") {
+      const inviteId = typeof body.inviteId === "string" ? body.inviteId : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(inviteId)) {
+        return jsonResponse(400, { error: "Invitación inválida." });
+      }
+      const { data: invite, error: inviteError } = await supabase
+        .from("zuno_live_guest_invites")
+        .select("id,stream_id,host_id,guest_id,status")
+        .eq("id", inviteId).eq("stream_id", streamId).eq("host_id", stream.host_id)
+        .eq("guest_id", user.id).eq("status", "accepted").maybeSingle();
+      if (inviteError || !invite) return jsonResponse(403, { error: "Necesitás aceptar la invitación del anfitrión para participar." });
+    }
+
     const token = new AccessToken(livekitApiKey, livekitApiSecret, {
       identity: `u_${user.id}`,
       name: `ZUNO ${user.id.slice(0, 8)}`,
