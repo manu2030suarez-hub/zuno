@@ -7,6 +7,7 @@ import { Capacitor } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { Room, RoomEvent } from 'livekit-client'
 import StoryComposer from './components/StoryComposer'
+import ReelsScreen from './components/ReelsScreen'
 import LiveViewerOverlay from './components/LiveViewerOverlay'
 
 
@@ -1161,7 +1162,7 @@ export default function App() {
       if (chatImageFullscreen) { setChatImageFullscreen(null); return }
       if (storyViewer) { setStoryViewer(null); return }
       if (selectedProfile && view === 'detail') { setSelectedProfile(null); setView('home'); return }
-      const parent = { detail: 'home', profile: 'home', chat: 'chats', 'bot-chat': 'chats', chats: 'home', favorites: 'home', connections: 'home', lives: 'home', notifications: 'home', settings: 'profile' }
+      const parent = { detail: 'home', profile: 'home', chat: 'chats', 'bot-chat': 'chats', chats: 'home', favorites: 'home', connections: 'home', lives: 'home', reels: 'home', notifications: 'home', settings: 'profile' }
       if (parent[view]) { setView(parent[view]); return }
       if (view !== 'home') { setView('home'); return }
       CapacitorApp.exitApp()
@@ -5188,6 +5189,10 @@ export default function App() {
     ...filteredBotChats.map(item => ({ key: 'bot:' + item.id, time: new Date(item.lastMessage?.created_at || item.updated_at || 0).getTime() })),
   ].sort((a, b) => b.time - a.time)
   const visibleChatKeys = new Set(orderedChatKeys.slice(0, chatListLimit).map(item => item.key))
+  if (session?.user && view === 'reels') return (
+    <main className="app-shell">{callOverlay}<ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)}/></main>
+  )
+
   if (session?.user && view === 'chats') return (
     <main className="app-shell">{callOverlay}<header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="chat-page"><div className="home-heading"><div><h1>Tus <span>chats.</span></h1></div></div>
@@ -5656,6 +5661,7 @@ function ZunoBottomNav({ view, setView, unreadCount, notificationCount, mapReque
     <nav className={'zuno-bottom-nav'+(adminVisible?' has-admin':'')} aria-label="Navegación principal">
       <button type="button" className={active==='home'?'active':''} onClick={()=>go('home')}><Compass size={21}/><span>Descubrir</span></button>
       <button type="button" className={active==='chats'?'active':''} onClick={()=>go('chats')}><span className="zuno-nav-icon"><MessageCircle size={21}/>{unreadCount>0&&<i>{unreadCount>99?'99+':unreadCount}</i>}</span><span>Chats</span></button>
+      <button type="button" className={active==='reels'?'active':''} onClick={()=>go('reels')}><span className="zuno-nav-icon"><Film size={21}/></span><span>Reels</span></button>
       <button type="button" className={active==='lives'?'active':''} onClick={()=>go('lives')}><span className="zuno-nav-icon lives-nav-icon"><Video size={21}/></span><span>Lives</span></button>
       
       <button type="button" className={active==='map'?'active':''} onClick={()=>go('map')}><MapPin size={21}/><span>Mapa</span></button>
