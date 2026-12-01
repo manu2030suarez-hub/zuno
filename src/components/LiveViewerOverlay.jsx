@@ -77,14 +77,17 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   }, [isHost, hostRoom, localVideoRef, stream?.id, session?.user?.id, supabase])
 
   useEffect(() => {
-    if (!isHost || !hostRoom) return
+    const room = isHost ? hostRoom : viewerRoom
+    if (!room) return
     const sync = async () => {
-      const participants = [...hostRoom.remoteParticipants.values()]
+      const participants = [...room.remoteParticipants.values()]
       const ids = participants.map(p => String(p.identity || '').replace(/^u_/, '')).filter(Boolean)
       if (!ids.length) { setGuestParticipants([]); return }
       const [{ data }, { data: invites }] = await Promise.all([
         supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids),
-        supabase.from('zuno_live_guest_invites').select('guest_id,host_muted').eq('stream_id', stream.id).eq('host_id', session.user.id).eq('status', 'accepted').in('guest_id', ids)
+        isHost
+          ? supabase.from('zuno_live_guest_invites').select('guest_id,host_muted').eq('stream_id', stream.id).eq('host_id', session.user.id).eq('status', 'accepted').in('guest_id', ids)
+          : Promise.resolve({ data: [] })
       ])
       const byId = Object.fromEntries((data || []).map(p => [p.id, p]))
       const mutedById = Object.fromEntries((invites || []).map(item => [item.guest_id, item.host_muted]))
@@ -94,13 +97,13 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       }))
     }
     sync()
-    hostRoom.on('participantConnected', sync)
-    hostRoom.on('participantDisconnected', sync)
+    room.on('participantConnected', sync)
+    room.on('participantDisconnected', sync)
     return () => {
-      hostRoom.off('participantConnected', sync)
-      hostRoom.off('participantDisconnected', sync)
+      room.off('participantConnected', sync)
+      room.off('participantDisconnected', sync)
     }
-  }, [isHost, hostRoom, supabase, stream?.id, session?.user?.id])
+  }, [isHost, hostRoom, viewerRoom, supabase, stream?.id, session?.user?.id])
 
   useEffect(() => {
     if (isHost || !requestState?.id || !viewerRoom) return
@@ -349,7 +352,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     </header>
     <div className="zuno-live-audio-controls">
       <button type="button" onClick={toggleOwnMic} aria-label={micMuted ? 'Activar mi micrófono' : 'Silenciar mi micrófono'}>{micMuted ? <MicOff size={17}/> : <Mic size={17}/>}<span>{micMuted ? 'Micrófono apagado' : 'Mi micrófono'}</span></button>
-      {(isHost ? guestParticipants : (viewerRoom ? [...viewerRoom.remoteParticipants.values()].map(p => ({ id: String(p.identity || '').replace(/^u_/, ''), identity: p.identity, person: {} })) : [])).map(person => <button type="button" key={person.identity} onClick={() => toggleSpeaker(person.identity)}>{speakerMuted[person.identity] ? <VolumeX size={16}/> : <Volume2 size={16}/>}<span>{person.person?.display_name || person.person?.username || (person.identity === 'u_' + (stream.host_id || stream.host?.id) ? 'Anfitrión' : person.id.slice(0, 8))}</span></button>)}
+      {guestParticipants.map(person => <button type="button" key={person.identity} onClick={() => toggleSpeaker(person.identity)}>{speakerMuted[person.identity] ? <VolumeX size={16}/> : <Volume2 size={16}/>}<span>{person.person?.display_name || person.person?.username || (person.identity === 'u_' + (stream.host_id || stream.host?.id) ? 'Anfitrión' : person.id.slice(0, 8))}</span></button>)}
     </div>
     <div className="zuno-live-side-actions">
       <button type="button" onClick={sendHeart} aria-label="Enviar corazón"><Heart size={27}/></button>
