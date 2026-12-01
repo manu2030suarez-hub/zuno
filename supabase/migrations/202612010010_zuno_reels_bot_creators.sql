@@ -67,7 +67,7 @@ as $$
       and e.created_at > now() - interval '90 days'
   ),
   creator_reel_signals as (
-    select coalesce(ve.creator_bot_id::text, ve.human_creator_id::text) as creator_key,
+    select case when ve.creator_bot_id is not null then 'bot:' || ve.creator_bot_id::text else 'user:' || ve.human_creator_id::text end as creator_key,
       ve.reel_id,
       coalesce(max(ve.completion_ratio) filter (where ve.event_type = 'watch'), 0) as max_completion,
       bool_or(ve.event_type = 'like') as liked,
@@ -132,12 +132,12 @@ as $$
     from public.zuno_reels r
     cross join viewer v
     left join creator_affinity ca
-      on ca.creator_key = coalesce(r.creator_bot_id::text, r.user_id::text)
+      on ca.creator_key = case when r.creator_bot_id is not null then 'bot:' || r.creator_bot_id::text else 'user:' || r.user_id::text end
     where r.status = 'published'
       and r.duration_seconds <= 180
       and (r.creator_bot_id is not null or r.user_id <> v.user_id)
-      and not public.zuno_is_blocked_between(v.user_id, r.user_id)
-      and (r.creator_bot_id is not null or r.visibility = 'public' or (r.visibility = 'connections' and exists (
+      and (r.creator_bot_id is not null or not public.zuno_is_blocked_between(v.user_id, r.user_id))
+      and (r.visibility = 'public' or (r.creator_bot_id is null and r.visibility = 'connections' and exists (
         select 1 from public.connection_requests cr
         where cr.status = 'accepted'
           and ((cr.sender_id = v.user_id and cr.receiver_id = r.user_id)
