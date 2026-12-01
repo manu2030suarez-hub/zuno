@@ -16,6 +16,16 @@ alter table public.zuno_reels
   add column if not exists soundtrack_path text,
   add column if not exists soundtrack_name text;
 
+alter table public.zuno_reels
+  drop constraint if exists zuno_reels_editor_settings_check,
+  add constraint zuno_reels_editor_settings_check check (
+    trim_start_seconds >= 0
+    and (trim_end_seconds is null or trim_end_seconds > trim_start_seconds)
+    and cover_at_seconds >= 0
+    and char_length(overlay_text) <= 100
+    and (soundtrack_path is null or soundtrack_path like user_id::text || '/%')
+  );
+
 create index if not exists zuno_reels_remix_source_idx
   on public.zuno_reels (remix_of_reel_id, published_at desc)
   where remix_of_reel_id is not null;
