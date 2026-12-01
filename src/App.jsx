@@ -1634,7 +1634,7 @@ export default function App() {
 
   // watchPosition obtiene una primera ubicación y continúa actualizando mientras ZUNO está en primer plano.
   useEffect(() => {
-    if (!session?.user || !profile || !locationTermsAccepted || !mapVisible) return
+    if (!session?.user || !profile || !locationTermsAccepted) return
     if (!navigator.geolocation) { setMapStatus('Este navegador no permite actualizar la ubicación automáticamente.'); return }
     let active = true
     let lastSentAt = 0
@@ -1669,7 +1669,7 @@ export default function App() {
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => { active = false; navigator.geolocation.clearWatch(watchId); document.removeEventListener('visibilitychange', onVisibility) }
-  }, [session?.user?.id, Boolean(profile), locationTermsAccepted, privacy.show_distance, mapVisible, view])
+  }, [session?.user?.id, Boolean(profile), locationTermsAccepted, view])
 
   useEffect(() => {
     if (!session?.user || (view !== 'home' && view !== 'chats')) return
@@ -2572,8 +2572,10 @@ export default function App() {
           }
         }
         if (!active) return
+        const discoveryOrderByUser = Object.fromEntries((discoveryIds || []).map((id, index) => [id, index]))
         const mappedProfiles = profiles.map(person => ({
           ...person,
+          discoveryOrder: discoveryOrderByUser[person.id] ?? Number.MAX_SAFE_INTEGER,
           age: ageByUser[person.id] ?? null,
           approximateDistanceKm:distanceByUser[person.id] ?? null,
           onlineRecently:onlineRecentlyByUser[person.id]===true,
@@ -2613,6 +2615,7 @@ export default function App() {
             return true
           })
         }
+        mappedProfiles.sort((a, b) => a.discoveryOrder - b.discoveryOrder)
         setPeople([...mappedProfiles, ...botProfiles.filter(bot => !botBlockedIds.includes(bot.id))])
         setPeopleLoading(false)
     }
@@ -3544,7 +3547,7 @@ export default function App() {
       setMapVisible(visible)
       if (!visible) {
         setMapCenter(null)
-        setMapStatus('Ya no aparecés en el mapa y tus coordenadas guardadas fueron eliminadas.')
+        setMapStatus('Ya no aparecés en el mapa. Tu ubicación se conserva de forma privada para ordenar Explorar; no se muestran tus metros.')
       } else {
         setMapStatus('Visibilidad activada. ZUNO actualizará tu ubicación automáticamente con tu permiso.')
       }
