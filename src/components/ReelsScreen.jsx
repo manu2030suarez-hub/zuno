@@ -1,0 +1,181 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Heart, MessageCircle, Send, Bookmark, Plus, X, Volume2, VolumeX, Film, LoaderCircle, Compass, Video, MapPin, EyeOff, Scissors, Music2, Type, Repeat2 } from 'lucide-react'
+import { renderReelVideo, captureReelCover } from '../lib/reels-editor'
+
+const BUCKET = 'zuno-reels'
+export default function ReelsScreen({ supabase, user, profile, onBack, onNavigate }) {
+  const [items,setItems]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
+  const [createOpen,setCreateOpen]=useState(false),[file,setFile]=useState(null),[caption,setCaption]=useState(''),[visibility,setVisibility]=useState('public'),[busy,setBusy]=useState(false)
+  const [videoDuration,setVideoDuration]=useState(0),[trimStart,setTrimStart]=useState(0),[trimEnd,setTrimEnd]=useState(0),[coverAt,setCoverAt]=useState(0),[overlayText,setOverlayText]=useState(''),[musicFile,setMusicFile]=useState(null),[allowRemix,setAllowRemix]=useState(true),[allowComments,setAllowComments]=useState(true),[remixSource,setRemixSource]=useState(null),[exportProgress,setExportProgress]=useState(0),[draftsOpen,setDraftsOpen]=useState(false),[drafts,setDrafts]=useState([]),[draftBusy,setDraftBusy]=useState(false),[editingDraft,setEditingDraft]=useState(null),[savedOnly,setSavedOnly]=useState(false)
+  const [muted,setMuted]=useState(true),[commentsFor,setCommentsFor]=useState(null),[comments,setComments]=useState([]),[draftComment,setDraftComment]=useState('')
+  const videos=useRef(new Map()),seen=useRef(new Set()),skipped=useRef(new Set()),lastWatch=useRef(new Map())
+  const previewUrl=useMemo(()=>file?URL.createObjectURL(file):'', [file])
+  const previewVideo=useRef(null)
+  useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl])
+  const load=useCallback(async()=>{
+    if(!user?.id)return
+    setLoading(true);setError('')
+    try{
+      let ids=[]
+      if(savedOnly){
+        const {data:savedRows,error:savedError}=await supabase.from('zuno_reel_saves').select('reel_id').eq('user_id',user.id).order('created_at',{ascending:false}).limit(60)
+        if(savedError)throw savedError
+        ids=(savedRows||[]).map(x=>x.reel_id)
+      }else{
+        const {data:ranked,error:rankError}=await supabase.rpc('zuno_reel_feed',{p_limit:30})
+        if(rankError)throw rankError
+        ids=(ranked||[]).map(x=>x.reel_id)
+      }
+      if(!ids.length){setItems([]);return}
+      const {data:rows,error:rowError}=await supabase.from('zuno_reels').select('id,user_id,creator_bot_id,video_path,cover_path,caption,hashtags,duration_seconds,visibility,allow_comments,allow_remix,remix_of_reel_id,published_at').in('id',ids).eq('status','published')
+      if(rowError)throw rowError
+      const ordered=ids.map(id=>(rows||[]).find(x=>x.id===id)).filter(Boolean)
+      const creatorIds=[...new Set(ordered.filter(x=>!x.creator_bot_id).map(x=>x.user_id))],botIds=[...new Set(ordered.map(x=>x.creator_bot_id).filter(Boolean))]
+      const [{data:creators},{data:bots},media]=await Promise.all([
+        creatorIds.length?supabase.from('profiles').select('id,username,display_name,avatar_url').in('id',creatorIds):Promise.resolve({data:[]}),
+        botIds.length?supabase.from('zuno_bots').select('id,slug,display_name,avatar_url').in('id',botIds):Promise.resolve({data:[]}),
+        Promise.all(ordered.map(async x=>{const [{data:v},{data:c}]=await Promise.all([supabase.storage.from(BUCKET).createSignedUrl(x.video_path,3600),x.cover_path?supabase.storage.from(BUCKET).createSignedUrl(x.cover_path,3600):Promise.resolve({data:null})]);return [x.id,{videoUrl:v?.signedUrl||'',coverUrl:c?.signedUrl||''}]}))
+      ])
+      const people=Object.fromEntries((creators||[]).map(x=>[x.id,x])),botPeople=Object.fromEntries((bots||[]).map(x=>[x.id,{...x,username:x.slug,is_bot:true}])),assets=Object.fromEntries(media)
+      const [{data:likes},{data:saves}]=await Promise.all([
+        supabase.from('zuno_reel_likes').select('reel_id').eq('user_id',user.id).in('reel_id',ids),
+        supabase.from('zuno_reel_saves').select('reel_id').eq('user_id',user.id).in('reel_id',ids)
+      ])
+      const liked=new Set((likes||[]).map(x=>x.reel_id)),saved=new Set((saves||[]).map(x=>x.reel_id))
+      setItems(ordered.map(x=>({...x,creator:(x.creator_bot_id?botPeople[x.creator_bot_id]:people[x.user_id])||{},...(assets[x.id]||{}),liked:liked.has(x.id),saved:saved.has(x.id)})))
+    }catch(e){setError(e?.message||'No se pudo cargar Reels.')}finally{setLoading(false)}
+  },[supabase,user?.id,savedOnly])
+  useEffect(()=>{load()},[load])
+  const track=useCallback((id,type,extra={})=>{if(user?.id)supabase.from('zuno_reel_events').insert({reel_id:id,viewer_id:user.id,event_type:type,...extra}).then(({error:e})=>e&&console.warn(e.message))},[supabase,user?.id])
+  useEffect(()=>{
+    if(!('IntersectionObserver' in window))return
+    const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{const video=entry.target,id=video.dataset.reelId;if(entry.isIntersecting&&entry.intersectionRatio>=.65){video.play().catch(()=>{});if(!seen.current.has(id)){seen.current.add(id);track(id,'impression')}}else {video.pause();if(seen.current.has(id)&&video.duration&&video.currentTime/video.duration<.25&&!skipped.current.has(id)){skipped.current.add(id);track(id,'skip')}}}),{threshold:[0,.65,1]})
+    videos.current.forEach(v=>observer.observe(v));return()=>observer.disconnect()
+  },[items,track])
+  async function notInterested(item){
+    if(!item||skipped.current.has('rejected-'+item.id))return
+    skipped.current.add('rejected-'+item.id);track(item.id,'not_interested');setItems(a=>a.filter(x=>x.id!==item.id))
+  }
+  async function like(item){const next=!item.liked;setItems(a=>a.map(x=>x.id===item.id?{...x,liked:next}:x));const q=next?supabase.from('zuno_reel_likes').insert({reel_id:item.id,user_id:user.id}):supabase.from('zuno_reel_likes').delete().eq('reel_id',item.id).eq('user_id',user.id);const {error:e}=await q;if(e)setItems(a=>a.map(x=>x.id===item.id?{...x,liked:!next}:x));else if(next)track(item.id,'like')}
+  async function save(item){const next=!item.saved;setItems(a=>a.map(x=>x.id===item.id?{...x,saved:next}:x));const q=next?supabase.from('zuno_reel_saves').insert({reel_id:item.id,user_id:user.id}):supabase.from('zuno_reel_saves').delete().eq('reel_id',item.id).eq('user_id',user.id);const {error:e}=await q;if(e)setItems(a=>a.map(x=>x.id===item.id?{...x,saved:!next}:x));else if(next)track(item.id,'save')}
+  async function share(item){const url=location.origin+location.pathname+'#reel-'+item.id;try{if(navigator.share)await navigator.share({title:'Reel en ZUNO',text:item.caption,url});else{await navigator.clipboard.writeText(url);alert('Enlace copiado.')}track(item.id,'share')}catch(e){if(e.name!=='AbortError')console.warn(e)}}
+  async function openComments(item){setCommentsFor(item);setComments([]);if(!item.allow_comments)return;const {data,error:e}=await supabase.from('zuno_reel_comments').select('id,user_id,body,created_at').eq('reel_id',item.id).order('created_at').limit(100);if(e){setError(e.message);return}const ids=[...new Set((data||[]).map(x=>x.user_id))];const {data:people}=ids.length?await supabase.from('profiles').select('id,username,display_name').in('id',ids):{data:[]};const map=Object.fromEntries((people||[]).map(x=>[x.id,x]));setComments((data||[]).map(x=>({...x,person:map[x.user_id]||{}})))}
+  async function addComment(e){e.preventDefault();if(!draftComment.trim()||!commentsFor)return;const {data,error:e2}=await supabase.from('zuno_reel_comments').insert({reel_id:commentsFor.id,user_id:user.id,body:draftComment.trim()}).select('id,user_id,body,created_at').single();if(e2)setError(e2.message);else{setComments(a=>[...a,{...data,person:profile||{}}]);setDraftComment('');track(commentsFor.id,'comment')}}
+  async function openDrafts(){
+    setDraftBusy(true);setError('')
+    const {data,error:e}=await supabase.from('zuno_reels').select('id,video_path,cover_path,caption,duration_seconds,visibility,trim_start_seconds,trim_end_seconds,cover_at_seconds,overlay_text,soundtrack_path,soundtrack_name,allow_remix,allow_comments,remix_of_reel_id,created_at').eq('user_id',user.id).eq('status','draft').order('created_at',{ascending:false})
+    if(e)setError(e.message);else{setDrafts(data||[]);setDraftsOpen(true)}
+    setDraftBusy(false)
+  }
+  async function resumeDraft(draft){
+    setDraftBusy(true);setError('')
+    try{
+      const {data,error:e}=await supabase.storage.from(BUCKET).download(draft.video_path);if(e)throw e
+      const restored=new File([data],draft.video_path.split('/').pop()||'zuno-borrador.mp4',{type:data.type||'video/mp4'})
+      let restoredMusic=null
+      if(draft.soundtrack_path){const {data:audio,error:audioError}=await supabase.storage.from(BUCKET).download(draft.soundtrack_path);if(!audioError&&audio)restoredMusic=new File([audio],draft.soundtrack_name||'musica-audio',{type:audio.type||'audio/mpeg'})}
+      let restoredRemix=null
+      if(draft.remix_of_reel_id){
+        const {data:source,error:sourceError}=await supabase.from('zuno_reels').select('id,user_id,creator_bot_id,visibility,allow_remix,video_path,caption').eq('id',draft.remix_of_reel_id).eq('status','published').eq('visibility','public').eq('allow_remix',true).maybeSingle()
+        if(sourceError||!source)throw new Error('El Reel original de este Remix ya no está disponible.')
+        const [{data:media},{data:bot},{data:person}]=await Promise.all([
+          supabase.storage.from(BUCKET).createSignedUrl(source.video_path,3600),
+          source.creator_bot_id?supabase.from('zuno_bots').select('display_name,slug').eq('id',source.creator_bot_id).maybeSingle():Promise.resolve({data:null}),
+          !source.creator_bot_id?supabase.from('profiles').select('display_name,username').eq('id',source.user_id).maybeSingle():Promise.resolve({data:null})
+        ])
+        restoredRemix={...source,videoUrl:media?.signedUrl||'',creator:bot||person||{}}
+        if(!restoredRemix.videoUrl)throw new Error('No se pudo recuperar el video original del Remix.')
+      }
+      setEditingDraft(draft);setFile(restored);setMusicFile(restoredMusic);setCaption(draft.caption||'');setVisibility(draft.visibility||'public');setTrimStart(Number(draft.trim_start_seconds)||0);setTrimEnd(Number(draft.trim_end_seconds)||Number(draft.duration_seconds)||0);setCoverAt(Number(draft.cover_at_seconds)||0);setOverlayText(draft.overlay_text||'');setAllowRemix(draft.allow_remix!==false);setAllowComments(draft.allow_comments!==false);setRemixSource(restoredRemix);setDraftsOpen(false);setCreateOpen(true)
+    }catch(err){setError(err?.message||'No se pudo abrir el borrador.')}finally{setDraftBusy(false)}
+  }
+  async function saveDraft(){
+    if(!file||busy||draftBusy)return
+    if(!file.type.startsWith('video/')){setError('Elegí un archivo de video.');return}
+    if(file.size>50*1024*1024){setError('El video de origen supera 50 MB.');return}
+    if(musicFile&&musicFile.size>50*1024*1024){setError('El archivo de música supera 50 MB.');return}
+    const duration=trimEnd-trimStart
+    if(!Number.isFinite(duration)||duration<1||duration>180){setError('El recorte del borrador debe durar entre 1 segundo y 3 minutos.');return}
+    setDraftBusy(true);setError('')
+    let uploadedVideo='',uploadedMusic=''
+    try{
+      let videoPath=editingDraft?.video_path
+      if(!videoPath){videoPath=user.id+'/'+crypto.randomUUID()+'-draft-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error:up}=await supabase.storage.from(BUCKET).upload(videoPath,file,{contentType:file.type,upsert:false});if(up)throw up;uploadedVideo=videoPath}
+      let soundtrackPath=editingDraft?.soundtrack_path||null
+      if(musicFile){soundtrackPath=user.id+'/'+crypto.randomUUID()+'-draft-audio-'+musicFile.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error:musicError}=await supabase.storage.from(BUCKET).upload(soundtrackPath,musicFile,{contentType:musicFile.type,upsert:false});if(musicError)throw musicError;uploadedMusic=soundtrackPath}
+      const hashtags=[...new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))]
+      const values={user_id:user.id,video_path:videoPath,caption:caption.trim(),hashtags,duration_seconds:Number(duration.toFixed(2)),visibility,status:'draft',published_at:null,allow_remix:allowRemix,allow_comments:allowComments,remix_of_reel_id:editingDraft?.remix_of_reel_id||remixSource?.id||null,trim_start_seconds:trimStart,trim_end_seconds:trimEnd,cover_at_seconds:coverAt,overlay_text:overlayText,soundtrack_path:soundtrackPath,soundtrack_name:musicFile?.name||editingDraft?.soundtrack_name||null}
+      const result=editingDraft?await supabase.from('zuno_reels').update(values).eq('id',editingDraft.id).eq('user_id',user.id):await supabase.from('zuno_reels').insert(values)
+      if(result.error)throw result.error
+      if(editingDraft?.soundtrack_path&&musicFile&&editingDraft.soundtrack_path!==soundtrackPath)await supabase.storage.from(BUCKET).remove([editingDraft.soundtrack_path])
+      setCreateOpen(false);setFile(null);setMusicFile(null);setEditingDraft(null);setRemixSource(null);setCaption('');setOverlayText('');setDraftsOpen(false)
+    }catch(err){if(uploadedVideo)await supabase.storage.from(BUCKET).remove([uploadedVideo]);if(uploadedMusic)await supabase.storage.from(BUCKET).remove([uploadedMusic]);setError(err?.message||'No se pudo guardar el borrador.')}finally{setDraftBusy(false)}
+  }
+  async function deleteDraft(draft){
+    setDraftBusy(true)
+    const {error:e}=await supabase.from('zuno_reels').delete().eq('id',draft.id).eq('user_id',user.id)
+    if(e)setError(e.message);else{const paths=[draft.video_path,draft.cover_path,draft.soundtrack_path].filter(Boolean);if(paths.length)await supabase.storage.from(BUCKET).remove(paths);setDrafts(a=>a.filter(x=>x.id!==draft.id))}
+    setDraftBusy(false)
+  }
+  function startCreate(){setError('');setEditingDraft(null);setRemixSource(null);setFile(null);setMusicFile(null);setCaption('');setOverlayText('');setAllowComments(true);setAllowRemix(true);setTrimStart(0);setTrimEnd(0);setCoverAt(0);setCreateOpen(true)}
+  function startRemix(item){setEditingDraft(null);setRemixSource(item);setFile(null);setMusicFile(null);setCaption('');setOverlayText('');setAllowComments(true);setAllowRemix(true);setTrimStart(0);setTrimEnd(0);setCoverAt(0);setCreateOpen(true);setError('')}
+  async function publish(e){
+    e.preventDefault();if(!file||busy)return
+    if(!file.type.startsWith('video/')){setError('Elegí un archivo de video.');return}
+    if(file.size>50*1024*1024){setError('El video supera 50 MB.');return}
+    if(musicFile&&musicFile.size>50*1024*1024){setError('El archivo de música supera 50 MB.');return}
+    setBusy(true);setError('');setExportProgress(0)
+    let videoPath='',coverPath=''
+    try{
+      const duration=trimEnd-trimStart
+      if(!Number.isFinite(duration)||duration<1||duration>180)throw new Error('El recorte debe durar entre 1 segundo y 3 minutos.')
+      const edited=await renderReelVideo({file,trimStart,trimEnd,overlayText,musicFile,remixSourceUrl:remixSource?.videoUrl,onProgress:setExportProgress})
+      if(edited.size>50*1024*1024)throw new Error('El Reel editado supera 50 MB.')
+      const ext=edited.type.includes('mp4')?'mp4':'webm'
+      videoPath=user.id+'/'+crypto.randomUUID()+'.'+ext
+      const {error:up}=await supabase.storage.from(BUCKET).upload(videoPath,edited,{contentType:edited.type,upsert:false});if(up)throw up
+      const cover=await captureReelCover(edited,Math.max(0,coverAt-trimStart))
+      coverPath=user.id+'/'+crypto.randomUUID()+'-cover.jpg'
+      const {error:coverError}=await supabase.storage.from(BUCKET).upload(coverPath,cover,{contentType:'image/jpeg',upsert:false});if(coverError)throw coverError
+      const hashtags=[...new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.slice(1).toLowerCase()))]
+      const values={user_id:user.id,video_path:videoPath,cover_path:coverPath,caption:caption.trim(),hashtags,duration_seconds:Number(duration.toFixed(2)),visibility,status:'published',published_at:new Date().toISOString(),allow_remix:allowRemix,allow_comments:allowComments,remix_of_reel_id:editingDraft?.remix_of_reel_id||remixSource?.id||null,trim_start_seconds:trimStart,trim_end_seconds:trimEnd,cover_at_seconds:coverAt,overlay_text:overlayText,soundtrack_path:null,soundtrack_name:musicFile?.name||editingDraft?.soundtrack_name||null}
+      const result=editingDraft?await supabase.from('zuno_reels').update(values).eq('id',editingDraft.id).eq('user_id',user.id):await supabase.from('zuno_reels').insert(values)
+      if(result.error)throw result.error
+      if(editingDraft){const oldPaths=[editingDraft.video_path,editingDraft.cover_path,editingDraft.soundtrack_path].filter(Boolean);if(oldPaths.length)await supabase.storage.from(BUCKET).remove(oldPaths)}
+      setCreateOpen(false);setFile(null);setMusicFile(null);setCaption('');setOverlayText('');setRemixSource(null);setEditingDraft(null);setExportProgress(0);setSavedOnly(false);seen.current.clear();await load()
+    }catch(err){if(videoPath)await supabase.storage.from(BUCKET).remove([videoPath]);if(coverPath)await supabase.storage.from(BUCKET).remove([coverPath]);setError(err?.message||'No se pudo publicar.')}finally{setBusy(false)}
+  }
+  return <main className="zuno-reels-screen">
+    <header className="zuno-reels-header"><button onClick={onBack}>‹</button><strong>{savedOnly?'Reels guardados':'Reels'}</strong><button onClick={()=>setSavedOnly(v=>!v)}>{savedOnly?'Volver al feed':'Guardados'}</button><button onClick={openDrafts} disabled={draftBusy}>Borradores</button><button onClick={startCreate}><Plus size={20}/> Crear</button></header>
+    {error&&<p className="zuno-reels-error">{error}</p>}
+    {loading?<div className="zuno-reels-empty"><LoaderCircle/> Cargando Reels…</div>:!items.length?<div className="zuno-reels-empty"><Film size={44}/><h2>{savedOnly?'Todavía no guardaste Reels':'Descubrí Reels en ZUNO'}</h2><p>{savedOnly?'Los videos que guardes aparecerán en esta sección.':'Publicá el primer video y empezá a descubrir creadores.'}</p><button onClick={startCreate}>Crear Reel</button></div>:<div className="zuno-reels-feed">{items.map(item=><article className="zuno-reel" id={'reel-'+item.id} key={item.id}>
+      {item.videoUrl?<video ref={node=>{if(node)videos.current.set(item.id,node);else videos.current.delete(item.id)}} data-reel-id={item.id} src={item.videoUrl} poster={item.coverUrl||undefined} playsInline loop muted={muted} preload="metadata" onTimeUpdate={e=>{const v=e.currentTarget;if(v.currentTime<=0)return;const ratio=Math.min(1,v.currentTime/(v.duration||item.duration_seconds||1));const bucket=Math.floor(v.currentTime/5);const progress=lastWatch.current.get(item.id)||{bucket:-1,completed:false};if(bucket>=1&&bucket>progress.bucket){progress.bucket=bucket;track(item.id,'watch',{watch_ms:Math.round(v.currentTime*1000),completion_ratio:ratio})}if(ratio>=.85&&!progress.completed){progress.completed=true;track(item.id,'watch',{watch_ms:Math.round(v.currentTime*1000),completion_ratio:ratio})}lastWatch.current.set(item.id,progress)}}/>:<div className="zuno-reel-video-fallback">Video no disponible</div>}
+      <div className="zuno-reel-shade"/><div className="zuno-reel-info"><div className="zuno-reel-person"><span>{item.creator?.avatar_url?<img src={item.creator.avatar_url} alt=""/>:(item.creator?.display_name||item.creator?.username||'Z').slice(0,1).toUpperCase()}</span><b>{item.creator?.display_name||item.creator?.username||'ZUNO'}{item.creator?.username&&<small> @{item.creator.username}</small>}</b></div><p>{item.caption}</p>{item.hashtags?.length>0&&<small>{item.hashtags.map(x=>'#'+x).join(' ')}</small>}</div>
+      <div className="zuno-reel-buttons"><button onClick={()=>like(item)}><Heart fill={item.liked?'currentColor':'none'}/><small>{item.liked?'Te gusta':'Me gusta'}</small></button><button onClick={()=>openComments(item)}><MessageCircle/><small>Comentar</small></button><button onClick={()=>share(item)}><Send/><small>Compartir</small></button><button onClick={()=>save(item)}><Bookmark fill={item.saved?'currentColor':'none'}/><small>Guardar</small></button><button onClick={()=>setMuted(x=>!x)}>{muted?<VolumeX/>:<Volume2/>}<small>Sonido</small></button><button onClick={()=>notInterested(item)}><EyeOff/><small>No me interesa</small></button>{item.allow_remix&&item.visibility==='public'&&<button onClick={()=>startRemix(item)}><Repeat2/><small>Remix</small></button>}</div>
+    </article>)}</div>}
+    {createOpen&&<div className="zuno-reels-modal"><form className="zuno-reels-editor" onSubmit={publish}><header><button type="button" onClick={()=>{setCreateOpen(false);setRemixSource(null)}}><X/></button><b>{remixSource?'Crear Remix':'Crear Reel'}</b><button type="submit" disabled={!file||videoDuration<=0||busy}>{busy?'Procesando…':'Compartir'}</button></header>
+      {remixSource&&<div className="zuno-reels-remix-source"><Repeat2 size={17}/> Remix lado a lado de <b>{remixSource.creator?.display_name||remixSource.creator?.username||'este Reel'}</b> · se mezcla su audio original</div>}
+      <label className="zuno-reels-file"><Film size={35}/><b>{file?file.name:'Seleccionar video'}</b><small>MP4, WebM o MOV · máximo 50 MB de origen · hasta 3 minutos finales</small><input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{const next=e.target.files?.[0]||null;setFile(next);setMusicFile(null);setVideoDuration(0);setTrimStart(0);setTrimEnd(0);setCoverAt(0)}}/></label>
+      {file&&<><video ref={previewVideo} className="zuno-reels-preview" src={previewUrl} controls playsInline onLoadedMetadata={e=>{const d=e.currentTarget.duration;setVideoDuration(d);setTrimStart(editingDraft?Number(editingDraft.trim_start_seconds)||0:0);setTrimEnd(editingDraft?Math.min(d,Number(editingDraft.trim_end_seconds)||Math.min(d,180)):Math.min(d,180));setCoverAt(editingDraft?Number(editingDraft.cover_at_seconds)||0:0);if(editingDraft&&Number(editingDraft.trim_start_seconds)>0)e.currentTarget.currentTime=Number(editingDraft.trim_start_seconds)}} onTimeUpdate={e=>{if(trimEnd>trimStart&&e.currentTarget.currentTime>=trimEnd)e.currentTarget.currentTime=trimStart}}/>
+        <section className="zuno-reels-edit-section"><h4><Scissors size={16}/> Recortar video</h4><div className="zuno-reels-edit-grid"><label>Desde (seg.)<input type="number" min="0" max={Math.max(0,videoDuration-1)} step="0.1" value={trimStart} onChange={e=>{const v=Math.max(0,Number(e.target.value)||0);setTrimStart(Math.min(v,Math.max(0,trimEnd-1)));setCoverAt(v);if(previewVideo.current)previewVideo.current.currentTime=v}}/></label><label>Hasta (seg.)<input type="number" min={trimStart+1} max={Math.min(videoDuration,trimStart+180)} step="0.1" value={trimEnd} onChange={e=>{const v=Math.min(Math.max(trimStart+1,Number(e.target.value)||trimStart+1),Math.min(videoDuration,trimStart+180));setTrimEnd(v);setCoverAt(Math.min(Math.max(coverAt,trimStart),v-0.1))}}/></label></div><small>Duración final: {Math.max(0,trimEnd-trimStart).toFixed(1)} s</small></section>
+        <section className="zuno-reels-edit-section"><h4>Portada</h4><label>Elegir fotograma <input type="range" min={trimStart} max={Math.max(trimStart,trimEnd-0.1)} step="0.1" value={Math.min(coverAt,Math.max(trimStart,trimEnd-0.1))} onChange={e=>setCoverAt(Number(e.target.value))}/></label><small>Se genera automáticamente una portada con ese fotograma.</small></section>
+        <section className="zuno-reels-edit-section"><h4><Type size={16}/> Texto sobre el video</h4><input value={overlayText} onChange={e=>setOverlayText(e.target.value.slice(0,100))} maxLength={100} placeholder="Escribí el texto que aparecerá en pantalla"/><small>El texto se integra en el video final.</small></section>
+        <section className="zuno-reels-edit-section"><h4><Music2 size={16}/> Música</h4><input type="file" accept="audio/*" onChange={e=>setMusicFile(e.target.files?.[0]||null)}/><small>{musicFile?musicFile.name:'Elegí una pista de audio de tu dispositivo para mezclarla con el video.'}</small></section>
+      </>}
+      <label>Descripción<textarea value={caption} onChange={e=>setCaption(e.target.value)} maxLength={2200} placeholder="Contá algo sobre tu Reel… #hashtags"/></label>
+      <label>Quién puede verlo<select value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="public">Todo ZUNO</option><option value="connections">Mis conexiones</option><option value="private">Solo yo</option></select></label>
+      <label className="zuno-reels-remix-toggle"><input type="checkbox" checked={allowComments} onChange={e=>setAllowComments(e.target.checked)}/> Permitir comentarios</label><label className="zuno-reels-remix-toggle"><input type="checkbox" checked={allowRemix} onChange={e=>setAllowRemix(e.target.checked)}/> Permitir que otras personas hagan Remix</label>
+      <div className="zuno-reels-draft-actions"><button type="button" disabled={!file||videoDuration<=0||busy||draftBusy} onClick={saveDraft}>{draftBusy?'Guardando…':'Guardar borrador'}</button></div>
+      {busy&&<div className="zuno-reels-export-progress"><span>Preparando video… {Math.round(exportProgress*100)}%</span><progress max="1" value={exportProgress}/></div>}
+      {error&&<p className="zuno-reels-error">{error}</p>}
+    </form></div>}
+    {draftsOpen&&<div className="zuno-reels-modal" onMouseDown={e=>{if(e.target===e.currentTarget)setDraftsOpen(false)}}><section className="zuno-reels-comments zuno-reels-drafts"><header><b>Mis borradores</b><button onClick={()=>setDraftsOpen(false)}><X/></button></header>{draftBusy?<p>Cargando borradores…</p>:!drafts.length?<p>Todavía no tenés borradores guardados.</p>:drafts.map(draft=><div className="zuno-reels-draft-row" key={draft.id}><div><b>{draft.caption||'Reel sin descripción'}</b><small>{new Date(draft.created_at).toLocaleString()} · {Number(draft.duration_seconds).toFixed(0)} s</small></div><button disabled={draftBusy} onClick={()=>resumeDraft(draft)}>Continuar</button><button disabled={draftBusy} onClick={()=>deleteDraft(draft)}>Eliminar</button></div>)}</section></div>}
+    <nav className="zuno-reels-bottom-nav"><button onClick={()=>onNavigate('home')}><Compass size={20}/>Descubrir</button><button onClick={()=>onNavigate('chats')}><MessageCircle size={20}/>Chats</button><button onClick={()=>onNavigate('lives')}><Video size={20}/>Lives</button><button className="active"><Film size={20}/>Reels</button><button onClick={()=>onNavigate('map')}><MapPin size={20}/>Mapa</button></nav>
+    {commentsFor&&<div className="zuno-reels-modal" onMouseDown={e=>{if(e.target===e.currentTarget)setCommentsFor(null)}}><section className="zuno-reels-comments"><header><b>Comentarios</b><button onClick={()=>setCommentsFor(null)}><X/></button></header>{commentsFor.allow_comments?<><div className="zuno-reels-comment-list">{comments.map(c=><p key={c.id}><b>@{c.person?.username||c.person?.display_name||'usuario'}</b> {c.body}</p>)}</div><form onSubmit={addComment}><input value={draftComment} onChange={e=>setDraftComment(e.target.value)} placeholder="Escribí un comentario…" maxLength={1000}/><button disabled={!draftComment.trim()}>Enviar</button></form></>:<p>Los comentarios están desactivados.</p>}</section></div>}
+    <style>{`
+      .zuno-reels-screen{position:fixed;inset:0;z-index:1000;background:#050509;color:#fff;display:flex;flex-direction:column}.zuno-reels-header{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:#09090f;border-bottom:1px solid #ffffff18}.zuno-reels-header button{display:flex;align-items:center;gap:6px;background:transparent;color:#fff;border:0;font-weight:700}
+      .zuno-reels-feed{flex:1;min-height:0;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior-y:contain}.zuno-reel{height:calc(100dvh - 112px);min-height:450px;position:relative;scroll-snap-align:start;background:#111;overflow:hidden}.zuno-reel video{width:100%;height:100%;object-fit:contain;background:#050505}.zuno-reel-shade{position:absolute;inset:35% 0 0;background:linear-gradient(transparent,#000b);pointer-events:none}.zuno-reel-info{position:absolute;left:16px;right:86px;bottom:25px;z-index:2;text-shadow:0 1px 4px #000}.zuno-reel-person{display:flex;align-items:center;gap:9px;margin-bottom:9px}.zuno-reel-person span{width:34px;height:34px;border-radius:50%;background:#9333ea;display:grid;place-items:center;overflow:hidden;font-weight:800}.zuno-reel-person img{width:100%;height:100%;object-fit:cover}.zuno-reel-info p{font-size:14px;white-space:pre-wrap;margin:0 0 6px}.zuno-reel-buttons{position:absolute;right:12px;bottom:28px;z-index:3;display:flex;flex-direction:column;gap:17px}.zuno-reel-buttons button{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:transparent;color:white;text-shadow:0 1px 4px #000}.zuno-reel-buttons svg{width:26px;height:26px}.zuno-reel-buttons small{font-size:10px}.zuno-reels-bottom-nav{height:56px;flex:none;display:flex;justify-content:space-around;align-items:center;background:#09090f;border-top:1px solid #ffffff20;padding-bottom:env(safe-area-inset-bottom)}.zuno-reels-bottom-nav button{border:0;background:transparent;color:#bdbdc9;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px}.zuno-reels-bottom-nav button.active{color:#fff}.zuno-reels-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:28px;text-align:center;color:#ddd}.zuno-reels-empty h2{margin:0}.zuno-reels-empty p{max-width:340px;color:#aaa}.zuno-reels-empty button{border:0;border-radius:22px;padding:11px 18px;background:#9333ea;color:white;font-weight:800}.zuno-reels-error{margin:10px;padding:10px;background:#7f1d1d;color:#fecaca;border-radius:9px;font-size:12px}
+      .zuno-reels-modal{position:fixed;inset:0;z-index:1100;background:#000b;display:flex;align-items:center;justify-content:center;padding:12px}.zuno-reels-editor,.zuno-reels-comments{width:min(100%,520px);max-height:92dvh;overflow:auto;background:#15151d;color:white;border:1px solid #ffffff20;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:15px}.zuno-reels-editor header,.zuno-reels-comments header{display:flex;align-items:center;justify-content:space-between}.zuno-reels-editor header button,.zuno-reels-comments header button{background:transparent;color:white;border:0}.zuno-reels-editor header button[type=submit]{background:#9333ea;border-radius:18px;padding:9px 14px;font-weight:800}.zuno-reels-file{min-height:130px;border:1px dashed #777;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:15px;text-align:center}.zuno-reels-file input{max-width:100%}.zuno-reels-file small{color:#aaa}.zuno-reels-preview{width:100%;max-height:35dvh;object-fit:contain;background:#000}.zuno-reels-edit-section{border:1px solid #ffffff20;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px}.zuno-reels-edit-section h4{display:flex;align-items:center;gap:7px;margin:0;font-size:13px}.zuno-reels-edit-section small,.zuno-reels-edit-section label{color:#aaa;font-size:11px}.zuno-reels-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.zuno-reels-edit-grid input,.zuno-reels-edit-section input:not([type=range]){width:100%;background:#252530;color:white;border:1px solid #454552;border-radius:8px;padding:9px}.zuno-reels-edit-section input[type=range]{width:100%}.zuno-reels-draft-actions{display:flex;justify-content:flex-end}.zuno-reels-draft-actions button,.zuno-reels-draft-row button{border:1px solid #ffffff35;border-radius:10px;background:#252530;color:#fff;padding:9px 12px;font-weight:700}.zuno-reels-drafts{height:min(75dvh,680px)}.zuno-reels-draft-row{display:flex;align-items:center;gap:7px;padding:10px 0;border-bottom:1px solid #ffffff20}.zuno-reels-draft-row div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.zuno-reels-draft-row b{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zuno-reels-draft-row small{font-size:10px;color:#aaa}.zuno-reels-draft-row button{font-size:11px;padding:7px}.zuno-reels-remix-source{display:flex;align-items:center;gap:7px;background:#29213a;padding:10px;border-radius:10px;font-size:12px}.zuno-reels-remix-toggle{display:flex!important;flex-direction:row!important;align-items:center;gap:9px}.zuno-reels-remix-toggle input{width:auto!important}.zuno-reels-export-progress{display:flex;flex-direction:column;gap:7px;font-size:12px}.zuno-reels-export-progress progress{width:100%;accent-color:#9333ea}.zuno-reels-editor label{display:flex;flex-direction:column;gap:7px;font-size:13px}.zuno-reels-editor textarea,.zuno-reels-editor select,.zuno-reels-comments input{width:100%;background:#252530;color:#fff;border:1px solid #454552;border-radius:10px;padding:11px;font:inherit}.zuno-reels-editor textarea{min-height:90px}.zuno-reels-comments{height:min(70dvh,650px)}.zuno-reels-comment-list{flex:1;overflow:auto}.zuno-reels-comment-list p{padding:9px 0;border-bottom:1px solid #ffffff14;font-size:13px}.zuno-reels-comments form{display:flex;gap:7px}.zuno-reels-comments form button{border:0;border-radius:9px;background:#9333ea;color:white;padding:0 13px;font-weight:700}
+    `}</style>
+  </main>
+}
