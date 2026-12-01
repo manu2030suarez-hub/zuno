@@ -102,6 +102,7 @@ create policy "Hosts can moderate guest requests"
     and status in ('accepted','rejected','cancelled')
   );
 
+drop policy if exists "Guests can cancel own requests" on public.zuno_live_guest_invites;
 create policy "Guests can cancel own requests"
   on public.zuno_live_guest_invites for update to authenticated
   using (guest_id = auth.uid() and status = 'requested')
