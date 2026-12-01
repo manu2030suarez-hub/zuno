@@ -1,0 +1,186 @@
+-- Allow the administrator to publish Reels under a fictional ZUNO bot identity.
+-- user_id remains the authenticated publisher/owner for storage and moderation.
+-- creator_bot_id controls the public creator identity shown in the Reels feed.
+
+alter table public.zuno_reels
+  add column if not exists creator_bot_id uuid references public.zuno_bots(id) on delete set null;
+
+create index if not exists zuno_reels_bot_creator_idx
+  on public.zuno_reels (creator_bot_id, published_at desc)
+  where creator_bot_id is not null;
+
+drop policy if exists "Members can create their own reels" on public.zuno_reels;
+create policy "Members can create their own reels"
+on public.zuno_reels for insert to authenticated
+with check (
+  user_id = auth.uid()
+  and video_path like auth.uid()::text || '/%'
+  and (creator_bot_id is null or public.zuno_is_admin())
+);
+
+drop policy if exists "Members can view reels allowed by visibility" on public.zuno_reels;
+create policy "Members can view reels allowed by visibility"
+on public.zuno_reels for select to authenticated
+using (
+  (
+    status = 'published'
+    and (creator_bot_id is null or exists (
+      select 1 from public.zuno_bots b
+      where b.id = creator_bot_id and b.is_active = true
+    ))
+    and (
+      visibility = 'public'
+      or user_id = auth.uid()
+      or (
+        visibility = 'connections'
+        and creator_bot_id is null
+        and exists (
+          select 1 from public.connection_requests cr
+          where cr.status = 'accepted'
+            and ((cr.sender_id = auth.uid() and cr.receiver_id = zuno_reels.user_id)
+              or (cr.receiver_id = auth.uid() and cr.sender_id = zuno_reels.user_id))
+        )
+      )
+    )
+  )
+  or user_id = auth.uid()
+);
+
+-- Bot identity affinity is calculated separately from the admin account that uploaded it.
+create or replace function public.zuno_reel_feed(p_limit integer default 30)
+returns table (reel_id uuid, ranking_score numeric, ranking_reason text)
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  with viewer as (
+    select auth.uid() as user_id, coalesce(p.interests, '{}'::text[]) as interests
+    from public.profiles p where p.id = auth.uid()
+  ),
+  viewer_events as (
+    select e.*, r.user_id as human_creator_id, r.creator_bot_id
+    from public.zuno_reel_events e
+    join public.zuno_reels r on r.id = e.reel_id
+    cross join viewer v
+    where e.viewer_id = v.user_id
+      and e.created_at > now() - interval '90 days'
+  ),
+  creator_reel_signals as (
+    select coalesce(ve.creator_bot_id::text, ve.human_creator_id::text) as creator_key,
+      ve.reel_id,
+      coalesce(max(ve.completion_ratio) filter (where ve.event_type = 'watch'), 0) as max_completion,
+      bool_or(ve.event_type = 'like') as liked,
+      bool_or(ve.event_type = 'comment') as commented,
+      bool_or(ve.event_type = 'share') as shared,
+      bool_or(ve.event_type = 'save') as saved,
+      bool_or(ve.event_type = 'profile_visit') as visited_profile,
+      bool_or(ve.event_type = 'follow_creator') as followed,
+      bool_or(ve.event_type = 'skip') as skipped,
+      bool_or(ve.event_type = 'not_interested') as rejected
+    from viewer_events ve
+    group by coalesce(ve.creator_bot_id::text, ve.human_creator_id::text), ve.reel_id
+  ),
+  creator_affinity as (
+    select creator_key,
+      sum(
+        case when max_completion >= 0.85 then 1.8
+             when max_completion >= 0.50 then 0.8
+             when max_completion > 0 then 0.25 else 0 end
+        + case when liked then 1.5 else 0 end
+        + case when commented then 2.0 else 0 end
+        + case when shared then 2.2 else 0 end
+        + case when saved then 1.8 else 0 end
+        + case when visited_profile then 1.0 else 0 end
+        + case when followed then 4.0 else 0 end
+        - case when skipped then 1.0 else 0 end
+        - case when rejected then 2.5 else 0 end
+      ) as affinity_score
+    from creator_reel_signals
+    group by creator_key
+  ),
+  eligible as (
+    select r.*,
+      coalesce(ca.affinity_score, 0) as creator_affinity,
+      coalesce((select count(*) from public.zuno_reel_events e
+        where e.reel_id = r.id and e.event_type = 'impression'), 0) as impressions,
+      coalesce((select count(*) from public.zuno_reel_likes l where l.reel_id = r.id), 0) as likes,
+      coalesce((select count(*) from public.zuno_reel_comments c where c.reel_id = r.id), 0) as comments,
+      coalesce((select count(*) from public.zuno_reel_events e
+        where e.reel_id = r.id and e.event_type = 'share'), 0) as shares,
+      coalesce((select count(*) from public.zuno_reel_events e
+        where e.reel_id = r.id and e.event_type = 'save'), 0) as saves,
+      coalesce((select avg(e.completion_ratio) from public.zuno_reel_events e
+        where e.reel_id = r.id and e.event_type = 'watch'), 0) as avg_completion,
+      coalesce((select count(*) from public.zuno_reel_events e
+        where e.reel_id = r.id and e.viewer_id = v.user_id
+          and e.event_type in ('watch','like','comment','share','save','profile_visit')), 0) as my_positive_actions,
+      coalesce((select count(*) from public.zuno_reel_events e
+        where e.reel_id = r.id and e.viewer_id = v.user_id
+          and e.event_type = 'skip' and e.created_at > now() - interval '14 days'), 0) as my_skips,
+      (r.creator_bot_id is null and exists (
+        select 1 from public.connection_requests cr
+        where cr.status = 'accepted'
+          and ((cr.sender_id = v.user_id and cr.receiver_id = r.user_id)
+            or (cr.receiver_id = v.user_id and cr.sender_id = r.user_id))
+      )) as is_connection,
+      exists (select 1 from unnest(r.hashtags) h
+        where lower(h) = any(select lower(i) from unnest(v.interests) i)) as topic_match,
+      (select count(*) from public.zuno_reel_events e
+        where e.reel_id = r.id and e.viewer_id = v.user_id
+          and e.event_type = 'not_interested') as rejected_by_me
+    from public.zuno_reels r
+    cross join viewer v
+    left join creator_affinity ca
+      on ca.creator_key = coalesce(r.creator_bot_id::text, r.user_id::text)
+    where r.status = 'published'
+      and r.duration_seconds <= 180
+      and (r.creator_bot_id is not null or r.user_id <> v.user_id)
+      and not public.zuno_is_blocked_between(v.user_id, r.user_id)
+      and (r.creator_bot_id is not null or r.visibility = 'public' or (r.visibility = 'connections' and exists (
+        select 1 from public.connection_requests cr
+        where cr.status = 'accepted'
+          and ((cr.sender_id = v.user_id and cr.receiver_id = r.user_id)
+            or (cr.receiver_id = v.user_id and cr.sender_id = r.user_id))
+      )))
+      and (r.creator_bot_id is null or exists (
+        select 1 from public.zuno_bots b where b.id = r.creator_bot_id and b.is_active = true
+      ))
+  ),
+  scored as (
+    select e.id,
+      (
+        least(3.0, ln(1 + e.likes) * 0.55)
+        + least(2.5, ln(1 + e.shares) * 0.9)
+        + least(1.5, ln(1 + e.saves) * 0.45)
+        + least(1.0, ln(1 + e.comments) * 0.25)
+        + (e.avg_completion * 3.0)
+        + case when e.is_connection then 2.0 else 0 end
+        + case when e.topic_match then 2.2 else 0 end
+        + least(4.5, greatest(-12.0, e.creator_affinity))
+        + least(2.0, e.my_positive_actions * 0.7)
+        + greatest(0, 1.8 - extract(epoch from (now() - e.published_at)) / 86400.0 * 0.12)
+        + case when e.impressions < 30 then 0.8 else 0 end
+        - (e.my_skips * 1.5)
+        - (e.rejected_by_me * 100)
+        + (random() * 0.35)
+      )::numeric as score,
+      case
+        when e.creator_affinity >= 1.5 then 'Porque te interesó este creador'
+        when e.topic_match then 'Porque coincide con tus intereses'
+        when e.is_connection then 'De alguien con quien estás conectado'
+        when e.my_positive_actions > 0 then 'Basado en tus interacciones'
+        when e.impressions < 30 then 'Para descubrir nuevos creadores'
+        else 'Recomendado para explorar'
+      end as reason
+    from eligible e
+  )
+  select s.id, s.score, s.reason
+  from scored s
+  where s.score > -50
+  order by s.score desc
+  limit greatest(1, least(coalesce(p_limit, 30), 60));
+$$;
+
+revoke all on function public.zuno_reel_feed(integer) from public, anon;
+grant execute on function public.zuno_reel_feed(integer) to authenticated;
