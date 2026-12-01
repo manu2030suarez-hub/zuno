@@ -6,6 +6,8 @@ on:
     paths:
       - 'supabase/config.toml'
       - 'supabase/functions/zuno-live-start/**'
+      - 'supabase/functions/zuno-live-token/**'
+      - 'supabase/functions/zuno-live-end/**'
       - '.github/workflows/deploy-livekit-function.yml'
 
 permissions:
