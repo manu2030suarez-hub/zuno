@@ -25,11 +25,10 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     const container = localVideoRef.current.parentElement
     if (!container) return
     const attachGuestTrack = track => {
-      if (track.kind !== 'video') return
       const element = track.attach()
       element.autoplay = true
-      element.playsInline = true
-      element.className = 'live-viewer-video live-viewer-guest-video'
+      if (element instanceof HTMLVideoElement) { element.playsInline = true; element.className = 'live-viewer-video live-viewer-guest-video' }
+      else element.className = 'live-viewer-audio'
       container.appendChild(element)
     }
     const detachGuestTrack = track => track.detach().forEach(element => {
