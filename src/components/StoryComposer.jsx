@@ -57,13 +57,45 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   const mediaGestureRef = useRef(null)
   const [drag, setDrag] = useState(null)
   const inputRef = useRef(null)
-  const cameraRef = useRef(null)
+  const cameraVideoRef = useRef(null)
+  const cameraStreamRef = useRef(null)
+  const mediaRecorderRef = useRef(null)
+  const recordedChunksRef = useRef([])
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [cameraRecording, setCameraRecording] = useState(false)
+  const [cameraError, setCameraError] = useState('')
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const touchStart = useRef(null)
   const activePath = useRef(null)
   const mentionSearchRef = useRef(onSearchUsers)
   useEffect(() => { mentionSearchRef.current = onSearchUsers }, [onSearchUsers])
+
+  useEffect(() => {
+    if (!cameraOpen) return
+    let active = true
+    let stream = null
+    const start = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no permite acceder a la cámara. Probá con HTTPS y un navegador actualizado.')
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: true })
+        if (!active) { stream.getTracks().forEach(track => track.stop()); return }
+        cameraStreamRef.current = stream
+        if (cameraVideoRef.current) { cameraVideoRef.current.srcObject = stream; await cameraVideoRef.current.play().catch(() => {}) }
+      } catch (error) {
+        if (active) setCameraError(error?.name === 'NotAllowedError' ? 'No diste permiso para usar la cámara o el micrófono. Habilitalos en el navegador.' : error?.message || 'No se pudo abrir la cámara.')
+      }
+    }
+    start()
+    return () => {
+      active = false
+      stream?.getTracks().forEach(track => track.stop())
+      if (cameraVideoRef.current) cameraVideoRef.current.srcObject = null
+      cameraStreamRef.current = null
+      mediaRecorderRef.current = null
+      setCameraRecording(false)
+    }
+  }, [cameraOpen])
 
   useEffect(() => {
     if (!initialDraft?.file) return
@@ -242,6 +274,50 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
     setMentionResults([])
   }
 
+  function openCamera() { setCameraError(''); setCameraOpen(true) }
+
+  function captureCameraPhoto() {
+    const video = cameraVideoRef.current
+    if (!video?.videoWidth || !video?.videoHeight) { setCameraError('La cámara todavía se está iniciando. Esperá un momento.'); return }
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+    canvas.toBlob(blob => {
+      if (!blob) { setCameraError('No se pudo tomar la foto.'); return }
+      chooseFile(new File([blob], 'zuno-historia.jpg', { type: 'image/jpeg' }))
+      setCameraOpen(false)
+    }, 'image/jpeg', 0.92)
+  }
+
+  function startCameraRecording() {
+    const stream = cameraStreamRef.current
+    if (!stream) { setCameraError('La cámara todavía no está disponible.'); return }
+    if (!window.MediaRecorder) { setCameraError('Este navegador no permite grabar video desde la cámara.'); return }
+    try {
+      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || ''
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+      recordedChunksRef.current = []
+      recorder.ondataavailable = event => { if (event.data?.size) recordedChunksRef.current.push(event.data) }
+      recorder.onerror = () => setCameraError('Ocurrió un error al grabar el video.')
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || 'video/webm' })
+        if (blob.size) {
+          const extension = blob.type.includes('mp4') ? 'mp4' : 'webm'
+          chooseFile(new File([blob], 'zuno-historia-' + Date.now() + '.' + extension, { type: blob.type }))
+          setCameraOpen(false)
+        } else setCameraError('La grabación quedó vacía. Intentá nuevamente.')
+      }
+      mediaRecorderRef.current = recorder
+      recorder.start(250); setCameraRecording(true); setCameraError('')
+    } catch (error) { setCameraError(error?.message || 'No se pudo iniciar la grabación.') }
+  }
+
+  function stopCameraRecording() {
+    const recorder = mediaRecorderRef.current
+    if (recorder?.state === 'recording') recorder.stop()
+    setCameraRecording(false)
+  }
+
   function chooseFile(next) {
     if (!next) return
     const allowed = ['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']
@@ -412,11 +488,11 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
           <div className="zuno-story-start-preview"><Sparkles size={38}/><strong>Compartí un momento</strong><small>Elegí una foto o video para empezar</small></div>
           <div className="zuno-story-source-grid">
             <button onClick={() => inputRef.current?.click()}><ImagePlus/><strong>Galería</strong><small>Elegir una foto o video</small></button>
-            <button onClick={() => cameraRef.current?.click()}><Camera/><strong>Cámara</strong><small>Tomar una foto o grabar</small></button>
+            <button onClick={openCamera}><Camera/><strong>Cámara</strong><small>Tomar una foto o grabar</small></button>
           </div>
         </div>
         <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
-        <input ref={cameraRef} type="file" hidden accept="image/*,video/*" capture="environment" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
+        {cameraOpen && <div className="zuno-story-camera-backdrop"><section className="zuno-story-camera" role="dialog" aria-modal="true" aria-label="Cámara de historias"><header><strong>Crear con cámara</strong><button type="button" onClick={() => { if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop(); setCameraOpen(false) }} aria-label="Cerrar cámara"><X/></button></header><div className="zuno-story-camera-preview">{cameraError ? <div className="zuno-story-camera-error"><Camera size={34}/><p>{cameraError}</p><small>Comprobá los permisos de cámara y micrófono del navegador.</small></div> : <video ref={cameraVideoRef} autoPlay muted playsInline/>}</div><footer>{cameraRecording ? <button type="button" className="recording" onClick={stopCameraRecording}><span/> Detener y usar video</button> : <><button type="button" onClick={captureCameraPhoto} disabled={!!cameraError}><Camera/> Tomar foto</button><button type="button" onClick={startCameraRecording} disabled={!!cameraError}><span className="zuno-story-camera-record-dot"/> Grabar video</button></>}</footer></section></div>}
       </> : <>
         <header className="zuno-story-topbar">
           <button className="zuno-story-close" onClick={onClose} aria-label="Cerrar"><X/></button>
@@ -500,7 +576,8 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
       </>}
     </section>
     <style>{`
-       .zuno-story-composer-backdrop{position:fixed;inset:0;z-index:2147483000;background:#05060a;display:flex;align-items:center;justify-content:center;padding:0}
+       .zuno-story-camera-backdrop{position:fixed;inset:0;z-index:1400;background:#000e;display:flex;align-items:center;justify-content:center;padding:14px}.zuno-story-camera{width:min(100%,480px);max-height:94dvh;background:#11111a;color:#fff;border:1px solid #ffffff25;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 70px #000b}.zuno-story-camera header,.zuno-story-camera footer{display:flex;align-items:center;justify-content:space-between;gap:10px}.zuno-story-camera header button{border:0;background:#ffffff18;color:#fff;border-radius:50%;width:36px;height:36px}.zuno-story-camera-preview{width:100%;aspect-ratio:3/4;max-height:65dvh;background:#050505;border-radius:14px;overflow:hidden;display:grid;place-items:center}.zuno-story-camera-preview video{width:100%;height:100%;object-fit:cover}.zuno-story-camera footer button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:13px 10px;border:0;border-radius:13px;background:#8138d7;color:#fff;font-weight:800}.zuno-story-camera footer button:disabled{opacity:.45}.zuno-story-camera footer button.recording{background:#b4233b}.zuno-story-camera-record-dot,.zuno-story-camera footer .recording span{width:12px;height:12px;border-radius:50%;background:#ff304f;display:inline-block}.zuno-story-camera-error{text-align:center;padding:20px;color:#fca5a5}.zuno-story-camera-error small{color:#bbb}
+      .zuno-story-composer-backdrop{position:fixed;inset:0;z-index:2147483000;background:#05060a;display:flex;align-items:center;justify-content:center;padding:0}
       .zuno-story-composer{position:relative;width:min(100%,560px);height:100dvh;max-height:980px;background:#090a0f;color:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 90px #0009}
       .zuno-story-start-header{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #ffffff18}
       .zuno-story-start-header button,.zuno-story-topbar button{background:#ffffff18;color:#fff;border:0;width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
