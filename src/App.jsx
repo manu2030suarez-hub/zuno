@@ -267,6 +267,9 @@ export default function App() {
   const [liveStreamsError, setLiveStreamsError] = useState('')
   const [livesSection, setLivesSection] = useState('all')
   const [mySavedLives, setMySavedLives] = useState([])
+  const [profileSavedLives, setProfileSavedLives] = useState([])
+  const [profileSavedLivesLoading, setProfileSavedLivesLoading] = useState(false)
+  const [selectedProfileLive, setSelectedProfileLive] = useState(null)
   const [liveCardMenu, setLiveCardMenu] = useState(null)
   const [mySavedLivesLoading, setMySavedLivesLoading] = useState(false)
   const [liveArchiveMessage, setLiveArchiveMessage] = useState('')
@@ -339,6 +342,29 @@ export default function App() {
   }, [session?.user?.id, view])
 
   useEffect(() => {
+    const personId = selectedProfile?.id
+    if (!personId || selectedProfile.isBot) { setProfileSavedLives([]); setProfileSavedLivesLoading(false); return }
+    let active = true
+    const loadProfileLives = async () => {
+      setProfileSavedLivesLoading(true)
+      const { data, error } = await supabase.from('zuno_live_streams')
+        .select('id,title,started_at,ended_at,recording_path,thumbnail_url')
+        .eq('host_id', personId).eq('status', 'ended').eq('is_saved', true)
+        .eq('is_public', true).eq('is_archived', false)
+        .order('ended_at', { ascending: false }).limit(30)
+      if (!active) return
+      if (error) { console.warn('No se pudieron cargar los videos Live del perfil:', error.message); setProfileSavedLives([]); setProfileSavedLivesLoading(false); return }
+      const items = await Promise.all((data || []).map(async item => {
+        const { data: signed, error: signedError } = await supabase.storage.from('zuno-live-recordings').createSignedUrl(item.recording_path, 3600)
+        return { ...item, recordingUrl: signedError ? '' : (signed?.signedUrl || '') }
+      }))
+      if (active) { setProfileSavedLives(items.filter(item => item.recordingUrl)); setProfileSavedLivesLoading(false) }
+    }
+    loadProfileLives()
+    return () => { active = false }
+  }, [selectedProfile?.id, selectedProfile?.isBot])
+
+  useEffect(() => {
     if (!selectedArchivedLive?.id) { setArchivedLiveInteractions([]); return }
     let active = true
     const loadArchivedInteractions = async () => {
@@ -362,7 +388,7 @@ export default function App() {
     const loadSavedLives = async () => {
       setMySavedLivesLoading(true)
       const { data, error } = await supabase.from('zuno_live_streams')
-        .select('id,title,started_at,ended_at,recording_path,is_archived')
+        .select('id,title,started_at,ended_at,recording_path,is_archived,is_public,thumbnail_url')
         .eq('host_id', session.user.id).eq('status', 'ended').eq('is_saved', true).eq('is_archived', livesSection === 'archived')
         .order('ended_at', { ascending: false }).limit(100)
       if (!active) return
@@ -4703,6 +4729,7 @@ export default function App() {
               {selectedProfile.activityStatus && <div className="profile-stat-row"><Clock3 size={18}/><span>{selectedProfile.activityStatus}</span></div>}
               {selectedProfile.approximateDistanceKm!=null && selectedProfile.show_distance && <div className="profile-stat-row"><Navigation size={18}/><span>A {formatApproxDistance(selectedProfile.approximateDistanceKm)}</span></div>}
             </section>
+            {!selectedProfile.isBot && <section className="detail-section profile-live-gallery"><div className="profile-live-gallery-heading"><h2>VIDEOS LIVE</h2>{profileSavedLives.length > 0 && <span>{profileSavedLives.length}</span>}</div>{profileSavedLivesLoading ? <p className="profile-live-gallery-empty">Cargando videos…</p> : profileSavedLives.length ? <div className="profile-live-gallery-grid">{profileSavedLives.map(item=><button type="button" className="profile-live-gallery-item" key={item.id} onClick={()=>setSelectedProfileLive(item)} aria-label={'Reproducir '+(item.title||'video Live')}>{item.thumbnail_url ? <img src={item.thumbnail_url} alt="Miniatura del Live"/> : <span className="profile-live-gallery-placeholder"><Video size={25}/></span>}<span className="profile-live-gallery-play"><Play size={17} fill="currentColor"/></span></button>)}</div> : <p className="profile-live-gallery-empty">No tiene videos visibles.</p>}</section>}
             {selectedProfile.bio && <section className="detail-section"><h2>SOBRE MÍ</h2><p>{selectedProfile.bio}</p></section>}
             {selectedProfile.interests?.length>0 && <section className="detail-section"><h2>INTERESES</h2><div className="person-tags">{selectedProfile.interests.map(tag=><span key={tag}>{tag}</span>)}</div></section>}
             {selectedProfile.looking_for?.length>0 && <section className="detail-section"><h2>PREFERENCIAS</h2><div className="profile-stat-row"><Users size={18}/><span>Lo que busco: <strong>{selectedProfile.looking_for.join(', ')}</strong></span></div></section>}
@@ -4717,6 +4744,7 @@ export default function App() {
             <button type="button" className="profile-fire-action" disabled={favoriteBusy===selectedProfile.id} onClick={()=>selectedProfile.isBot?toggleBotFavorite(selectedProfile):toggleFavorite(selectedProfile.id)} aria-label="Agregar a favoritos"><Heart size={25} fill={(selectedProfile.isBot?botFavoriteIds:favoriteIds).includes(selectedProfile.id)?'currentColor':'none'}/></button>
           </div>}
         </section>
+        {selectedProfileLive && <div className="zuno-modal-backdrop live-viewer-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedProfileLive(null)}}><section className="zuno-modal archived-live-modal profile-live-player" role="dialog" aria-modal="true" aria-label="Video Live"><div className="zuno-modal-heading"><div><h2>{selectedProfileLive.title || 'Video Live'}</h2><p>Live guardado del perfil</p></div><button type="button" className="logout-btn" onClick={()=>setSelectedProfileLive(null)} aria-label="Cerrar"><X size={18}/></button></div><video className="archived-live-video" controls playsInline autoPlay src={selectedProfileLive.recordingUrl}/></section></div>}
         {profilePhotoFullscreen && currentPhoto?.url && <div className="profile-photo-fullscreen" role="dialog" aria-modal="true" onClick={()=>setProfilePhotoFullscreen(false)}><button type="button" aria-label="Cerrar foto" onClick={()=>setProfilePhotoFullscreen(false)}><X size={27}/></button><img src={currentPhoto.url} alt="Foto ampliada" onClick={event=>event.stopPropagation()}/></div>}
         {showProfileAlbum && <div className="profile-album-backdrop" role="presentation" onClick={()=>setShowProfileAlbum(false)}><section className="profile-album-panel" role="dialog" aria-modal="true" aria-label="Álbum privado" onClick={event=>event.stopPropagation()}>
           <div className="profile-album-heading"><div><Images size={20}/><strong>{selectedProfile.isOwn?'Tu álbum privado':'Álbum privado'}</strong></div><button type="button" onClick={()=>setShowProfileAlbum(false)} aria-label="Cerrar álbum"><X size={22}/></button></div>
@@ -4872,11 +4900,19 @@ export default function App() {
   }
 
   async function updateSavedLiveArchive(item, archived) {
-    const { error } = await supabase.from('zuno_live_streams').update({ is_archived: archived }).eq('id', item.id).eq('host_id', session.user.id)
+    const { error } = await supabase.from('zuno_live_streams').update({ is_archived: archived, ...(archived ? { is_public: false } : {}) }).eq('id', item.id).eq('host_id', session.user.id)
     if (error) { setLiveArchiveMessage('No se pudo actualizar el Live: ' + error.message); return }
     setMySavedLives(rows => rows.filter(row => row.id !== item.id))
     setLiveCardMenu(null)
     setLiveArchiveMessage(archived ? 'Live archivado correctamente.' : 'Live desarchivado correctamente.')
+  }
+
+  async function updateSavedLiveVisibility(item, isPublic) {
+    const { error } = await supabase.from('zuno_live_streams').update({ is_public: isPublic }).eq('id', item.id).eq('host_id', session.user.id)
+    if (error) { setLiveArchiveMessage('No se pudo cambiar la visibilidad: ' + error.message); return }
+    setMySavedLives(rows => rows.map(row => row.id === item.id ? { ...row, is_public: isPublic } : row))
+    setLiveCardMenu(null)
+    setLiveArchiveMessage(isPublic ? 'El Live ahora aparece en tu perfil público.' : 'El Live dejó de aparecer en tu perfil público.')
   }
 
   async function deleteSavedLive(item) {
