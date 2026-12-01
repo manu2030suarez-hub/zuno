@@ -86,6 +86,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
     if(!file||busy||draftBusy)return
     if(!file.type.startsWith('video/')){setError('Elegí un archivo de video.');return}
     if(file.size>50*1024*1024){setError('El video de origen supera 50 MB.');return}
+    if(musicFile&&musicFile.size>50*1024*1024){setError('El archivo de música supera 50 MB.');return}
     const duration=trimEnd-trimStart
     if(!Number.isFinite(duration)||duration<1||duration>180){setError('El recorte del borrador debe durar entre 1 segundo y 3 minutos.');return}
     setDraftBusy(true);setError('')
@@ -114,6 +115,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
     e.preventDefault();if(!file||busy)return
     if(!file.type.startsWith('video/')){setError('Elegí un archivo de video.');return}
     if(file.size>50*1024*1024){setError('El video supera 50 MB.');return}
+    if(musicFile&&musicFile.size>50*1024*1024){setError('El archivo de música supera 50 MB.');return}
     setBusy(true);setError('');setExportProgress(0)
     let videoPath='',coverPath=''
     try{
