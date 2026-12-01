@@ -83,8 +83,8 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
     const mimeType = chooseRecorderType()
     recorder = new MediaRecorder(outputStream, {
       ...(mimeType ? { mimeType } : {}),
-      videoBitsPerSecond: 2500000,
-      audioBitsPerSecond: 128000
+      videoBitsPerSecond: 1800000,
+      audioBitsPerSecond: 96000
     })
 
     const chunks = []
