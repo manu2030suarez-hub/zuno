@@ -5696,9 +5696,8 @@ export default function App() {
 
 
 function ZunoBottomNav({ view, setView, unreadCount, notificationCount, mapRequestCount, albumRequestCount, onLogout, adminVisible = false }) {
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const active = view === 'chat' ? 'chats' : ['detail','favorites','connections'].includes(view) ? (view==='favorites'?'favorites':'home') : view
-  const go = (nextView) => { setProfileMenuOpen(false); setView(nextView) }
+  const go = (nextView) => setView(nextView)
   return (
     <nav className={'zuno-bottom-nav'+(adminVisible?' has-admin':'')} aria-label="Navegación principal">
       <button type="button" className={active==='home'?'active':''} onClick={()=>go('home')}><Compass size={21}/><span>Descubrir</span></button>
