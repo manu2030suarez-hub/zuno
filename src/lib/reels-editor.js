@@ -102,7 +102,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
           const lines = []
           const words = overlayText.trim().split(/\\s+/)
           const maxWidth = canvas.width * 0.82
-          context.font = `700 ${Math.max(22, Math.round(canvas.width * 0.055)}px system-ui, sans-serif`
+          context.font = `700 ${Math.max(22, Math.round(canvas.width * 0.055))}px system-ui, sans-serif`
           let line = ''
           for (const word of words) {
             const candidate = line ? line + ' ' + word : word
