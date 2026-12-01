@@ -217,12 +217,14 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   }, [draft, panel, activeId])
 
   function chooseMention(person) {
+    if (!person?.id) return
+    const safeUsername = String(person.username || ('zuno_' + String(person.id).replace(/-/g, '').slice(0, 8))).toLowerCase()
     const match = draft.match(/@([a-zA-Z0-9._]*)$/)
     const prefix = match ? draft.slice(0, match.index) : ''
-    const nextValue = prefix + '@' + person.username + ' '
+    const nextValue = prefix + '@' + safeUsername + ' '
     const active = stickers.find(item => item.id === activeId)
     const mentions = [...(active?.mentions || []).filter(item => item.user_id !== person.id), {
-      user_id: person.id, username: person.username, display_name: person.display_name || person.username
+      user_id: person.id, username: safeUsername, display_name: person.display_name || safeUsername
     }]
     setDraft(nextValue)
     updateSticker(activeId, { value: nextValue, mentions })
