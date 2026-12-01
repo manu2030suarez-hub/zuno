@@ -42,18 +42,27 @@ security definer
 set search_path = public
 as $$
 begin
-  if new.username is null or btrim(new.username) = '' then
-    new.username := public.zuno_generate_username();
-    new.username_changed_at := now();
-  elsif tg_op = 'INSERT' then
-    new.username := lower(btrim(new.username));
+  if tg_op = 'INSERT' then
+    if new.username is null or btrim(new.username) = '' then
+      new.username := public.zuno_generate_username();
+    else
+      new.username := lower(btrim(new.username));
+    end if;
     new.username_changed_at := coalesce(new.username_changed_at, now());
-  elsif lower(btrim(new.username)) is distinct from lower(coalesce(old.username, '')) then
+    return new;
+  end if;
+
+  if new.username is null or btrim(new.username) = ''
+     or lower(btrim(new.username)) is distinct from lower(coalesce(old.username, '')) then
     if old.username_changed_at is not null
        and now() < old.username_changed_at + interval '30 days' then
       raise exception 'USERNAME_CHANGE_COOLDOWN: podrás cambiar tu nombre de usuario una vez cada 30 días.';
     end if;
-    new.username := lower(btrim(new.username));
+    if new.username is null or btrim(new.username) = '' then
+      new.username := public.zuno_generate_username();
+    else
+      new.username := lower(btrim(new.username));
+    end if;
     new.username_changed_at := now();
   else
     new.username := lower(btrim(new.username));
