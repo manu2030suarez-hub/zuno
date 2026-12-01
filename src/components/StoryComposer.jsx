@@ -40,6 +40,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   const cameraVideoRef = useRef(null)
   const recorderRef = useRef(null)
   const recordedChunksRef = useRef([])
+  const cameraDiscardRef = useRef(false)
   const [mentionResults, setMentionResults] = useState([])
   const [mentionLoading, setMentionLoading] = useState(false)
   const [drawMode, setDrawMode] = useState(false)
@@ -72,8 +73,10 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   const activePath = useRef(null)
   const mentionSearchRef = useRef(onSearchUsers)
   useEffect(() => { mentionSearchRef.current = onSearchUsers }, [onSearchUsers])
+  useEffect(() => () => { cameraStreamRef.current?.getTracks().forEach(track => track.stop()) }, [])
 
   function stopCamera() {
+    cameraDiscardRef.current = true
     if (recorderRef.current?.state === 'recording') { try { recorderRef.current.stop() } catch {} }
     cameraStreamRef.current?.getTracks().forEach(track => track.stop())
     cameraStreamRef.current = null
@@ -128,12 +131,12 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
     if (!window.MediaRecorder) { setLocationError('Este navegador no permite grabar video desde la cámara.'); return }
     const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || ''
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-    recorderRef.current = recorder; recordedChunksRef.current = []
+    recorderRef.current = recorder; recordedChunksRef.current = []; cameraDiscardRef.current = false
     recorder.ondataavailable = event => { if (event.data?.size) recordedChunksRef.current.push(event.data) }
     recorder.onstop = () => {
-      const type = recorder.mimeType || 'video/webm'
-      const blob = new Blob(recordedChunksRef.current, { type })
-      if (blob.size) { const videoFile = new File([blob], 'zuno-historia-' + Date.now() + '.webm', { type }); stopCamera(); chooseFile(videoFile) }
+      if (cameraDiscardRef.current) return
+      const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || 'video/webm' })
+      if (blob.size) { cameraDiscardRef.current = true; const videoFile = new File([blob], 'zuno-historia-' + Date.now() + '.webm', { type: 'video/webm' }); stopCamera(); chooseFile(videoFile) }
     }
     recorder.start(250); setCameraRecording(true)
   }
@@ -489,7 +492,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
           </div>
         </div>
         <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
-        {cameraOpen && <div className="zuno-story-camera-backdrop"><section className="zuno-story-camera" role="dialog" aria-modal="true" aria-label="Cámara de historia"><header><button type="button" onClick={stopCamera} aria-label="Cerrar cámara"><X/></button><strong>Cámara de historia</strong><button type="button" onClick={switchCamera} disabled={!cameraReady} aria-label="Cambiar cámara"><RotateCcw/></button></header><div className="zuno-story-camera-preview"><video ref={cameraVideoRef} autoPlay muted playsInline/><span className="zuno-story-camera-status">{cameraRecording ? '● Grabando video…' : cameraReady ? 'Cámara lista' : 'Iniciando cámara…'}</span></div><footer><button type="button" onClick={capturePhoto} disabled={!cameraReady || cameraRecording} aria-label="Tomar foto"><span className="zuno-story-camera-shutter"/></button><button type="button" className={cameraRecording ? 'recording' : ''} onClick={toggleRecording} disabled={!cameraReady} aria-label={cameraRecording ? 'Detener grabación' : 'Grabar video'}>{cameraRecording ? 'Detener' : 'Grabar video'}</button></footer></section></div>}
+        {cameraOpen && <div className="zuno-story-camera-backdrop"><section className="zuno-story-camera" role="dialog" aria-modal="true" aria-label="Cámara de historia"><header><button type="button" onClick={stopCamera} aria-label="Cerrar cámara"><X/></button><strong>Cámara de historia</strong><button type="button" onClick={switchCamera} disabled={!cameraReady || cameraRecording} aria-label="Cambiar cámara"><RotateCcw/></button></header><div className="zuno-story-camera-preview"><video ref={cameraVideoRef} autoPlay muted playsInline/><span className="zuno-story-camera-status">{cameraRecording ? '● Grabando video…' : cameraReady ? 'Cámara lista' : 'Iniciando cámara…'}</span></div><footer><button type="button" onClick={capturePhoto} disabled={!cameraReady || cameraRecording} aria-label="Tomar foto"><span className="zuno-story-camera-shutter"/></button><button type="button" className={cameraRecording ? 'recording' : ''} onClick={toggleRecording} disabled={!cameraReady} aria-label={cameraRecording ? 'Detener grabación' : 'Grabar video'}>{cameraRecording ? 'Detener' : 'Grabar video'}</button></footer></section></div>}
       </> : <>
         <header className="zuno-story-topbar">
           <button className="zuno-story-close" onClick={onClose} aria-label="Cerrar"><X/></button>
