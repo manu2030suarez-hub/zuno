@@ -18,7 +18,7 @@ const chooseRecorderType = () => {
 
 export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayText = '', musicFile, remixSourceUrl, onProgress = () => {} }) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
-    throw new Error('Este navegador no permite exportar el Reel editado. Probá con Chrome actualizado.')
+    throw new Error('Este navegador no permite exportar el Reel editado. Probá con un navegador actualizado compatible.')
   }
 
   const sourceUrl = URL.createObjectURL(file)
