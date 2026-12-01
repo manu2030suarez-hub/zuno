@@ -23,6 +23,8 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const listRef = useRef(null)
   const host = stream?.host || {}
   const hostName = host.display_name || host.username || 'Usuario de ZUNO'
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!isHost || !hostRoom || !localVideoRef?.current) return
@@ -123,9 +125,9 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
 
   useEffect(() => {
     if (!liveEnded || isHost) return
-    const timer = window.setTimeout(() => onClose?.(), 2200)
+    const timer = window.setTimeout(() => onCloseRef.current?.(), 2200)
     return () => window.clearTimeout(timer)
-  }, [liveEnded, isHost, onClose])
+  }, [liveEnded, isHost])
 
   useEffect(() => {
     if (!stream?.id || !session?.user?.id) return
