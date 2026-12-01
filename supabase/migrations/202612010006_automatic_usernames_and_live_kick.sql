@@ -12,7 +12,7 @@ declare
   v_candidate text;
 begin
   loop
-    v_candidate := 'zuno_' || lower(substr(encode(gen_random_bytes(6), 'hex'), 1, 8));
+    v_candidate := 'zuno_' || substr(md5(random()::text || clock_timestamp()::text || txid_current()::text), 1, 8);
     exit when not exists (
       select 1 from public.profiles p where lower(p.username) = lower(v_candidate)
     );
@@ -81,7 +81,7 @@ create trigger zuno_profiles_assign_and_guard_username
 alter table public.zuno_bots add column if not exists username text;
 
 update public.zuno_bots
-set username = 'zuno_' || lower(substr(encode(gen_random_bytes(6), 'hex'), 1, 8))
+set username = 'zuno_' || substr(md5(random()::text || clock_timestamp()::text || txid_current()::text), 1, 8)
 where username is null or btrim(username) = '';
 
 create unique index if not exists zuno_bots_username_lower_unique
