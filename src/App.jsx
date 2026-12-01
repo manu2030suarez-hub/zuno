@@ -5058,6 +5058,7 @@ export default function App() {
         stream={{id:liveBroadcast.streamId,host_id:session.user.id,title:liveBroadcast.title,host:{id:session.user.id,display_name:session.user.user_metadata?.display_name || session.user.user_metadata?.username || session.user.email?.split('@')[0] || 'Vos',username:session.user.user_metadata?.username,avatar_url:session.user.user_metadata?.avatar_url}}}
         session={session}
         localVideoRef={livePreviewRef}
+        hostRoom={liveRoomRef.current}
         isHost
         status="Estás transmitiendo en vivo"
         onClose={endLiveBroadcast}
