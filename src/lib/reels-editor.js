@@ -127,7 +127,7 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
         }
       }
       const progress = Math.min(1, Math.max(0, (video.currentTime - start) / (end - start)))
-      onProgress(progress)
+      if (progress >= (draw.lastProgress || 0) + 0.05 || progress >= 1) { draw.lastProgress = progress; onProgress(progress) }
       if (video.currentTime >= end || video.ended) {
         if (recorder.state !== 'inactive') recorder.stop()
         video.pause()
