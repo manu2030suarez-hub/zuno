@@ -118,7 +118,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     } catch {}
   }
 
-  if (liveEnded) return <div className="zuno-live-stage zuno-live-ended-stage" role="dialog" aria-modal="true" aria-label="Live Finalizado"><div className="zuno-live-ended-card"><span className="zuno-live-ended-icon"><StopCircle size={34}/></span><h2>Live Finalizado</h2><p>Esta transmisión ya terminó. ¡Gracias por acompañar!</p><button type="button" onClick={onClose}>Cerrar</button></div></div>
+  if (liveEnded) return <div className="zuno-live-stage zuno-live-ended-stage" role="dialog" aria-modal="true" aria-label="Live Finalizado"><div className="zuno-live-ended-card"><span className="zuno-live-ended-icon"><StopCircle size={34}/></span><h2>Live Finalizado</h2><p>Esta transmisión ya terminó. ¡Gracias por acompañar! Volviendo a Todos los Lives…</p><button type="button" onClick={onClose}>Volver a Todos los Lives</button></div></div>
 
   return <div className="zuno-live-stage" role="dialog" aria-modal="true" aria-label="Live de ZUNO">
     <div className="zuno-live-video-layer" ref={isHost ? undefined : mediaRef}>
