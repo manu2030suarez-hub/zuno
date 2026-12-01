@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Send, Heart, Users, Share2, MoreHorizontal, MessageCircle, Gift, HelpCircle, UserPlus, StopCircle } from 'lucide-react'
+import { X, Send, Heart, Users, Share2, MoreHorizontal, MessageCircle, Gift, HelpCircle, UserPlus, StopCircle, MoreVertical, Mic, MicOff, Volume2, VolumeX, UserX } from 'lucide-react'
 
-export default function LiveViewerOverlay({ stream, session, mediaRef, localVideoRef, hostRoom, isHost = false, status, error, onClose, onJoinAsGuest, supabase }) {
+export default function LiveViewerOverlay({ stream, session, mediaRef, localVideoRef, hostRoom, isHost = false, status, error, onClose, onJoinAsGuest, onGuestRemoved, viewerRoom, supabase }) {
   const [comments, setComments] = useState([])
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -19,6 +19,10 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   const [guestRequests, setGuestRequests] = useState([])
   const [requestState, setRequestState] = useState(null)
   const [requestBusy, setRequestBusy] = useState(false)
+  const [guestParticipants, setGuestParticipants] = useState([])
+  const [guestMenuOpen, setGuestMenuOpen] = useState('')
+  const [micMuted, setMicMuted] = useState(false)
+  const [speakerMuted, setSpeakerMuted] = useState({})
   const acceptedRequestHandledRef = useRef(null)
   const listRef = useRef(null)
   const host = stream?.host || {}
@@ -69,6 +73,74 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       container.querySelectorAll('.live-viewer-guest-video').forEach(element => element.remove())
     }
   }, [isHost, hostRoom, localVideoRef, stream?.id, session?.user?.id, supabase])
+
+  useEffect(() => {
+    if (!isHost || !hostRoom) return
+    const sync = async () => {
+      const participants = [...hostRoom.remoteParticipants.values()]
+      const ids = participants.map(p => String(p.identity || '').replace(/^u_/, '')).filter(Boolean)
+      if (!ids.length) { setGuestParticipants([]); return }
+      const { data } = await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', ids)
+      const byId = Object.fromEntries((data || []).map(p => [p.id, p]))
+      setGuestParticipants(participants.map(p => {
+        const id = String(p.identity || '').replace(/^u_/, '')
+        return { id, identity: p.identity, person: byId[id] || {} }
+      }))
+    }
+    sync()
+    hostRoom.on('participantConnected', sync)
+    hostRoom.on('participantDisconnected', sync)
+    return () => {
+      hostRoom.off('participantConnected', sync)
+      hostRoom.off('participantDisconnected', sync)
+    }
+  }, [isHost, hostRoom, supabase])
+
+  useEffect(() => {
+    if (isHost || !requestState?.id || !viewerRoom) return
+    const channel = supabase.channel('zuno-live-guest-control-' + requestState.id)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'zuno_live_guest_invites', filter: 'id=eq.' + requestState.id }, async payload => {
+        const row = payload.new
+        if (row.status === 'cancelled') {
+          await viewerRoom.localParticipant.setCameraEnabled(false).catch(() => {})
+          await viewerRoom.localParticipant.setMicrophoneEnabled(false).catch(() => {})
+          setNotice('El anfitrión te quitó de la transmisión. Volviste a ser espectador.')
+          onGuestRemoved?.()
+        } else if (typeof row.host_muted === 'boolean') {
+          await viewerRoom.localParticipant.setMicrophoneEnabled(!row.host_muted).catch(() => {})
+          setNotice(row.host_muted ? 'El anfitrión silenció tu audio para todos.' : 'El anfitrión reactivó tu audio.')
+        }
+      }).subscribe()
+    return () => { supabase.removeChannel(channel) }
+  }, [isHost, requestState?.id, viewerRoom, supabase, onGuestRemoved])
+
+  const toggleOwnMic = async () => {
+    const room = isHost ? hostRoom : viewerRoom
+    if (!room?.localParticipant) return
+    const next = !micMuted
+    await room.localParticipant.setMicrophoneEnabled(!next)
+    setMicMuted(next)
+  }
+
+  const toggleSpeaker = identity => {
+    const next = !speakerMuted[identity]
+    setSpeakerMuted(current => ({ ...current, [identity]: next }))
+    const root = isHost ? localVideoRef?.current?.parentElement : mediaRef?.current
+    root?.querySelectorAll('[data-live-participant="' + identity + '"]').forEach(element => {
+      if (element instanceof HTMLMediaElement) element.muted = next
+    })
+  }
+
+  const moderateGuest = async (guest, action) => {
+    const update = action === 'kick'
+      ? { status: 'cancelled', responded_at: new Date().toISOString() }
+      : { host_muted: !guest.host_muted }
+    const { error } = await supabase.from('zuno_live_guest_invites').update(update)
+      .eq('stream_id', stream.id).eq('host_id', session.user.id).eq('guest_id', guest.id).eq('status', 'accepted')
+    if (error) setNotice(error.message)
+    else setNotice(action === 'kick' ? 'Participante expulsado de la transmisión.' : (guest.host_muted ? 'Audio reactivado para todos.' : 'Audio silenciado para todos.'))
+    setGuestMenuOpen('')
+  }
 
   useEffect(() => {
     if (!stream?.id) return
@@ -248,6 +320,13 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     </div>
     {inviteOpen && isHost && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setInviteOpen(false)}}><section className="zuno-live-viewers-modal zuno-live-requests-modal" role="dialog" aria-modal="true" aria-label="Solicitudes para unirse"><header><div><h2>Solicitudes para unirse</h2><p>{guestRequests.length} solicitudes pendientes · máximo 4 personas en el Live</p></div><button type="button" onClick={()=>setInviteOpen(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{guestRequests.length ? guestRequests.map(request=><div className="zuno-live-viewer-row" key={request.id}><span className="zuno-live-viewer-avatar">{request.person?.avatar_url?<img src={request.person.avatar_url} alt=""/>:(request.person?.display_name||request.person?.username||'U').slice(0,1).toUpperCase()}</span><span><strong>{request.person?.display_name||request.person?.username||'Usuario'}</strong>{request.person?.username&&<small>@{request.person.username}</small>}</span><div className="zuno-live-request-actions"><button type="button" disabled={requestBusy} onClick={()=>respondToRequest(request,'accepted')}>Aceptar</button><button type="button" disabled={requestBusy} onClick={()=>respondToRequest(request,'rejected')}>Rechazar</button><button type="button" disabled={requestBusy} onClick={()=>respondToRequest(request,'cancelled')}>Ignorar</button></div></div>) : <p className="zuno-live-viewers-empty">Todavía no recibiste solicitudes para participar.</p>}</div></section></div>}
     {showViewers && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowViewers(false)}}><section className="zuno-live-viewers-modal" role="dialog" aria-modal="true" aria-label="Espectadores del Live"><header><div><h2>Espectadores</h2><p>{viewerCount} {viewerCount===1?'persona conectada':'personas conectadas'}</p></div><button type="button" onClick={()=>setShowViewers(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{liveViewers.length ? liveViewers.map(person=><div className="zuno-live-viewer-row" key={person.id}><span className="zuno-live-viewer-avatar">{person.avatar_url ? <img src={person.avatar_url} alt={person.display_name||person.username||'Foto de perfil'} onError={event=>{event.currentTarget.style.display='none'}}/> : <span>{(person.display_name||person.username||'U').slice(0,1).toUpperCase()}</span>}</span><span><strong>{person.display_name||person.username||'Usuario de ZUNO'}</strong>{person.username&&<small>@{person.username}</small>}</span><i>EN VIVO</i></div>) : <p className="zuno-live-viewers-empty">Todavía no hay espectadores conectados.</p>}</div></section></div>}
+    {isHost && guestParticipants.map((guest, index) => <div className={'zuno-live-guest-menu-anchor guest-slot-' + index} key={guest.identity}>
+      <button type="button" className="zuno-live-guest-dots" onClick={() => setGuestMenuOpen(guestMenuOpen === guest.identity ? '' : guest.identity)} aria-label={'Opciones de ' + (guest.person?.display_name || 'participante')}><MoreVertical size={18}/></button>
+      {guestMenuOpen === guest.identity && <div className="zuno-live-guest-menu">
+        <button type="button" onClick={() => moderateGuest(guest, 'kick')}><UserX size={15}/>Expulsar de la transmisión</button>
+        <button type="button" onClick={() => moderateGuest(guest, 'mute')}><VolumeX size={15}/>Silenciar / reactivar para todos</button>
+      </div>}
+    </div>)}
     <div className="zuno-live-vignette"/>
     <header className="zuno-live-top">
       <div className="zuno-live-host-pill">
@@ -257,6 +336,10 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       </div>
       <div className="zuno-live-top-actions"><button type="button" className="zuno-live-viewers" onClick={()=>setShowViewers(true)} aria-label={`Ver ${viewerCount} espectadores`}><Users size={14}/>{viewerCount}</button>{isHost ? <button type="button" className="zuno-live-end-button" onClick={onClose}><StopCircle size={16}/> Finalizar</button> : <button type="button" onClick={onClose} aria-label="Cerrar Live"><X size={22}/></button>}</div>
     </header>
+    <div className="zuno-live-audio-controls">
+      <button type="button" onClick={toggleOwnMic} aria-label={micMuted ? 'Activar mi micrófono' : 'Silenciar mi micrófono'}>{micMuted ? <MicOff size={17}/> : <Mic size={17}/>}<span>{micMuted ? 'Micrófono apagado' : 'Mi micrófono'}</span></button>
+      {(isHost ? guestParticipants : (viewerRoom ? [...viewerRoom.remoteParticipants.values()].map(p => ({ id: String(p.identity || '').replace(/^u_/, ''), identity: p.identity, person: {} })) : [])).map(person => <button type="button" key={person.identity} onClick={() => toggleSpeaker(person.identity)}>{speakerMuted[person.identity] ? <VolumeX size={16}/> : <Volume2 size={16}/>}<span>{person.person?.display_name || person.person?.username || (person.identity === 'u_' + (stream.host_id || stream.host?.id) ? 'Anfitrión' : person.id.slice(0, 8))}</span></button>)}
+    </div>
     <div className="zuno-live-side-actions">
       <button type="button" onClick={sendHeart} aria-label="Enviar corazón"><Heart size={27}/></button>
       <button type="button" onClick={shareLive} aria-label="Compartir Live"><Share2 size={22}/></button>
