@@ -1093,21 +1093,49 @@ export default function App() {
     if (!session?.user?.id) { setActiveLivesByHost({}); return }
     let active = true
     const loadActiveLives = async () => {
-      const { data, error } = await supabase.from('zuno_live_streams').select('id,host_id,title,started_at,thumbnail_url').eq('status', 'live')
+      const { data: streams, error } = await supabase.from('zuno_live_streams')
+        .select('id,host_id,title,started_at,thumbnail_url').eq('status', 'live')
       if (!active) return
       if (error) { console.warn('No se pudieron consultar los Lives activos:', error.message); return }
-      setActiveLivesByHost(Object.fromEntries((data || []).map(stream => [stream.host_id, stream])))
+      const liveRows = streams || []
+      const streamIds = liveRows.map(item => item.id)
+      let acceptedGuests = []
+      if (streamIds.length) {
+        const { data, error: inviteError } = await supabase.from('zuno_live_guest_invites')
+          .select('stream_id,guest_id').in('stream_id', streamIds).eq('status', 'accepted')
+        if (inviteError) console.warn('No se pudieron consultar los coanfitriones activos:', inviteError.message)
+        acceptedGuests = data || []
+      }
+      const profileIds = [...new Set([...liveRows.map(item => item.host_id), ...acceptedGuests.map(item => item.guest_id)].filter(Boolean))]
+      const { data: liveProfiles } = profileIds.length
+        ? await supabase.from('profiles').select('id,display_name,username,avatar_url').in('id', profileIds)
+        : { data: [] }
+      if (!active) return
+      const profileById = Object.fromEntries((liveProfiles || []).map(person => [person.id, person]))
+      const byParticipant = {}
+      for (const stream of liveRows) {
+        const host = profileById[stream.host_id] || null
+        byParticipant[stream.host_id] = { ...stream, host, participant_id: stream.host_id, participant_role: 'host' }
+        for (const invite of acceptedGuests.filter(item => item.stream_id === stream.id)) {
+          byParticipant[invite.guest_id] = { ...stream, host, participant_id: invite.guest_id, participant_role: 'guest' }
+        }
+      }
+      setActiveLivesByHost(byParticipant)
     }
     loadActiveLives()
-    const channel = supabase.channel('zuno-active-live-shortcuts').on('postgres_changes', { event: '*', schema: 'public', table: 'zuno_live_streams' }, loadActiveLives).subscribe()
+    const channel = supabase.channel('zuno-active-live-shortcuts')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'zuno_live_streams' }, loadActiveLives)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'zuno_live_guest_invites' }, loadActiveLives)
+      .subscribe()
     const refresh = window.setInterval(loadActiveLives, 12000)
     return () => { active = false; window.clearInterval(refresh); supabase.removeChannel(channel) }
   }, [session?.user?.id])
 
-  function openUserLive(hostId, hostPerson = null) {
-    const stream = activeLivesByHost[hostId]
-    if (!stream) return
-    setSelectedLiveStream({ ...stream, host_id: hostId, host: hostPerson || people.find(person => person.id === hostId) || null })
+  function openUserLive(participantId, participantPerson = null) {
+    const live = activeLivesByHost[participantId]
+    if (!live) return
+    const host = live.host || (live.host_id === participantId ? participantPerson : null) || people.find(person => person.id === live.host_id) || null
+    setSelectedLiveStream({ ...live, host_id: live.host_id, host })
     setLiveViewerStatus('Conectando al Live…')
     setLiveViewerError('')
     setView('lives')
@@ -4745,7 +4773,7 @@ export default function App() {
                   <button type="button" onClick={()=>{setReportTarget(selectedProfile);setReportReason('harassment');setReportDetails('')}} aria-label="Denunciar" title="Denunciar"><Flag size={19}/></button>
                   <button type="button" onClick={()=>{setHiddenProfileIds(items=>items.includes(selectedProfile.id)?items:[...items,selectedProfile.id]);setSelectedProfile(null);setView('home')}} aria-label="Ocultar" title="Ocultar"><EyeOff size={19}/></button>
                 </>)}
-                {!selectedProfile.isOwn && !selectedProfile.isBot && activeLivesByHost[selectedProfile.id] && <button type="button" className="profile-live-now-action" onClick={()=>openUserLive(selectedProfile.id, selectedProfile)}><i/> EN VIVO AHORA</button>}
+                {!selectedProfile.isBot && activeLivesByHost[selectedProfile.id] && <button type="button" className="profile-live-now-action" onClick={()=>openUserLive(selectedProfile.id, selectedProfile)}><i/> TRANSMITIENDO EN VIVO</button>}
                 <button type="button" onClick={()=>selectedProfile.isBot?botUnavailableAction('Solicitar álbum privado'):setShowProfileAlbum(true)} aria-label="Álbum privado" title="Álbum"><Images size={19}/></button>
               </div>
             </div>
@@ -5498,7 +5526,7 @@ export default function App() {
           </article>}
           {(view === 'home' ? discoveryPeople : view === 'favorites' ? people.filter(person => person.isBot ? botFavoriteIds.includes(person.id) : favoriteIds.includes(person.id)) : people).map(person => <article className="person-card person-card-clickable" key={person.id} role="button" tabIndex={0} onClick={()=>openMemberProfile(person,false)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMemberProfile(person,false)}}}>
             <div className="person-card-gallery">
-              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`} loading="lazy" decoding="async"/> : <ProfileAvatar person={person}/>}{!person.isBot && activeLivesByHost[person.id] && <button type="button" className="person-live-now-badge" onClick={event=>{event.stopPropagation();openUserLive(person.id, person)}}><i/> EN VIVO AHORA</button>}
+              {person.photos?.length ? <img src={person.photos[0].url} alt={`Foto de ${person.display_name || 'usuario'}`} loading="lazy" decoding="async"/> : <ProfileAvatar person={person}/>}{!person.isBot && activeLivesByHost[person.id] && <button type="button" className="person-live-now-badge" onClick={event=>{event.stopPropagation();openUserLive(person.id, person)}}><i/> TRANSMITIENDO EN VIVO</button>}
               
             </div>
             <div className="person-info">
