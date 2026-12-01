@@ -5,6 +5,13 @@
 alter table public.zuno_reels
   add column if not exists creator_bot_id uuid references public.zuno_bots(id) on delete set null;
 
+alter table public.zuno_reels
+  add column if not exists remix_of_reel_id uuid references public.zuno_reels(id) on delete set null;
+
+create index if not exists zuno_reels_remix_source_idx
+  on public.zuno_reels (remix_of_reel_id, published_at desc)
+  where remix_of_reel_id is not null;
+
 create index if not exists zuno_reels_bot_creator_idx
   on public.zuno_reels (creator_bot_id, published_at desc)
   where creator_bot_id is not null;
@@ -25,6 +32,16 @@ with check (
       )
     )
   )
+  and (
+    remix_of_reel_id is null
+    or exists (
+      select 1 from public.zuno_reels source
+      where source.id = remix_of_reel_id
+        and source.status = 'published'
+        and source.visibility = 'public'
+        and source.allow_remix = true
+    )
+  )
 );
 
 drop policy if exists "Members can update their own reels" on public.zuno_reels;
@@ -40,6 +57,16 @@ with check (
       select 1 from public.zuno_bots b
       where b.id = creator_bot_id and b.is_active = true
     ))
+  )
+  and (
+    remix_of_reel_id is null
+    or exists (
+      select 1 from public.zuno_reels source
+      where source.id = remix_of_reel_id
+        and source.status = 'published'
+        and source.visibility = 'public'
+        and source.allow_remix = true
+    )
   )
 );
 
