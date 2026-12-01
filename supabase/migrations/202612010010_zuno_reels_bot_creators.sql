@@ -79,7 +79,7 @@ as $$
       bool_or(ve.event_type = 'skip') as skipped,
       bool_or(ve.event_type = 'not_interested') as rejected
     from viewer_events ve
-    group by coalesce(ve.creator_bot_id::text, ve.human_creator_id::text), ve.reel_id
+    group by case when ve.creator_bot_id is not null then 'bot:' || ve.creator_bot_id::text else 'user:' || ve.human_creator_id::text end, ve.reel_id
   ),
   creator_affinity as (
     select creator_key,
