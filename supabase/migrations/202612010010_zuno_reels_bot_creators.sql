@@ -281,9 +281,32 @@ with check (
   viewer_id = auth.uid()
   and exists (
     select 1 from public.zuno_reels r
-    where r.id = reel_id and r.status = 'published'
-      and (r.creator_bot_id is not null
-        or not public.zuno_is_blocked_between(auth.uid(), r.user_id))
+    where r.id = reel_id
+      and r.status = 'published'
+      and (
+        r.visibility = 'public'
+        or r.user_id = auth.uid()
+        or (
+          r.visibility = 'connections'
+          and r.creator_bot_id is null
+          and exists (
+            select 1 from public.connection_requests cr
+            where cr.status = 'accepted'
+              and ((cr.sender_id = auth.uid() and cr.receiver_id = r.user_id)
+                or (cr.receiver_id = auth.uid() and cr.sender_id = r.user_id))
+          )
+        )
+      )
+      and (
+        (r.creator_bot_id is not null and exists (
+          select 1 from public.zuno_bots b
+          where b.id = r.creator_bot_id and b.is_active = true
+        ))
+        or (
+          r.creator_bot_id is null
+          and not public.zuno_is_blocked_between(auth.uid(), r.user_id)
+        )
+      )
   )
 );
 
