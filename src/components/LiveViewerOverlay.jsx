@@ -41,8 +41,9 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
       if (element instanceof HTMLVideoElement) {
         element.playsInline = true
         element.className = 'live-viewer-video live-viewer-guest-video'
+        element.dataset.liveParticipant = participant?.identity || ''
         element.dataset.liveTrack = track.sid || ''
-      } else element.className = 'live-viewer-audio'
+      } else { element.className = 'live-viewer-audio'; element.dataset.liveParticipant = participant?.identity || '' }
       container.appendChild(element)
     }
     const detachGuestTrack = track => track.detach().forEach(element => {
@@ -111,12 +112,12 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
           setNotice('El anfitrión te quitó de la transmisión. Volviste a ser espectador.')
           onGuestRemoved?.()
         } else if (typeof row.host_muted === 'boolean') {
-          await viewerRoom.localParticipant.setMicrophoneEnabled(!row.host_muted).catch(() => {})
+          await viewerRoom.localParticipant.setMicrophoneEnabled(!row.host_muted && !micMuted).catch(() => {})
           setNotice(row.host_muted ? 'El anfitrión silenció tu audio para todos.' : 'El anfitrión reactivó tu audio.')
         }
       }).subscribe()
     return () => { supabase.removeChannel(channel) }
-  }, [isHost, requestState?.id, viewerRoom, supabase, onGuestRemoved])
+  }, [isHost, requestState?.id, viewerRoom, supabase, onGuestRemoved, micMuted])
 
   const toggleOwnMic = async () => {
     const room = isHost ? hostRoom : viewerRoom
