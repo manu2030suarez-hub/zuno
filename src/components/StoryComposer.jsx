@@ -43,6 +43,10 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   const [musicResults, setMusicResults] = useState([])
   const [musicLoading, setMusicLoading] = useState(false)
   const [musicError, setMusicError] = useState('')
+  const [videoDuration, setVideoDuration] = useState(0)
+  const [videoStart, setVideoStart] = useState(0)
+  const [videoEnd, setVideoEnd] = useState(0)
+  const [musicTrackDuration, setMusicTrackDuration] = useState(0)
   const [mediaTransform, setMediaTransform] = useState({ scale: 1, rotation: 0, x: 0, y: 0 })
   const mediaPointersRef = useRef(new Map())
   const mediaGestureRef = useRef(null)
@@ -64,6 +68,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
     setCaption('')
     setPaths([])
     setMusic(null)
+    setVideoDuration(0); setVideoStart(0); setVideoEnd(0); setMusicTrackDuration(0)
     setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 })
     setPanel('')
     setPublishError('')
@@ -238,7 +243,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
       setLocationError('Elegí una foto o video compatible de hasta 50 MB.')
       return
     }
-    setFile(next); setRepost(null); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError(''); setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 }); mediaPointersRef.current.clear(); mediaGestureRef.current = null
+    setFile(next); setRepost(null); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError(''); setVideoDuration(0); setVideoStart(0); setVideoEnd(0); setMusic(null); setMusicTrackDuration(0); setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 }); mediaPointersRef.current.clear(); mediaGestureRef.current = null
   }
 
   function addSticker(type, valueOverride, place = null) {
@@ -368,7 +373,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
       return
     }
     const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
-    const payload = { version: 3, caption, music, mediaTransform, ...(repost ? { repost } : {}), mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
+    const payload = { version: 4, caption, music: music ? { ...music, start: Math.max(0, Number(music.start) || 0), duration: Math.min(isVideo ? 60 : 15, Math.max(1, Number(music.duration) || 15)) } : null, ...(isVideo ? { videoStart, videoEnd: Math.min(videoEnd || 60, videoStart + 60) } : {}), mediaTransform, ...(repost ? { repost } : {}), mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
       const result = await onPublish(file, 'zuno_story_v1:' + JSON.stringify(payload))
       if (!result?.ok) setPublishError(result?.message || 'No se pudo publicar la historia. Revisá tu conexión e intentá nuevamente.')
@@ -408,13 +413,14 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
           <div className="zuno-story-stage" ref={stageRef} onPointerDown={startDraw} onPointerMove={pointerMove} onPointerUp={finishPointer} onPointerCancel={finishPointer}
             onTouchStart={event => { touchStart.current = event.touches[0].clientY }}
             onTouchEnd={event => { if (touchStart.current != null && touchStart.current - event.changedTouches[0].clientY > 45) setPanel('stickers'); touchStart.current = null }} style={{ touchAction: drawMode ? 'none' : 'pan-y' }}>
-            {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)` }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia" style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)` }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/>}
+            {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline onLoadedMetadata={event => { const duration = event.currentTarget.duration || 0; setVideoDuration(duration); setVideoStart(0); setVideoEnd(Math.min(duration, 60)); }} style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)` }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia" style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)` }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/>}
             <canvas ref={canvasRef} className="zuno-story-drawing" style={{ pointerEvents: drawMode ? 'auto' : 'none' }}/>
             {stickers.map(item => <button type="button" key={item.id} className={'zuno-story-sticker'+(activeId === item.id ? ' active' : '')+(['question','poll'].includes(item.type) ? ' story-interactive-sticker zuno-story-sticker-interactive story-editor-'+item.type : '')} style={{ left: item.x+'%', top: item.y+'%', color: item.color, transform: 'translate(-50%,-50%) scale('+item.scale+') rotate('+item.rotation+'deg)' }} onPointerDown={event => pointerDown(event, item)} onClick={() => { setActiveId(item.id); setDraft(item.value); setPanel('edit') }}>{item.type === 'question' ? <><strong className="story-interactive-prompt">{item.value}</strong><div className="story-question-answer story-editor-question-preview"><span>Escribí tu respuesta…</span><b>Enviar</b></div></> : item.type === 'poll' ? <><strong className="story-interactive-prompt">{item.value}</strong><div className="story-poll-options story-editor-poll-preview">{(item.options || ['Opción 1','Opción 2']).map((option,index) => <span key={index}><b>{option}</b></span>)}</div></> : item.value}</button>)}
             {!stickers.length && !drawMode && <div className="zuno-story-stage-hint" onClick={() => setPanel('stickers')}>Deslizá hacia arriba para agregar stickers ↑</div>}
-            {music && <div className="zuno-story-music-chip"><Music2 size={14}/>{music.title}</div>}
+            {music && <div className="zuno-story-music-chip"><Music2 size={14}/><span>{music.title}</span><small>{music.duration || 15}s</small></div>}
           </div>
         </div>
+        {isVideo && videoDuration > 0 && <div className="zuno-story-video-trim"><strong>Recortar video · máximo 60 segundos</strong><label>Desde {videoStart.toFixed(1)} s</label><input type="range" min="0" max={Math.max(0,Math.min(videoDuration-1,videoEnd-1))} step="0.1" value={videoStart} onChange={event => { const value=Number(event.target.value); setVideoStart(value); setVideoEnd(current => Math.max(value+1,Math.min(current,value+60,videoDuration))) }}/><label>Hasta {videoEnd.toFixed(1)} s</label><input type="range" min={Math.min(videoDuration,videoStart+1)} max={Math.min(videoDuration,videoStart+60)} step="0.1" value={Math.max(videoStart+1,videoEnd)} onChange={event => { const value=Number(event.target.value); setVideoEnd(value); setMusic(current => current ? {...current,duration:Math.min(current.duration||15,value-videoStart)} : current) }}/><small>Duración elegida: {Math.max(0,videoEnd-videoStart).toFixed(1)} s</small></div>}
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
           {active.type === 'poll' ? <div className="zuno-story-interactive-editor">
@@ -459,9 +465,9 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
           <div className="zuno-story-music-search"><Search size={18}/><input value={musicQuery} onChange={e => setMusicQuery(e.target.value)} placeholder="Buscar una canción"/></div>
           <small className="zuno-story-music-note">Buscá audio con licencias Creative Commons disponibles para reutilización. Se mostrará la atribución correspondiente.</small>
           {musicLoading && <p className="zuno-story-music-note">Buscando canciones…</p>}{musicError && <p className="zuno-story-music-note">{musicError}</p>}
-          {musicResults.map(track => <button className="zuno-story-track" key={track.id} onClick={() => { setMusic({ title: track.title, artist: track.creator || '', url: track.url, license: track.license, attribution: track.attribution || '', landingUrl: track.foreign_landing_url || '' }); setPanel('') }}><span><Music2/></span><span className="zuno-story-track-copy"><strong>{track.title}</strong><small>{track.creator || 'Artista'} · {track.license}</small></span><Plus size={17}/></button>)}
+          {musicResults.map(track => <button className="zuno-story-track" key={track.id} onClick={() => { setMusic({ title: track.title, artist: track.creator || '', url: track.url, license: track.license, attribution: track.attribution || '', landingUrl: track.foreign_landing_url || '', start: 0, duration: Math.min(15, isVideo && videoEnd > videoStart ? videoEnd - videoStart : 15) }); setMusicTrackDuration(Number(track.duration) || 0); setPanel('') }}><span><Music2/></span><span className="zuno-story-track-copy"><strong>{track.title}</strong><small>{track.creator || 'Artista'} · {track.license}</small></span><Plus size={17}/></button>)}
           {!musicLoading && musicQuery.trim().length >= 2 && !musicResults.length && !musicError && <p className="zuno-story-music-note">No encontramos canciones con esa búsqueda.</p>}
-          {music && <div className="zuno-story-selected-music"><strong>Seleccionada: {music.title}</strong><audio controls preload="none" src={music.url}/><small>{music.attribution}</small></div>}
+          {music && <div className="zuno-story-selected-music"><strong>Seleccionada: {music.title}</strong><audio controls preload="metadata" src={music.url} onLoadedMetadata={event => setMusicTrackDuration(event.currentTarget.duration || 0)} onPlay={event => { event.currentTarget.currentTime = Number(music.start) || 0 }} onTimeUpdate={event => { if (event.currentTarget.currentTime >= (Number(music.start) || 0) + (Number(music.duration) || 15)) event.currentTarget.pause() }}/><label>Inicio del fragmento: {(music.start || 0).toFixed(1)} s</label><input type="range" min="0" max={Math.max(0,musicTrackDuration-(music.duration||15))} step="0.1" value={Math.min(music.start||0,Math.max(0,musicTrackDuration-(music.duration||15)))} onChange={event => setMusic(current => ({...current,start:Number(event.target.value)}))}/><label>Duración: {music.duration || 15} s (máximo {isVideo ? 60 : 15})</label><input type="range" min="5" max={Math.max(5,Math.min(isVideo ? 60 : 15, videoDuration ? Math.max(5,videoEnd-videoStart) : 15))} step="1" value={Math.min(music.duration||15,Math.max(5,Math.min(isVideo ? 60 : 15,videoDuration ? Math.max(5,videoEnd-videoStart) : 15)))} onChange={event => setMusic(current => ({...current,duration:Number(event.target.value)}))}/><small>{music.attribution}</small></div>}
         </div>}
         <div className="zuno-story-bottom-controls">
           <button className="zuno-story-gallery-mini" onClick={() => inputRef.current?.click()} aria-label="Cambiar foto"><ImagePlus/></button>
