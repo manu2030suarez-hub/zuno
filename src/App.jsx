@@ -341,6 +341,8 @@ export default function App() {
     return () => { active = false; supabase.removeChannel(channel) }
   }, [session?.user?.id, view])
 
+  const [selectedProfile, setSelectedProfile] = useState(null)
+
   useEffect(() => {
     const personId = selectedProfile?.id
     if (!personId || selectedProfile.isBot) { setProfileSavedLives([]); setProfileSavedLivesLoading(false); return }
@@ -1086,7 +1088,6 @@ export default function App() {
   const locationMapRef = useRef(null)
   const locationMapLayerRef = useRef(null)
   const locationWatchRef = useRef(null)
-  const [selectedProfile, setSelectedProfile] = useState(null)
 
   useEffect(() => {
     if (!session?.user?.id) { setActiveLivesByHost({}); return }
