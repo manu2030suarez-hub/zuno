@@ -85,12 +85,13 @@ export async function renderReelVideo({ file, trimStart = 0, trimEnd, overlayTex
       }
     })
 
-    await new Promise((resolve, reject) => {
-      const onSeeked = () => resolve()
-      video.addEventListener('seeked', onSeeked, { once: true })
-      video.addEventListener('error', () => reject(new Error('No se pudo abrir el video.')), { once: true })
-      video.currentTime = start
-    })
+    if (start > 0.01) {
+      await new Promise((resolve, reject) => {
+        video.addEventListener('seeked', resolve, { once: true })
+        video.addEventListener('error', () => reject(new Error('No se pudo abrir el video.')), { once: true })
+        video.currentTime = start
+      })
+    }
     await audioContext.resume()
     recorder.start(500)
 
@@ -164,11 +165,14 @@ export async function captureReelCover(file, atSeconds = 0) {
   video.muted = true
   try {
     await waitFor(video, 'loadedmetadata')
-    await new Promise((resolve, reject) => {
-      video.addEventListener('seeked', resolve, { once: true })
-      video.addEventListener('error', () => reject(new Error('No se pudo generar la portada.')), { once: true })
-      video.currentTime = Math.min(Math.max(0, atSeconds), Math.max(0, video.duration - 0.1))
-    })
+    const target = Math.min(Math.max(0, atSeconds), Math.max(0, video.duration - 0.1))
+    if (target > 0.01) {
+      await new Promise((resolve, reject) => {
+        video.addEventListener('seeked', resolve, { once: true })
+        video.addEventListener('error', () => reject(new Error('No se pudo generar la portada.')), { once: true })
+        video.currentTime = target
+      })
+    }
     const canvas = document.createElement('canvas')
     const ratio = Math.min(1, 1080 / Math.max(video.videoWidth, video.videoHeight))
     canvas.width = Math.max(2, Math.round(video.videoWidth * ratio))
