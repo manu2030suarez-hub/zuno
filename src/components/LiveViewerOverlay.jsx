@@ -30,29 +30,45 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     if (!isHost || !hostRoom || !localVideoRef?.current) return
     const container = localVideoRef.current.parentElement
     if (!container) return
-    const attachGuestTrack = track => {
+    const attachGuestTrack = (track, publication, participant) => {
+      if (track.kind === 'video' && container.querySelector('[data-live-track="' + track.sid + '"]')) return
       const element = track.attach()
       element.autoplay = true
-      if (element instanceof HTMLVideoElement) { element.playsInline = true; element.className = 'live-viewer-video live-viewer-guest-video' }
-      else element.className = 'live-viewer-audio'
+      if (element instanceof HTMLVideoElement) {
+        element.playsInline = true
+        element.className = 'live-viewer-video live-viewer-guest-video'
+        element.dataset.liveTrack = track.sid || ''
+      } else element.className = 'live-viewer-audio'
       container.appendChild(element)
     }
     const detachGuestTrack = track => track.detach().forEach(element => {
-      if (element.classList?.contains('live-viewer-guest-video')) element.remove()
+      if (element.parentNode === container) element.remove()
     })
+    const handleGuestDisconnected = async participant => {
+      const guestId = String(participant?.identity || '').replace(/^u_/, '')
+      if (!guestId) return
+      const { data: person } = await supabase.from('profiles').select('display_name,username').eq('id', guestId).maybeSingle()
+      const name = person?.display_name || person?.username || 'Un participante'
+      setNotice(name + ' se desconectó del Live.')
+      await supabase.from('zuno_live_guest_invites')
+        .update({ status: 'cancelled', responded_at: new Date().toISOString() })
+        .eq('stream_id', stream.id).eq('guest_id', guestId).eq('host_id', session.user.id).eq('status', 'accepted')
+    }
     hostRoom.on('trackSubscribed', attachGuestTrack)
     hostRoom.on('trackUnsubscribed', detachGuestTrack)
+    hostRoom.on('participantDisconnected', handleGuestDisconnected)
     for (const participant of hostRoom.remoteParticipants.values()) {
       for (const publication of participant.trackPublications.values()) {
-        if (publication.isSubscribed && publication.track) attachGuestTrack(publication.track)
+        if (publication.isSubscribed && publication.track) attachGuestTrack(publication.track, publication, participant)
       }
     }
     return () => {
       hostRoom.off('trackSubscribed', attachGuestTrack)
       hostRoom.off('trackUnsubscribed', detachGuestTrack)
+      hostRoom.off('participantDisconnected', handleGuestDisconnected)
       container.querySelectorAll('.live-viewer-guest-video').forEach(element => element.remove())
     }
-  }, [isHost, hostRoom, localVideoRef])
+  }, [isHost, hostRoom, localVideoRef, stream?.id, session?.user?.id, supabase])
 
   useEffect(() => {
     if (!stream?.id) return
@@ -224,8 +240,11 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
   if (liveEnded) return <div className="zuno-live-stage zuno-live-ended-stage" role="dialog" aria-modal="true" aria-label="Live Finalizado"><div className="zuno-live-ended-card"><span className="zuno-live-ended-icon"><StopCircle size={34}/></span><h2>Live Finalizado</h2><p>Esta transmisión ya terminó. ¡Gracias por acompañar! Volviendo a Todos los Lives…</p><button type="button" onClick={onClose}>Volver a Todos los Lives</button></div></div>
 
   return <div className="zuno-live-stage" role="dialog" aria-modal="true" aria-label="Live de ZUNO">
-    <div className="zuno-live-video-layer" ref={isHost ? undefined : mediaRef}>
-      {isHost ? <video ref={localVideoRef} autoPlay playsInline muted className="live-viewer-video"/> : <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>}
+    <div className="zuno-live-video-layer">
+      <div className="zuno-live-track-mount" ref={isHost ? undefined : mediaRef}>
+        {isHost && <video ref={localVideoRef} autoPlay playsInline muted className="live-viewer-video"/>}
+      </div>
+      {!isHost && <div className="live-viewer-placeholder"><span className="live-stage-spinner"/><strong>{error ? 'No se pudo reproducir' : status}</strong>{error && <small>{error}</small>}</div>}
     </div>
     {inviteOpen && isHost && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setInviteOpen(false)}}><section className="zuno-live-viewers-modal zuno-live-requests-modal" role="dialog" aria-modal="true" aria-label="Solicitudes para unirse"><header><div><h2>Solicitudes para unirse</h2><p>{guestRequests.length} solicitudes pendientes · máximo 4 personas en el Live</p></div><button type="button" onClick={()=>setInviteOpen(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{guestRequests.length ? guestRequests.map(request=><div className="zuno-live-viewer-row" key={request.id}><span className="zuno-live-viewer-avatar">{request.person?.avatar_url?<img src={request.person.avatar_url} alt=""/>:(request.person?.display_name||request.person?.username||'U').slice(0,1).toUpperCase()}</span><span><strong>{request.person?.display_name||request.person?.username||'Usuario'}</strong>{request.person?.username&&<small>@{request.person.username}</small>}</span><div className="zuno-live-request-actions"><button type="button" disabled={requestBusy} onClick={()=>respondToRequest(request,'accepted')}>Aceptar</button><button type="button" disabled={requestBusy} onClick={()=>respondToRequest(request,'rejected')}>Rechazar</button><button type="button" disabled={requestBusy} onClick={()=>respondToRequest(request,'cancelled')}>Ignorar</button></div></div>) : <p className="zuno-live-viewers-empty">Todavía no recibiste solicitudes para participar.</p>}</div></section></div>}
     {showViewers && <div className="zuno-live-viewers-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowViewers(false)}}><section className="zuno-live-viewers-modal" role="dialog" aria-modal="true" aria-label="Espectadores del Live"><header><div><h2>Espectadores</h2><p>{viewerCount} {viewerCount===1?'persona conectada':'personas conectadas'}</p></div><button type="button" onClick={()=>setShowViewers(false)} aria-label="Cerrar"><X size={20}/></button></header><div className="zuno-live-viewers-list">{liveViewers.length ? liveViewers.map(person=><div className="zuno-live-viewer-row" key={person.id}><span className="zuno-live-viewer-avatar"><span>{(person.display_name||person.username||'U').slice(0,1).toUpperCase()}</span>{person.avatar_url&&<img src={person.avatar_url} alt={person.display_name||person.username||'Foto de perfil'} onError={event=>{event.currentTarget.style.display='none'}}/>}</span><span><strong>{person.display_name||person.username||'Usuario de ZUNO'}</strong>{person.username&&<small>@{person.username}</small>}</span><i>EN VIVO</i></div>) : <p className="zuno-live-viewers-empty">Todavía no hay espectadores conectados.</p>}</div></section></div>}
