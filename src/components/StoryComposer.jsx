@@ -16,7 +16,7 @@ const STICKERS = [
 const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
 const COLORS = ['#ffffff','#111827','#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899']
 
-export default function StoryComposer({ onPublish, onClose, onSearchUsers, initialDraft = null, openCameraOnStart = false, busy = false }) {
+export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSearchUsers, initialDraft = null, openCameraOnStart = false, busy = false }) {
   const [file, setFile] = useState(null)
   const [repost, setRepost] = useState(null)
   const [preview, setPreview] = useState('')
@@ -68,6 +68,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
   const [drag, setDrag] = useState(null)
   const inputRef = useRef(null)
   const cameraRef = useRef(null)
+  const cameraSwipeRef = useRef(null)
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const touchStart = useRef(null)
@@ -495,7 +496,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
           </div>
         </div>
         <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
-        {cameraOpen && <div className="zuno-story-camera-backdrop"><section className="zuno-story-camera" role="dialog" aria-modal="true" aria-label="Cámara de historia"><header><button type="button" onClick={stopCamera} aria-label="Cerrar cámara"><X/></button><strong>Cámara de historia</strong><button type="button" onClick={switchCamera} disabled={!cameraReady || cameraRecording} aria-label="Cambiar cámara"><RotateCcw/></button></header><div className="zuno-story-camera-preview"><video ref={cameraVideoRef} autoPlay muted playsInline/><span className="zuno-story-camera-status">{cameraRecording ? '● Grabando video…' : cameraReady ? 'Cámara lista' : 'Iniciando cámara…'}</span></div><footer><button type="button" onClick={capturePhoto} disabled={!cameraReady || cameraRecording} aria-label="Tomar foto"><span className="zuno-story-camera-shutter"/></button><button type="button" className={cameraRecording ? 'recording' : ''} onClick={toggleRecording} disabled={!cameraReady} aria-label={cameraRecording ? 'Detener grabación' : 'Grabar video'}>{cameraRecording ? 'Detener' : 'Grabar video'}</button></footer></section></div>}
+        {cameraOpen && <div className="zuno-story-camera-backdrop"><section className="zuno-story-camera" role="dialog" aria-modal="true" aria-label="Cámara de historia"><header><button type="button" onClick={stopCamera} aria-label="Cerrar cámara"><X/></button><strong>Cámara de historia</strong><button type="button" onClick={switchCamera} disabled={!cameraReady || cameraRecording} aria-label="Cambiar cámara"><RotateCcw/></button></header><div className="zuno-story-camera-preview" onTouchStart={event => { const touch=event.touches[0]; cameraSwipeRef.current=touch?{x:touch.clientX,y:touch.clientY}:null }} onTouchEnd={event => { const start=cameraSwipeRef.current; cameraSwipeRef.current=null; const touch=event.changedTouches?.[0]; if(!start||!touch)return; const dx=touch.clientX-start.x,dy=touch.clientY-start.y; if(dx < -75 && Math.abs(dy) < Math.max(65,Math.abs(dx)*0.65)){ stopCamera(); onOpenDiscover?.() } }}><video ref={cameraVideoRef} autoPlay muted playsInline/><span className="zuno-story-camera-status">{cameraRecording ? '● Grabando video…' : cameraReady ? 'Cámara lista' : 'Iniciando cámara…'}</span></div><footer><button type="button" onClick={capturePhoto} disabled={!cameraReady || cameraRecording} aria-label="Tomar foto"><span className="zuno-story-camera-shutter"/></button><button type="button" className={cameraRecording ? 'recording' : ''} onClick={toggleRecording} disabled={!cameraReady} aria-label={cameraRecording ? 'Detener grabación' : 'Grabar video'}>{cameraRecording ? 'Detener' : 'Grabar video'}</button></footer></section></div>}
       </> : <>
         <header className="zuno-story-topbar">
           <button className="zuno-story-close" onClick={onClose} aria-label="Cerrar"><X/></button>
