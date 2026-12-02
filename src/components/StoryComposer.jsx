@@ -473,6 +473,18 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
       setPublishError(invalidInteractive.type === 'poll' ? 'Completá la pregunta y las dos opciones de la encuesta.' : 'Escribí la pregunta antes de publicar.')
       return
     }
+    const invalidLink = stickers.find(item => {
+      if (item.type !== 'link') return false
+      try { const url = new URL(String(item.value || '').trim()); return url.protocol !== 'https:' || !url.hostname.includes('.') }
+      catch { return true }
+    })
+    if (invalidLink) {
+      setPublishError('Revisá el enlace: debe ser una dirección completa que empiece con https://.')
+      setActiveId(invalidLink.id)
+      setDraft(invalidLink.value || '')
+      setPanel('edit')
+      return
+    }
     const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
     const payload = { version: 4, caption, publishDestination, music: music ? { ...music, start: Math.max(0, Number(music.start) || 0), duration: Math.min(isVideo ? 60 : 15, Math.max(1, Number(music.duration) || 15)) } : null, ...(isVideo ? { videoStart, videoEnd: Math.min(videoEnd || 60, videoStart + 60) } : {}), mediaTransform, ...(repost ? { repost } : {}), mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
