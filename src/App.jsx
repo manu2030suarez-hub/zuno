@@ -1349,8 +1349,8 @@ export default function App() {
 
   const browserBackStateRef = useRef({ view, storyViewer, storyComposerOpen, storyHashtagModal, storyLocationModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen })
   useEffect(() => {
-    browserBackStateRef.current = { view, storyViewer, storyComposerOpen, storyHashtagModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen }
-  }, [view, storyViewer, storyComposerOpen, storyHashtagModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen])
+    browserBackStateRef.current = { view, storyViewer, storyComposerOpen, storyHashtagModal, storyLocationModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen }
+  }, [view, storyViewer, storyComposerOpen, storyHashtagModal, storyLocationModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
