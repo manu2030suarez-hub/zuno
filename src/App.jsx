@@ -526,9 +526,10 @@ export default function App() {
     let active = true
     let verificationTimer
     async function verifyAdmin() {
-      const isPrimaryAdmin = String(profile?.username || '').trim().replace(/^@+/, '').toLowerCase() === 'manu.german'
-      if (!session?.user?.id || !profile?.id || !isPrimaryAdmin) {
-        if (active) { setAdminAuthorized(false); setAdminVerificationComplete(Boolean(profile?.id)) }
+      // The server is the source of truth for admin access. Do not wait for
+      // the client profile row to hydrate before asking the protected RPC.
+      if (!session?.user?.id) {
+        if (active) { setAdminAuthorized(false); setAdminVerificationComplete(true) }
         return
       }
       setAdminVerificationComplete(false)
@@ -554,7 +555,7 @@ export default function App() {
     }
     verifyAdmin()
     return () => { active = false; if (verificationTimer) window.clearTimeout(verificationTimer) }
-  }, [session?.user?.id, profile?.id, profile?.username, view])
+  }, [session?.user?.id, view])
 
   useEffect(() => {
     let active = true
