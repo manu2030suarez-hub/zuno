@@ -10,6 +10,7 @@ on:
       - feature/lives-start-button-spacing
       - feature/lives-livekit-token
       - feature/livekit-host-broadcast
+      - feature/18-plus-visual-labels
     paths:
       - 'package.json'
       - 'src/**'
@@ -219,42 +220,36 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Apply ZUNO generated launcher icon
+      - name: Apply approved ZUNO launcher icon
         run: |
-          python3 -m pip install --quiet pillow cairosvg
+          python3 -m pip install --quiet pillow
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
-          import cairosvg, re, io
+          import base64
+          import io
 
-          artwork = Path("assets/zuno-android-icon.svg").read_text()
-          if "<svg" not in artwork or "linearGradient" not in artwork:
-              raise SystemExit("No se encontró el arte vectorial del logo ZUNO")
+          encoded = Path("assets/zuno-app-icon.png.base64").read_text().strip()
+          source = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGBA")
+          source = source.resize((512, 512), Image.Resampling.LANCZOS)
 
           root = Path("android/app/src/main/res")
-          root.mkdir(parents=True, exist_ok=True)
-
-          def render(svg, size):
-              data = cairosvg.svg2png(bytestring=svg.encode(), output_width=size, output_height=size)
-              return Image.open(io.BytesIO(data)).convert("RGBA")
-
-          foreground_svg = re.sub(r'<rect width="512" height="512" rx="112" fill="url\(#bg\)"/>', '', artwork)
-          densities = {"mdpi":48, "hdpi":72, "xhdpi":96, "xxhdpi":144, "xxxhdpi":192}
-          for density, size in densities.items():
+          sizes = {"mdpi":48, "hdpi":72, "xhdpi":96, "xxhdpi":144, "xxxhdpi":192}
+          for density, size in sizes.items():
               folder = root / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
-              icon = render(artwork, size)
+              icon = source.resize((size, size), Image.Resampling.LANCZOS)
               icon.save(folder / "ic_launcher.png")
               icon.save(folder / "ic_launcher_round.png")
 
           foreground = root / "drawable-nodpi"
           foreground.mkdir(parents=True, exist_ok=True)
-          render(foreground_svg, 432).save(foreground / "zuno_launcher_foreground.png")
+          source.resize((432, 432), Image.Resampling.LANCZOS).save(foreground / "zuno_launcher_foreground.png")
 
           values = root / "values"
           values.mkdir(parents=True, exist_ok=True)
           (values / "ic_launcher_background.xml").write_text(
-              '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">#080315</color></resources>'
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">#17052F</color></resources>'
           )
           adaptive = root / "mipmap-anydpi-v26"
           adaptive.mkdir(parents=True, exist_ok=True)
@@ -266,18 +261,8 @@ jobs:
           '''
           (adaptive / "ic_launcher.xml").write_text(xml)
           (adaptive / "ic_launcher_round.xml").write_text(xml)
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          source = manifest.read_text()
-          source = re.sub(r'android:icon="[^"]+"', 'android:icon="@mipmap/ic_launcher"', source, count=1)
-          if 'android:roundIcon=' in source:
-              source = re.sub(r'android:roundIcon="[^"]+"', 'android:roundIcon="@mipmap/ic_launcher_round"', source, count=1)
-          else:
-              source = source.replace('<application', '<application android:roundIcon="@mipmap/ic_launcher_round"', 1)
-          manifest.write_text(source)
-          print("Logo ZUNO aplicado a iconos legacy y adaptive de Android.")
+          print("Icono PNG aprobado de ZUNO aplicado a todas las densidades y al icono adaptativo.")
           PY
-
 
       - name: Force ZUNO icon on every Android launcher entry
         run: |
