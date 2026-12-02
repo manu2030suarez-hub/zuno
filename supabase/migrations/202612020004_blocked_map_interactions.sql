@@ -221,3 +221,106 @@ create policy "zuno_users_read_own_notifications"
       or not public.zuno_is_blocked_between((select auth.uid()), actor_id)
     )
   );
+
+
+-- Extend block privacy to profile-photo metadata and private bucket reads.
+drop policy if exists "Users can view profile photo metadata" on public.profile_photos;
+create policy "Users can view profile photo metadata"
+  on public.profile_photos for select to authenticated
+  using (
+    user_id = auth.uid()
+    or not public.zuno_is_blocked_between(auth.uid(), user_id)
+  );
+
+drop policy if exists "Users can view ZUNO profile photos" on storage.objects;
+create policy "Users can view ZUNO profile photos"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'zuno-profile-photos'
+    and exists (
+      select 1
+      from public.profile_photos photo
+      where photo.storage_path = name
+        and (
+          photo.user_id = auth.uid()
+          or not public.zuno_is_blocked_between(auth.uid(), photo.user_id)
+        )
+    )
+  );
+
+-- Keep chat media unavailable once either conversation participant blocks the other.
+drop policy if exists "Chat members can view chat media" on storage.objects;
+create policy "Chat members can view chat media"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'zuno-chat-media'
+    and (
+      exists (
+        select 1 from public.chat_media_library lib
+        where lib.storage_path = name and lib.user_id = auth.uid()
+      )
+      or exists (
+        select 1
+        from public.messages m
+        join public.conversations c on c.id = m.conversation_id
+        where m.media_path = name
+          and m.message_type = 'image'
+          and auth.uid() in (c.member_one, c.member_two)
+          and not public.zuno_is_blocked_between(c.member_one, c.member_two)
+      )
+    )
+  );
+
+-- Blocked accounts cannot inspect one another's old story-view activity.
+drop policy if exists "Viewers and story owners can see story views" on public.story_views;
+create policy "Viewers and story owners can see story views"
+  on public.story_views for select to authenticated
+  using (
+    not exists (
+      select 1 from public.stories s
+      where s.id = story_id
+        and public.zuno_is_blocked_between(auth.uid(), s.user_id)
+    )
+    and (
+      viewer_id = auth.uid()
+      or exists (
+        select 1 from public.stories s
+        where s.id = story_id and s.user_id = auth.uid()
+      )
+    )
+  );
+
+-- Hide active streams and live comments/reactions from blocked pairs.
+drop policy if exists "Authenticated users can view active ZUNO lives" on public.zuno_live_streams;
+create policy "Authenticated users can view active ZUNO lives"
+  on public.zuno_live_streams for select to authenticated
+  using (
+    host_id = auth.uid()
+    or (status = 'live' and not public.zuno_is_blocked_between(auth.uid(), host_id))
+  );
+
+drop policy if exists "Authenticated users can read live interactions" on public.zuno_live_interactions;
+create policy "Authenticated users can read live interactions"
+  on public.zuno_live_interactions for select to authenticated
+  using (
+    not public.zuno_is_blocked_between(auth.uid(), author_id)
+    and exists (
+      select 1 from public.zuno_live_streams s
+      where s.id = stream_id
+        and (s.status = 'live' or (s.host_id = auth.uid() and s.is_saved = true))
+        and not public.zuno_is_blocked_between(auth.uid(), s.host_id)
+    )
+  );
+
+drop policy if exists "Users can add their own live interactions" on public.zuno_live_interactions;
+create policy "Users can add their own live interactions"
+  on public.zuno_live_interactions for insert to authenticated
+  with check (
+    author_id = auth.uid()
+    and exists (
+      select 1 from public.zuno_live_streams s
+      where s.id = stream_id
+        and s.status = 'live'
+        and not public.zuno_is_blocked_between(auth.uid(), s.host_id)
+    )
+  );
