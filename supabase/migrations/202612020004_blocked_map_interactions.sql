@@ -89,7 +89,7 @@ create policy "Participants can respond to map meetup requests"
   )
   with check (
     (
-      (auth.uid() = receiver_id and status in ('accepted','rejected','ignored'))
+      (auth.uid() = receiver_id and status in ('accepted','rejected'))
       or (auth.uid() in (sender_id, receiver_id) and status = 'cancelled')
     )
     and not public.zuno_is_blocked_between(sender_id, receiver_id)
@@ -264,7 +264,6 @@ create policy "Chat members can view chat media"
         from public.messages m
         join public.conversations c on c.id = m.conversation_id
         where m.media_path = name
-          and m.message_type = 'image'
           and auth.uid() in (c.member_one, c.member_two)
           and not public.zuno_is_blocked_between(c.member_one, c.member_two)
       )
