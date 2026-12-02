@@ -1250,10 +1250,10 @@ export default function App() {
     }).catch(error => console.warn('No se pudo registrar el botón Atrás de Android:', error))
     return () => { cancelled = true; listener?.remove() }
   }, [view, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen, profilePhotoFullscreen, chatImageFullscreen, storyViewer, selectedProfile])
-  const browserBackStateRef = useRef({ view, storyViewer, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen })
+  const browserBackStateRef = useRef({ view, storyViewer, storyComposerOpen, storyHashtagModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen })
   useEffect(() => {
-    browserBackStateRef.current = { view, storyViewer, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen }
-  }, [view, storyViewer, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen])
+    browserBackStateRef.current = { view, storyViewer, storyComposerOpen, storyHashtagModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen }
+  }, [view, storyViewer, storyComposerOpen, storyHashtagModal, selectedMapPerson, showProfileAlbum, showNoteComposer, musicSearchOpen, showEphemeralMenu, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -1261,7 +1261,14 @@ export default function App() {
     window.history.pushState({ [stateMarker]: true }, '', window.location.href)
     const handleBrowserBack = () => {
       const current = browserBackStateRef.current
-      if (current.selectedLiveStream) setSelectedLiveStream(null)
+      if (current.storyComposerOpen) setStoryComposerOpen(false)
+      else if (current.storyHashtagModal) setStoryHashtagModal(null)
+      else if (current.selectedMapPerson) setSelectedMapPerson(null)
+      else if (current.showProfileAlbum) setShowProfileAlbum(false)
+      else if (current.showNoteComposer) setShowNoteComposer(false)
+      else if (current.musicSearchOpen) setMusicSearchOpen(false)
+      else if (current.showEphemeralMenu) setShowEphemeralMenu(false)
+      else if (current.selectedLiveStream) setSelectedLiveStream(null)
       else if (current.selectedArchivedLive) setSelectedArchivedLive(null)
       else if (current.showArchivedReactions) setShowArchivedReactions(false)
       else if (current.showLiveSavePrompt) setShowLiveSavePrompt(false)
