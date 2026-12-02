@@ -686,8 +686,6 @@ export default function App() {
     if (file.size > 50 * 1024 * 1024) { setAdminBotReelFeedback('El video no puede superar 50 MB.'); return }
     setAdminBotReelBusy(true); setAdminBotReelFeedback('')
     let uploadedPath = ''
-    let privateAlbumPath = ''
-    let privateAlbumRowId = ''
     try {
       const objectUrl = URL.createObjectURL(file)
       let duration = 0
@@ -1868,6 +1866,8 @@ export default function App() {
     setStoryBusy(true)
     setStoryMessage('')
     let uploadedPath = ''
+    let privateAlbumPath = ''
+    let privateAlbumRowId = ''
     try {
       const ext = (file.name.split('.').pop() || (file.type.startsWith('video/') ? 'mp4' : 'jpg')).toLowerCase()
       uploadedPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext
