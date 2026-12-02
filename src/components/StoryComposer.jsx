@@ -421,6 +421,8 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
         mode: 'pinch',
         distance: Math.hypot(b.x-a.x,b.y-a.y),
         angle: Math.atan2(b.y-a.y,b.x-a.x) * 180 / Math.PI,
+        centerX: (a.x+b.x)/2,
+        centerY: (a.y+b.y)/2,
         transform: { ...mediaTransform }
       }
     } else {
@@ -443,7 +445,8 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
       const angle = Math.atan2(b.y-a.y,b.x-a.x) * 180 / Math.PI
       const scale = Math.max(.5, Math.min(4, gesture.transform.scale * (distance / Math.max(1, gesture.distance))))
       const rotation = gesture.transform.rotation + angle - gesture.angle
-      setMediaTransform({ ...gesture.transform, scale, rotation })
+      const centerX = (a.x+b.x)/2, centerY = (a.y+b.y)/2
+      setMediaTransform({ ...gesture.transform, scale, rotation, x: gesture.transform.x + centerX - gesture.centerX, y: gesture.transform.y + centerY - gesture.centerY })
     }
   }
 
