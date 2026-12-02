@@ -644,6 +644,64 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
       .zuno-story-camera-shutter{width:58px;height:58px;border-radius:50%;background:#fff;display:block}
       .zuno-story-camera>footer>button.recording{background:#dc2626}
       @media(min-width:700px){.zuno-story-composer{height:min(94dvh,900px);border-radius:22px;border:1px solid #ffffff24}.zuno-story-composer-backdrop{background:#000c;padding:18px}.zuno-story-stage-wrap{padding-bottom:8px}}
-    `}</style>
+
+      /* ZUNO Stories: editor inmersivo, responsive y centrado en el contenido */
+      .zuno-story-composer-backdrop{background:rgba(0,0,0,.96);padding:24px;backdrop-filter:blur(18px)}
+      .zuno-story-composer{width:min(100%,1180px);height:min(94dvh,940px);max-height:none;border:1px solid #ffffff1c;border-radius:18px;background:#08090d;box-shadow:0 30px 110px #000b}
+      .zuno-story-start-header{height:66px;padding:0 24px;border-bottom:1px solid #ffffff16}
+      .zuno-story-start-header strong{font-size:16px;letter-spacing:.1px}
+      .zuno-story-start-body{width:min(100%,760px);align-self:center;justify-content:center;gap:28px;padding:32px}
+      .zuno-story-start-preview{min-height:clamp(280px,48vh,510px);border:1px solid #ffffff20;border-radius:18px;background:radial-gradient(ellipse at 50% 0%,#49305c 0,#17141f 45%,#0d0e13 100%);position:relative;overflow:hidden}
+      .zuno-story-start-preview:before{content:"";position:absolute;inset:12px;border:1px solid #ffffff14;border-radius:13px;pointer-events:none}
+      .zuno-story-start-preview svg{color:#f1a5d5;filter:drop-shadow(0 4px 18px #ec489955)}
+      .zuno-story-start-preview strong{font:700 24px Manrope,sans-serif;letter-spacing:-.6px}
+      .zuno-story-start-preview small{font-size:13px;color:#c9c1d1}
+      .zuno-story-source-grid{grid-template-columns:1fr 1fr;gap:14px}
+      .zuno-story-source-grid button{min-height:100px;flex-direction:row;justify-content:flex-start;text-align:left;padding:18px 22px;border-radius:14px;background:#171820;border-color:#ffffff20;transition:background .18s,border-color .18s,transform .18s}
+      .zuno-story-source-grid button:hover{background:#24212d;border-color:#d98acb;transform:translateY(-2px)}
+      .zuno-story-source-grid button svg{width:25px;height:25px;flex:none;color:#f0a2d5}
+      .zuno-story-source-grid button strong{font-size:14px}
+      .zuno-story-source-grid button small{grid-column:2;font-size:11px}
+      .zuno-story-topbar{height:68px;padding:0 20px;border-bottom:1px solid #ffffff12}
+      .zuno-story-top-actions{gap:10px}
+      .zuno-story-top-actions button,.zuno-story-start-header button{width:40px;height:40px;border:1px solid #ffffff12;background:#1a1b22;transition:background .18s,transform .18s}
+      .zuno-story-top-actions button:hover,.zuno-story-start-header button:hover{background:#34303c;transform:translateY(-1px)}
+      .zuno-story-top-actions button.selected{background:#8b3e78;border-color:#d98acb}
+      .zuno-story-stage-wrap{padding:14px 20px 8px;min-height:0}
+      .zuno-story-stage{width:auto;height:100%;max-width:min(100%,520px);aspect-ratio:9/16;border-radius:12px;background:#111}
+      .zuno-story-bottom-controls{padding:14px 22px max(18px,env(safe-area-inset-bottom));border-top:1px solid #ffffff12;background:#0b0c11}
+      .zuno-story-gallery-mini{border-color:#ffffff24;background:#1a1b22}
+      .zuno-story-caption{background:#191a22;border-color:#ffffff20}
+      .zuno-story-publish-actions select{background:#191a22;border-color:#ffffff20}
+      .zuno-story-share{background:linear-gradient(110deg,#f0a2d5,#c68af2);color:#17101b;padding:12px 20px}
+      .zuno-story-bottom-sheet{background:#171820;border:1px solid #ffffff1b;border-bottom:0;box-shadow:0 -20px 70px #000b}
+      .zuno-story-sticker-grid button{background:#22232d;border-color:#ffffff18}
+      .zuno-story-music-sheet{background:#111219}
+      @media(max-width:699px){
+        .zuno-story-composer-backdrop{padding:0;background:#000}
+        .zuno-story-composer{width:100vw;height:100dvh;max-height:none;border:0;border-radius:0}
+        .zuno-story-start-header{height:calc(58px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 16px 0}
+        .zuno-story-start-body{width:100%;padding:18px;gap:18px}
+        .zuno-story-start-preview{min-height:clamp(280px,52dvh,520px);border-radius:16px}
+        .zuno-story-source-grid{gap:10px}
+        .zuno-story-source-grid button{min-height:90px;padding:13px 10px;gap:8px;flex-direction:column;align-items:center;text-align:center}
+        .zuno-story-source-grid button small{font-size:10px}
+        .zuno-story-topbar{height:calc(58px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;gap:6px}
+        .zuno-story-top-actions{gap:5px}
+        .zuno-story-top-actions button{width:34px;height:34px}
+        .zuno-story-top-actions button svg{width:17px;height:17px}
+        .zuno-story-stage-wrap{padding:0 10px 8px}
+        .zuno-story-stage{width:100%;height:100%;max-width:100%;aspect-ratio:auto;border-radius:10px}
+        .zuno-story-bottom-controls{padding:10px 10px max(12px,env(safe-area-inset-bottom));gap:7px}
+        .zuno-story-publish-actions select{max-width:104px;font-size:10px}
+        .zuno-story-share{padding:11px 13px;font-size:12px}
+      }
+      @media(min-width:700px) and (max-height:720px){
+        .zuno-story-composer{height:98dvh}
+        .zuno-story-stage-wrap{padding-top:5px;padding-bottom:5px}
+        .zuno-story-topbar{height:54px}
+        .zuno-story-bottom-controls{padding-top:8px;padding-bottom:8px}
+      }
+\n    `}</style>
   </div>, document.body)
 }
