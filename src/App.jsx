@@ -1,3 +1,4 @@
+// Build refresh: admin verification no longer waits for client profile hydration.
 // Build refresh: admin navigation and video story thumbnail fixes.
 import { useEffect, useRef, useState } from 'react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
