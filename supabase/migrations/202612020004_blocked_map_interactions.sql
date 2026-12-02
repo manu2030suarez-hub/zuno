@@ -211,6 +211,7 @@ create policy "Users can send their own taps"
 
 
 -- Hide previously stored activity notifications from accounts in a blocked pair.
+drop policy if exists "Users can read their own notifications" on public.notifications;
 drop policy if exists "zuno_users_read_own_notifications" on public.notifications;
 create policy "zuno_users_read_own_notifications"
   on public.notifications for select to authenticated
