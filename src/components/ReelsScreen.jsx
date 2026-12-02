@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Heart, MessageCircle, Send, Bookmark, Plus, X, Volume2, VolumeX, Film, Play, Pause, Gauge, LoaderCircle, Compass, Video, MapPin, EyeOff, Scissors, Music2, Type, Repeat2, Search, Users, Check, Share2, ImagePlus } from 'lucide-react'
+import { Heart, MessageCircle, Send, Bookmark, Plus, X, Volume2, VolumeX, Film, Play, Pause, Gauge, LoaderCircle, Compass, Video, MapPin, EyeOff, Scissors, Music2, Type, Repeat2, Search, Users, Check, Share2, ImagePlus, MoreVertical, Archive, ArchiveRestore, Trash2 } from 'lucide-react'
 import { renderReelVideo, captureReelCover } from '../lib/reels-editor'
 
 const BUCKET = 'zuno-reels'
@@ -13,7 +13,7 @@ function getReelDuration(video,fallback=0){
 export default function ReelsScreen({ supabase, user, profile, onBack, onNavigate, onOpenProfile }) {
   const [items,setItems]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
   const [createOpen,setCreateOpen]=useState(false),[file,setFile]=useState(null),[caption,setCaption]=useState(''),[visibility,setVisibility]=useState('public'),[busy,setBusy]=useState(false)
-  const [videoDuration,setVideoDuration]=useState(0),[trimStart,setTrimStart]=useState(0),[trimEnd,setTrimEnd]=useState(0),[coverAt,setCoverAt]=useState(0),[overlayText,setOverlayText]=useState(''),[overlayPosition,setOverlayPosition]=useState({x:0.5,y:0.72}),[draggingText,setDraggingText]=useState(false),[editorPanel,setEditorPanel]=useState(''),[musicFile,setMusicFile]=useState(null),[originalVolume,setOriginalVolume]=useState(1),[musicVolume,setMusicVolume]=useState(0.65),[allowRemix,setAllowRemix]=useState(true),[allowComments,setAllowComments]=useState(true),[remixSource,setRemixSource]=useState(null),[exportProgress,setExportProgress]=useState(0),[draftsOpen,setDraftsOpen]=useState(false),[drafts,setDrafts]=useState([]),[draftBusy,setDraftBusy]=useState(false),[editingDraft,setEditingDraft]=useState(null),[savedOnly,setSavedOnly]=useState(false)
+  const [videoDuration,setVideoDuration]=useState(0),[trimStart,setTrimStart]=useState(0),[trimEnd,setTrimEnd]=useState(0),[coverAt,setCoverAt]=useState(0),[overlayText,setOverlayText]=useState(''),[overlayPosition,setOverlayPosition]=useState({x:0.5,y:0.72}),[draggingText,setDraggingText]=useState(false),[editorPanel,setEditorPanel]=useState(''),[musicFile,setMusicFile]=useState(null),[originalVolume,setOriginalVolume]=useState(1),[musicVolume,setMusicVolume]=useState(0.65),[allowRemix,setAllowRemix]=useState(true),[allowComments,setAllowComments]=useState(true),[remixSource,setRemixSource]=useState(null),[exportProgress,setExportProgress]=useState(0),[draftsOpen,setDraftsOpen]=useState(false),[drafts,setDrafts]=useState([]),[draftBusy,setDraftBusy]=useState(false),[editingDraft,setEditingDraft]=useState(null),[savedOnly,setSavedOnly]=useState(false),[archivedOnly,setArchivedOnly]=useState(false),[ownerMenuFor,setOwnerMenuFor]=useState(null)
   const [muted,setMuted]=useState(false),[commentsFor,setCommentsFor]=useState(null),[comments,setComments]=useState([]),[draftComment,setDraftComment]=useState(''),[likesFor,setLikesFor]=useState(null),[reelLikes,setReelLikes]=useState([]),[likesLoading,setLikesLoading]=useState(false)
   const [playbackSpeed,setPlaybackSpeed]=useState(1),[playbackState,setPlaybackState]=useState({id:null,time:0,duration:0,playing:true}),[speedMenuFor,setSpeedMenuFor]=useState(null)
   const [shareFor,setShareFor]=useState(null),[shareChats,setShareChats]=useState([]),[shareSearch,setShareSearch]=useState(''),[shareUsers,setShareUsers]=useState([]),[shareBusy,setShareBusy]=useState(false),[shareLoading,setShareLoading]=useState(false),[heartBurst,setHeartBurst]=useState(null)
@@ -68,7 +68,11 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
     setLoading(true);setError('')
     try{
       let ids=[]
-      if(savedOnly){
+      if(archivedOnly){
+        const {data:archivedRows,error:archivedError}=await supabase.from('zuno_reels').select('id').eq('user_id',user.id).eq('status','archived').order('published_at',{ascending:false}).limit(60)
+        if(archivedError)throw archivedError
+        ids=(archivedRows||[]).map(x=>x.id)
+      }else if(savedOnly){
         const {data:savedRows,error:savedError}=await supabase.from('zuno_reel_saves').select('reel_id').eq('user_id',user.id).order('created_at',{ascending:false}).limit(60)
         if(savedError)throw savedError
         ids=(savedRows||[]).map(x=>x.reel_id)
@@ -84,7 +88,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       }
       ids=[...new Set(ids)]
       if(!ids.length){setItems([]);return}
-      const {data:rows,error:rowError}=await supabase.from('zuno_reels').select('id,user_id,creator_bot_id,video_path,cover_path,caption,hashtags,duration_seconds,visibility,allow_comments,allow_remix,remix_of_reel_id,published_at').in('id',ids).eq('status','published')
+      const {data:rows,error:rowError}=await supabase.from('zuno_reels').select('id,user_id,creator_bot_id,video_path,cover_path,caption,hashtags,duration_seconds,visibility,allow_comments,allow_remix,remix_of_reel_id,published_at').in('id',ids).eq('status',archivedOnly?'archived':'published')
       if(rowError)throw rowError
       const ordered=ids.map(id=>(rows||[]).find(x=>x.id===id)).filter(Boolean)
       const creatorIds=[...new Set(ordered.filter(x=>!x.creator_bot_id).map(x=>x.user_id))],botIds=[...new Set(ordered.map(x=>x.creator_bot_id).filter(Boolean))]
@@ -101,7 +105,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
       const liked=new Set((likes||[]).map(x=>x.reel_id)),saved=new Set((saves||[]).map(x=>x.reel_id))
       setItems(ordered.map(x=>({...x,creator:(x.creator_bot_id?botPeople[x.creator_bot_id]:people[x.user_id])||{},...(assets[x.id]||{}),liked:liked.has(x.id),saved:saved.has(x.id)})))
     }catch(e){setError(e?.message||'No se pudo cargar Reels.')}finally{setLoading(false)}
-  },[supabase,user?.id,savedOnly])
+  },[supabase,user?.id,savedOnly,archivedOnly])
   useEffect(()=>{load()},[load])
   useEffect(()=>{
     if(!shareFor||shareSearch.trim().length<2){setShareUsers([]);return}
@@ -139,6 +143,23 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
   }
   async function like(item){const next=!item.liked;setItems(a=>a.map(x=>x.id===item.id?{...x,liked:next}:x));const q=next?supabase.from('zuno_reel_likes').insert({reel_id:item.id,user_id:user.id}):supabase.from('zuno_reel_likes').delete().eq('reel_id',item.id).eq('user_id',user.id);const {error:e}=await q;if(e)setItems(a=>a.map(x=>x.id===item.id?{...x,liked:!next}:x));else if(next)track(item.id,'like')}
   async function save(item){const next=!item.saved;setItems(a=>a.map(x=>x.id===item.id?{...x,saved:next}:x));const q=next?supabase.from('zuno_reel_saves').insert({reel_id:item.id,user_id:user.id}):supabase.from('zuno_reel_saves').delete().eq('reel_id',item.id).eq('user_id',user.id);const {error:e}=await q;if(e)setItems(a=>a.map(x=>x.id===item.id?{...x,saved:!next}:x));else if(next)track(item.id,'save')}
+  async function setReelArchived(item, archived){
+    if(!item||item.user_id!==user.id||item.creator_bot_id)return
+    setOwnerMenuFor(null)
+    const {error:e}=await supabase.from('zuno_reels').update({status:archived?'archived':'published'}).eq('id',item.id).eq('user_id',user.id)
+    if(e){setError(e.message||'No se pudo actualizar el Reel.');return}
+    setItems(current=>current.filter(row=>row.id!==item.id))
+  }
+  async function deleteOwnReel(item){
+    if(!item||item.user_id!==user.id||item.creator_bot_id)return
+    setOwnerMenuFor(null)
+    if(!window.confirm('¿Eliminar definitivamente este Reel? Esta acción no se puede deshacer.'))return
+    const {error:e}=await supabase.from('zuno_reels').delete().eq('id',item.id).eq('user_id',user.id)
+    if(e){setError(e.message||'No se pudo eliminar el Reel.');return}
+    setItems(current=>current.filter(row=>row.id!==item.id))
+    const paths=[item.video_path,item.cover_path].filter(Boolean)
+    if(paths.length){const {error:storageError}=await supabase.storage.from(BUCKET).remove(paths);if(storageError)console.warn('No se pudieron borrar algunos archivos del Reel:',storageError.message)}
+  }
   async function share(item){
     setShareFor(item);setShareSearch('');setShareUsers([]);setShareChats([]);setShareLoading(true)
     try{
@@ -313,11 +334,11 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
     }catch(err){if(videoPath)await supabase.storage.from(BUCKET).remove([videoPath]);if(coverPath)await supabase.storage.from(BUCKET).remove([coverPath]);setError(err?.message||'No se pudo publicar.')}finally{setBusy(false)}
   }
   return <main className="zuno-reels-screen">
-    <header className="zuno-reels-header"><button onClick={onBack}>‹</button><strong>{savedOnly?'Reels guardados':'Reels'}</strong><button onClick={()=>setSavedOnly(v=>!v)}>{savedOnly?'Volver al feed':'Guardados'}</button><button onClick={openDrafts} disabled={draftBusy}>Borradores</button><button onClick={startCreate}><Plus size={20}/> Crear</button></header>
+    <header className="zuno-reels-header"><button onClick={onBack}>‹</button><strong>{archivedOnly?'Reels archivados':savedOnly?'Reels guardados':'Reels'}</strong><button onClick={()=>{setArchivedOnly(false);setSavedOnly(v=>!v)}}>{savedOnly?'Volver al feed':'Guardados'}</button><button onClick={()=>{setSavedOnly(false);setArchivedOnly(v=>!v)}}>{archivedOnly?'Volver al feed':'Archivo'}</button><button onClick={openDrafts} disabled={draftBusy}>Borradores</button><button onClick={startCreate}><Plus size={20}/> Crear</button></header>
     {busy&&<div className="zuno-reels-background-status"><span><LoaderCircle size={15}/> Publicando tu Reel… {Math.round(exportProgress*100)}%</span><progress max="1" value={exportProgress}/></div>}{error&&<p className="zuno-reels-error">{error}</p>}
     {loading?<div className="zuno-reels-empty"><LoaderCircle/> Cargando Reels…</div>:!items.length?<div className="zuno-reels-empty"><Film size={44}/><h2>{savedOnly?'Todavía no guardaste Reels':'Descubrí Reels en ZUNO'}</h2><p>{savedOnly?'Los videos que guardes aparecerán en esta sección.':'Publicá el primer video y empezá a descubrir creadores.'}</p><button onClick={startCreate}>Crear Reel</button></div>:<div className="zuno-reels-feed">{items.map(item=><article className="zuno-reel" id={'reel-'+item.id} key={item.id} onClick={event=>handleReelTap(event,item)}>
       {item.videoUrl?<video ref={node=>{if(node){videos.current.set(item.id,node);node.playbackRate=playbackSpeed}else videos.current.delete(item.id)}} data-reel-id={item.id} src={item.videoUrl} poster={item.coverUrl||undefined} playsInline loop muted={muted} preload="auto" onLoadedMetadata={e=>{const v=e.currentTarget;v.playbackRate=playbackSpeed;const duration=getReelDuration(v,item.duration_seconds);setPlaybackState(s=>s.id===item.id?({...s,duration}):s)}} onPlay={e=>{const v=e.currentTarget;setPlaybackState(s=>({...s,id:item.id,playing:true,time:v.currentTime,duration:getReelDuration(v,item.duration_seconds)}))}} onPause={e=>{const v=e.currentTarget;setPlaybackState(s=>({...s,id:item.id,playing:false,time:v.currentTime,duration:getReelDuration(v,item.duration_seconds)}))}} onTimeUpdate={e=>{const v=e.currentTarget;if(playbackState.id===item.id&&!scrubbing.current)setPlaybackState(s=>Math.abs(s.time-v.currentTime)>=0.25?({...s,time:v.currentTime,duration:getReelDuration(v,item.duration_seconds),playing:!v.paused}):s);if(v.currentTime<=0)return;const ratio=Math.min(1,v.currentTime/(v.duration||item.duration_seconds||1));const bucket=Math.floor(v.currentTime/5);const progress=lastWatch.current.get(item.id)||{bucket:-1,completed:false};if(bucket>=1&&bucket>progress.bucket){progress.bucket=bucket;track(item.id,'watch',{watch_ms:Math.round(v.currentTime*1000),completion_ratio:ratio})}if(ratio>=.85&&!progress.completed){progress.completed=true;track(item.id,'watch',{watch_ms:Math.round(v.currentTime*1000),completion_ratio:ratio})}lastWatch.current.set(item.id,progress)}}/>:<div className="zuno-reel-video-fallback">Video no disponible</div>}
-      <div className="zuno-reel-shade"/><div className="zuno-reel-playback-controls" onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
+      <div className="zuno-reel-shade"/>{item.user_id===user.id&&!item.creator_bot_id&&<div className="zuno-reel-owner-menu-wrap" style={{position:'absolute',right:12,top:12,zIndex:12}} onClick={event=>event.stopPropagation()}><button type="button" aria-label="Opciones de mi Reel" onClick={()=>setOwnerMenuFor(current=>current===item.id?null:item.id)} style={{display:'grid',placeItems:'center',width:38,height:38,border:'1px solid #ffffff50',borderRadius:'50%',background:'#0008',color:'#fff'}}><MoreVertical size={20}/></button>{ownerMenuFor===item.id&&<div className="zuno-reel-owner-menu" style={{position:'absolute',right:0,top:44,minWidth:176,padding:7,border:'1px solid #ffffff30',borderRadius:12,background:'#17131f',boxShadow:'0 10px 28px #0009',display:'flex',flexDirection:'column',gap:4}}>{archivedOnly?<button type="button" onClick={()=>setReelArchived(item,false)}><ArchiveRestore size={15}/> Desarchivar Reel</button>:<button type="button" onClick={()=>setReelArchived(item,true)}><Archive size={15}/> Archivar Reel</button>}<button type="button" onClick={()=>deleteOwnReel(item)}><Trash2 size={15}/> Eliminar Reel</button></div>}</div>}<div className="zuno-reel-playback-controls" onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
         <div className="zuno-reel-timeline"><input aria-label="Posición del Reel" type="range" min="0" max={Math.max(0,getReelDuration(videos.current.get(item.id),item.duration_seconds))} step="0.01" value={Math.min(playbackState.id===item.id?playbackState.time:0,Math.max(0,getReelDuration(videos.current.get(item.id),item.duration_seconds)))} onPointerDown={e=>{e.stopPropagation();scrubbing.current=true;e.currentTarget.setPointerCapture?.(e.pointerId);seekReelFromPointer(e,item)}} onPointerMove={e=>{if(scrubbing.current){e.stopPropagation();seekReelFromPointer(e,item)}}} onPointerUp={e=>{e.stopPropagation();if(scrubbing.current)seekReelFromPointer(e,item);scrubbing.current=false}} onPointerCancel={()=>{scrubbing.current=false}} onChange={e=>{e.stopPropagation();seekReel(item,Number(e.currentTarget.value))}} onClick={e=>e.stopPropagation()}/></div>      </div>{heartBurst===item.id&&<div className="zuno-reel-heart-burst" aria-hidden="true"><Heart fill="currentColor"/></div>}<div className="zuno-reel-info" style={{bottom:'30px',top:'auto',left:'16px',right:'76px',zIndex:6,padding:'0',borderRadius:'0',background:'transparent',textShadow:'0 1px 3px #000'}}><div className="zuno-reel-person"><span>{item.creator?.avatar_url?<img src={item.creator.avatar_url} alt=""/>:(item.creator?.display_name||item.creator?.username||'Z').slice(0,1).toUpperCase()}</span><b>{item.creator?.display_name||item.creator?.username||'ZUNO'}{item.creator?.username&&<small> @{item.creator.username}</small>}</b></div><p>{item.caption}</p>{item.hashtags?.length>0&&<small>{item.hashtags.map(x=>'#'+x).join(' ')}</small>}</div>
       <div className="zuno-reel-buttons"><button onClick={()=>like(item)}><Heart fill={item.liked?'currentColor':'none'}/><small role="button" tabIndex={0} onClick={event=>{event.stopPropagation();openLikes(item)}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();openLikes(item)}}} style={{cursor:'pointer'}}>{item.liked?'Te gusta':'Me gusta'}</small></button><button onClick={()=>openComments(item)}><MessageCircle/><small>Comentar</small></button><button onClick={()=>share(item)}><Send/><small>Compartir</small></button><button onClick={()=>save(item)}><Bookmark fill={item.saved?'currentColor':'none'}/><small>Guardar</small></button><button onClick={()=>setMuted(x=>!x)}>{muted?<VolumeX/>:<Volume2/>}<small>Sonido</small></button><button onClick={()=>notInterested(item)}><EyeOff/><small>No me interesa</small></button>{item.allow_remix&&item.visibility==='public'&&<button onClick={()=>startRemix(item)}><Repeat2/><small>Remix</small></button>}</div>
     </article>)}</div>}
