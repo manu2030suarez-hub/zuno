@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Heart, MessageCircle, Send, Bookmark, Plus, X, Volume2, VolumeX, Film, Play, Pause, Gauge, LoaderCircle, Compass, Video, MapPin, EyeOff, Scissors, Music2, Type, Repeat2, Search, Users, Check, Share2 } from 'lucide-react'
+import { Heart, MessageCircle, Send, Bookmark, Plus, X, Volume2, VolumeX, Film, Play, Pause, Gauge, LoaderCircle, Compass, Video, MapPin, EyeOff, Scissors, Music2, Type, Repeat2, Search, Users, Check, Share2, ImagePlus } from 'lucide-react'
 import { renderReelVideo, captureReelCover } from '../lib/reels-editor'
 
 const BUCKET = 'zuno-reels'
