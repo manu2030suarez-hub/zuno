@@ -114,7 +114,9 @@ function getStoryHashtags(story) {
 
 function ProfileAvatar({ person, className = '' }) {
   const label = (person?.display_name || person?.username || '').trim()
-  if (person?.avatar_url) return <span className={`zuno-avatar ${className}`}><img src={person.avatar_url} alt=""/></span>
+  const fallbackPhoto = person?.photos?.find(photo => photo?.url)?.url || person?.profile_photo_url || person?.public_photo_url || person?.profilePhotoUrl || ''
+  const avatarUrl = person?.avatar_url || fallbackPhoto
+  if (avatarUrl) return <span className={`zuno-avatar ${className}`}><img src={avatarUrl} alt=""/></span>
   if (!label) return <span className={`zuno-avatar zuno-avatar-empty ${className}`}><UserRound size={22}/></span>
   let hash = 0
   for (let i = 0; i < label.length; i++) hash = (hash * 31 + label.charCodeAt(i)) >>> 0
@@ -1240,7 +1242,7 @@ export default function App() {
       const parent = { detail: 'home', profile: 'home', chat: 'chats', 'bot-chat': 'chats', chats: 'home', favorites: 'home', connections: 'home', lives: 'home', reels: 'home', notifications: 'home', settings: 'profile' }
       if (parent[view]) { setView(parent[view]); return }
       if (view !== 'home') { setView('home'); return }
-      CapacitorApp.exitApp()
+      // En la pantalla principal, Atrás no debe cerrar la aplicación.
     }
     CapacitorApp.addListener('backButton', handleBack).then(handle => {
       if (cancelled) handle.remove()
@@ -1248,6 +1250,35 @@ export default function App() {
     }).catch(error => console.warn('No se pudo registrar el botón Atrás de Android:', error))
     return () => { cancelled = true; listener?.remove() }
   }, [view, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen, profilePhotoFullscreen, chatImageFullscreen, storyViewer, selectedProfile])
+  const browserBackStateRef = useRef({ view, storyViewer, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen })
+  useEffect(() => {
+    browserBackStateRef.current = { view, storyViewer, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen }
+  }, [view, storyViewer, selectedProfile, chatImageFullscreen, profilePhotoFullscreen, selectedLiveStream, selectedArchivedLive, showArchivedReactions, showLiveSavePrompt, liveStartOpen])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const stateMarker = '__zunoBackGuard'
+    window.history.pushState({ [stateMarker]: true }, '', window.location.href)
+    const handleBrowserBack = () => {
+      const current = browserBackStateRef.current
+      if (current.selectedLiveStream) setSelectedLiveStream(null)
+      else if (current.selectedArchivedLive) setSelectedArchivedLive(null)
+      else if (current.showArchivedReactions) setShowArchivedReactions(false)
+      else if (current.showLiveSavePrompt) setShowLiveSavePrompt(false)
+      else if (current.liveStartOpen) setLiveStartOpen(false)
+      else if (current.profilePhotoFullscreen) setProfilePhotoFullscreen(false)
+      else if (current.chatImageFullscreen) setChatImageFullscreen(null)
+      else if (current.storyViewer) setStoryViewer(null)
+      else if (current.selectedProfile && current.view === 'detail') { setSelectedProfile(null); setView('home') }
+      else {
+        const parent = { detail: 'home', profile: 'home', chat: 'chats', 'bot-chat': 'chats', chats: 'home', favorites: 'home', connections: 'home', lives: 'home', reels: 'home', notifications: 'home', settings: 'profile', map: 'home' }
+        setView(parent[current.view] || 'home')
+      }
+      window.history.pushState({ [stateMarker]: true }, '', window.location.href)
+    }
+    window.addEventListener('popstate', handleBrowserBack)
+    return () => window.removeEventListener('popstate', handleBrowserBack)
+  }, [])
   const [showProfileAlbum, setShowProfileAlbum] = useState(false)
   const profileTouchStartX = useRef(null)
   const profileTouchStartY = useRef(null)
@@ -3542,9 +3573,9 @@ export default function App() {
     if (view !== 'map' || !map) return
     mapMarkersRef.current.forEach(marker => marker.remove())
     const markers = []
-    const ownAvatar = profile?.avatar_url
+    const ownAvatar = profile?.avatar_url || photos?.find(photo => photo?.url)?.url
     const ownImg = ownAvatar ? '<img src="'+String(ownAvatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt=""/>' : '<span class="zuno-map-avatar-fallback">T</span>'
-    const ownPerson = {isMe:true,user_id:session?.user?.id,display_name:profile?.display_name||'Tu perfil',profile,approximate_distance_km:0}
+    const ownPerson = {isMe:true,user_id:session?.user?.id,display_name:profile?.display_name||'Tu perfil',profile:{...profile,photos},photos,approximate_distance_km:0}
     const closePerson = mapUsers.find(person=>Number(person.approximate_distance_km)<=1)
     if (mapVisible && mapOrigin) {
       if (closePerson) {
