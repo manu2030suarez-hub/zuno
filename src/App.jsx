@@ -4882,6 +4882,13 @@ export default function App() {
               {item.type === 'poll' && result && <small className="story-poll-total">{result.total || 0} votos</small>}
               {item.type === 'poll' && storyViewer.user_id === session.user.id && (result?.voters || []).length > 0 && <div className="story-poll-voters">{result.voters.map(voter => <span key={voter.user_id}>@{voter.username} · {(item.options || [])[voter.option_index]}</span>)}</div>}
             </div>;
+            if (item.type === 'link') {
+              const rawUrl = String(item.value || '').trim();
+              let safeUrl = '';
+              try { const parsed = new URL(rawUrl); if (parsed.protocol === 'https:') safeUrl = parsed.href } catch {}
+              if (!safeUrl) return <span key={item.id} className="story-rendered-sticker" style={style}>Enlace no disponible</span>;
+              return <a key={item.id} href={safeUrl} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} className="story-rendered-sticker story-link-sticker" style={{...style,display:'inline-flex',alignItems:'center',gap:8,padding:'10px 18px',borderRadius:999,background:'#fff',color:'#17121b',fontWeight:750,fontSize:14,textDecoration:'none',boxShadow:'0 5px 24px #0005',maxWidth:'82%',overflowWrap:'anywhere'}}><span aria-hidden="true">↗</span><span>{(() => { try { return new URL(safeUrl).hostname.replace(/^www\\./,'') } catch { return 'Abrir enlace' } })()}</span></a>;
+            }
             if (item.type === 'hashtag') return <span key={item.id} className="story-rendered-sticker story-hashtag-group" style={style}>{(String(item.value || '').match(/#[\p{L}\p{N}_]+/gu) || [String(item.value || '')]).map((tag,index) => <button type="button" key={index} className="story-hashtag-link" onClick={event => { event.stopPropagation(); openStoryHashtag(event.currentTarget.textContent || tag) }}>{tag}</button>)}</span>;
             const mentions = item.mentions || [];
             const matches = [...String(item.value || '').matchAll(/@([a-zA-Z0-9._]{1,30})/g)];

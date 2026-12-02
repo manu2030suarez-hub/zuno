@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Type, MapPin, Clock3, CalendarDays, Smile, Hash, AtSign, MessageCircle, Send, Plus, RotateCcw, Trash2, Music2, ImagePlus, Camera, Pencil, Sticker, Check, ChevronDown, Undo2, Palette, Search, Move, Sparkles } from 'lucide-react'
+import { X, Type, MapPin, Clock3, CalendarDays, Smile, Hash, AtSign, MessageCircle, Send, Plus, RotateCcw, Trash2, Music2, ImagePlus, Camera, Pencil, Sticker, Check, ChevronDown, Undo2, Palette, Search, Move, Sparkles, Link2 } from 'lucide-react'
 
 const STICKERS = [
   { type: 'time', label: 'Hora', icon: Clock3 },
@@ -11,6 +11,7 @@ const STICKERS = [
   { type: 'mention', label: 'Mención', icon: AtSign },
   { type: 'question', label: 'Preguntas', icon: MessageCircle },
   { type: 'poll', label: 'Encuesta', icon: Send },
+  { type: 'link', label: 'Enlace', icon: Link2 },
   { type: 'text', label: 'Texto', icon: Type }
 ]
 const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
@@ -349,12 +350,13 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
     if (type === 'mention') value = '@'
     if (type === 'question') value = 'Haceme una pregunta'
     if (type === 'poll') value = '¿Qué preferís?'
+    if (type === 'link') value = 'https://'
     if (type === 'text') value = 'Escribí algo…'
     const item = { id: crypto.randomUUID(), type, value, ...(type === 'poll' ? { options: ['Opción 1', 'Opción 2'] } : {}), x: 50, y: 48, scale: 1, rotation: 0, color, ...(place ? { place } : {}) }
     setStickers(items => [...items, item])
     setActiveId(item.id)
     setDraft(value)
-    if (type === 'text' || type === 'hashtag' || type === 'mention' || type === 'question' || type === 'poll') setPanel('edit')
+    if (type === 'text' || type === 'hashtag' || type === 'mention' || type === 'question' || type === 'poll' || type === 'link') setPanel('edit')
     else setPanel('')
   }
 
@@ -471,6 +473,18 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
       setPublishError(invalidInteractive.type === 'poll' ? 'Completá la pregunta y las dos opciones de la encuesta.' : 'Escribí la pregunta antes de publicar.')
       return
     }
+    const invalidLink = stickers.find(item => {
+      if (item.type !== 'link') return false
+      try { const url = new URL(String(item.value || '').trim()); return url.protocol !== 'https:' || !url.hostname.includes('.') }
+      catch { return true }
+    })
+    if (invalidLink) {
+      setPublishError('Revisá el enlace: debe ser una dirección completa que empiece con https://.')
+      setActiveId(invalidLink.id)
+      setDraft(invalidLink.value || '')
+      setPanel('edit')
+      return
+    }
     const mentionMap = new Map(stickers.flatMap(item => item.mentions || []).map(person => [person.user_id, { user_id: person.user_id, username: person.username }]))
     const payload = { version: 4, caption, publishDestination, music: music ? { ...music, start: Math.max(0, Number(music.start) || 0), duration: Math.min(isVideo ? 60 : 15, Math.max(1, Number(music.duration) || 15)) } : null, ...(isVideo ? { videoStart, videoEnd: Math.min(videoEnd || 60, videoStart + 60) } : {}), mediaTransform, ...(repost ? { repost } : {}), mentions: [...mentionMap.values()], stickers: stickers.map(({ id, type, value, options, x, y, scale, rotation, color, place, mentions }) => ({ id, type, value, ...(Array.isArray(options) ? { options } : {}), x, y, scale, rotation, color, ...(place ? { place } : {}), ...(mentions?.length ? { mentions } : {}) })), drawings: paths }
     try {
@@ -523,7 +537,7 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
         {isVideo && videoDuration > 0 && <div className="zuno-story-video-trim"><strong>Recortar video · máximo 60 segundos</strong><label>Desde {videoStart.toFixed(1)} s</label><input type="range" min="0" max={Math.max(0,Math.min(videoDuration-1,videoEnd-1))} step="0.1" value={videoStart} onChange={event => { const value=Number(event.target.value); setVideoStart(value); setVideoEnd(current => Math.max(value+1,Math.min(current,value+60,videoDuration))) }}/><label>Hasta {videoEnd.toFixed(1)} s</label><input type="range" min={Math.min(videoDuration,videoStart+1)} max={Math.min(videoDuration,videoStart+60)} step="0.1" value={Math.max(videoStart+1,videoEnd)} onChange={event => { const value=Number(event.target.value); setVideoEnd(value); setMusic(current => current ? {...current,duration:Math.min(current.duration||15,value-videoStart)} : current) }}/><small>Duración elegida: {Math.max(0,videoEnd-videoStart).toFixed(1)} s</small></div>}
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
-          {active.type === 'poll' ? <div className="zuno-story-interactive-editor">
+          {active.type === 'link' ? <div className="zuno-story-interactive-editor"><label>Dirección del enlace</label><input type="url" inputMode="url" value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id,{value:event.target.value}) }} placeholder="https://tusitio.com"/><small className="zuno-story-interactive-hint">Se mostrará como una tarjeta tocable en tu historia. Usá una dirección https:// segura.</small></div> : active.type === 'poll' ? <div className="zuno-story-interactive-editor">
             <label>Pregunta de la encuesta</label>
             <input value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id,{value:event.target.value}) }} maxLength={120} placeholder="Escribí tu pregunta"/>
             {(active.options || ['Opción 1','Opción 2']).map((option,index) => <input key={index} value={option} maxLength={40} onChange={event => updateSticker(active.id,{options:(active.options || ['Opción 1','Opción 2']).map((item,i)=>i===index?event.target.value:item)})} placeholder={'Opción '+(index+1)} aria-label={'Opción '+(index+1)}/>)}
@@ -644,6 +658,64 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
       .zuno-story-camera-shutter{width:58px;height:58px;border-radius:50%;background:#fff;display:block}
       .zuno-story-camera>footer>button.recording{background:#dc2626}
       @media(min-width:700px){.zuno-story-composer{height:min(94dvh,900px);border-radius:22px;border:1px solid #ffffff24}.zuno-story-composer-backdrop{background:#000c;padding:18px}.zuno-story-stage-wrap{padding-bottom:8px}}
-    `}</style>
+
+      /* ZUNO Stories: editor inmersivo, responsive y centrado en el contenido */
+      .zuno-story-composer-backdrop{background:rgba(0,0,0,.96);padding:24px;backdrop-filter:blur(18px)}
+      .zuno-story-composer{width:min(100%,1180px);height:min(94dvh,940px);max-height:none;border:1px solid #ffffff1c;border-radius:18px;background:#08090d;box-shadow:0 30px 110px #000b}
+      .zuno-story-start-header{height:66px;padding:0 24px;border-bottom:1px solid #ffffff16}
+      .zuno-story-start-header strong{font-size:16px;letter-spacing:.1px}
+      .zuno-story-start-body{width:min(100%,760px);align-self:center;justify-content:center;gap:28px;padding:32px}
+      .zuno-story-start-preview{min-height:clamp(280px,48vh,510px);border:1px solid #ffffff20;border-radius:18px;background:radial-gradient(ellipse at 50% 0%,#49305c 0,#17141f 45%,#0d0e13 100%);position:relative;overflow:hidden}
+      .zuno-story-start-preview:before{content:"";position:absolute;inset:12px;border:1px solid #ffffff14;border-radius:13px;pointer-events:none}
+      .zuno-story-start-preview svg{color:#f1a5d5;filter:drop-shadow(0 4px 18px #ec489955)}
+      .zuno-story-start-preview strong{font:700 24px Manrope,sans-serif;letter-spacing:-.6px}
+      .zuno-story-start-preview small{font-size:13px;color:#c9c1d1}
+      .zuno-story-source-grid{grid-template-columns:1fr 1fr;gap:14px}
+      .zuno-story-source-grid button{min-height:100px;flex-direction:row;justify-content:flex-start;text-align:left;padding:18px 22px;border-radius:14px;background:#171820;border-color:#ffffff20;transition:background .18s,border-color .18s,transform .18s}
+      .zuno-story-source-grid button:hover{background:#24212d;border-color:#d98acb;transform:translateY(-2px)}
+      .zuno-story-source-grid button svg{width:25px;height:25px;flex:none;color:#f0a2d5}
+      .zuno-story-source-grid button strong{font-size:14px}
+      .zuno-story-source-grid button small{grid-column:2;font-size:11px}
+      .zuno-story-topbar{height:68px;padding:0 20px;border-bottom:1px solid #ffffff12}
+      .zuno-story-top-actions{gap:10px}
+      .zuno-story-top-actions button,.zuno-story-start-header button{width:40px;height:40px;border:1px solid #ffffff12;background:#1a1b22;transition:background .18s,transform .18s}
+      .zuno-story-top-actions button:hover,.zuno-story-start-header button:hover{background:#34303c;transform:translateY(-1px)}
+      .zuno-story-top-actions button.selected{background:#8b3e78;border-color:#d98acb}
+      .zuno-story-stage-wrap{padding:14px 20px 8px;min-height:0}
+      .zuno-story-stage{width:auto;height:100%;max-width:min(100%,520px);aspect-ratio:9/16;border-radius:12px;background:#111}
+      .zuno-story-bottom-controls{padding:14px 22px max(18px,env(safe-area-inset-bottom));border-top:1px solid #ffffff12;background:#0b0c11}
+      .zuno-story-gallery-mini{border-color:#ffffff24;background:#1a1b22}
+      .zuno-story-caption{background:#191a22;border-color:#ffffff20}
+      .zuno-story-publish-actions select{background:#191a22;border-color:#ffffff20}
+      .zuno-story-share{background:linear-gradient(110deg,#f0a2d5,#c68af2);color:#17101b;padding:12px 20px}
+      .zuno-story-bottom-sheet{background:#171820;border:1px solid #ffffff1b;border-bottom:0;box-shadow:0 -20px 70px #000b}
+      .zuno-story-sticker-grid button{background:#22232d;border-color:#ffffff18}
+      .zuno-story-music-sheet{background:#111219}
+      @media(max-width:699px){
+        .zuno-story-composer-backdrop{padding:0;background:#000}
+        .zuno-story-composer{width:100vw;height:100dvh;max-height:none;border:0;border-radius:0}
+        .zuno-story-start-header{height:calc(58px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 16px 0}
+        .zuno-story-start-body{width:100%;padding:18px;gap:18px}
+        .zuno-story-start-preview{min-height:clamp(280px,52dvh,520px);border-radius:16px}
+        .zuno-story-source-grid{gap:10px}
+        .zuno-story-source-grid button{min-height:90px;padding:13px 10px;gap:8px;flex-direction:column;align-items:center;text-align:center}
+        .zuno-story-source-grid button small{font-size:10px}
+        .zuno-story-topbar{height:calc(58px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;gap:6px}
+        .zuno-story-top-actions{gap:5px}
+        .zuno-story-top-actions button{width:34px;height:34px}
+        .zuno-story-top-actions button svg{width:17px;height:17px}
+        .zuno-story-stage-wrap{padding:0 10px 8px}
+        .zuno-story-stage{width:100%;height:100%;max-width:100%;aspect-ratio:auto;border-radius:10px}
+        .zuno-story-bottom-controls{padding:10px 10px max(12px,env(safe-area-inset-bottom));gap:7px}
+        .zuno-story-publish-actions select{max-width:104px;font-size:10px}
+        .zuno-story-share{padding:11px 13px;font-size:12px}
+      }
+      @media(min-width:700px) and (max-height:720px){
+        .zuno-story-composer{height:98dvh}
+        .zuno-story-stage-wrap{padding-top:5px;padding-bottom:5px}
+        .zuno-story-topbar{height:54px}
+        .zuno-story-bottom-controls{padding-top:8px;padding-bottom:8px}
+      }
+\n    `}</style>
   </div>, document.body)
 }
