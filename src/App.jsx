@@ -181,6 +181,10 @@ export default function App() {
   const [view, setView] = useState('profile')
   const [adminSection, setAdminSection] = useState('overview')
   const [adminAuthorized, setAdminAuthorized] = useState(false)
+  const [adminPinVerified, setAdminPinVerified] = useState(false)
+  const [adminPinDraft, setAdminPinDraft] = useState('')
+  const [adminPinError, setAdminPinError] = useState('')
+  const [adminPinBusy, setAdminPinBusy] = useState(false)
   const [adminVerificationComplete, setAdminVerificationComplete] = useState(false)
   const [adminUsers, setAdminUsers] = useState([])
   const [adminUsersLoading, setAdminUsersLoading] = useState(false)
@@ -455,6 +459,27 @@ export default function App() {
     loadAdminUserMedia()
     return () => { active = false }
   }, [view, adminAuthorized, adminSelectedUser?.id])
+
+  useEffect(() => {
+    if (view !== 'admin') {
+      setAdminPinVerified(false)
+      setAdminPinDraft('')
+      setAdminPinError('')
+    }
+  }, [view])
+
+  async function submitAdminPin(event) {
+    event.preventDefault()
+    if (adminPinBusy) return
+    setAdminPinBusy(true); setAdminPinError('')
+    const { data, error } = await supabase.functions.invoke('zuno-admin-pin-verify', { body: { pin: adminPinDraft } })
+    setAdminPinBusy(false)
+    if (error || data?.verified !== true) {
+      setAdminPinError(data?.error || error?.message || 'No se pudo verificar el PIN. Intentá nuevamente.')
+      return
+    }
+    setAdminPinVerified(true); setAdminPinDraft(''); setAdminPinError('')
+  }
 
   useEffect(() => {
     let active = true
@@ -5429,7 +5454,25 @@ export default function App() {
   if (session?.user && view === 'admin' && adminVerificationComplete && !adminAuthorized) {
     return <main className="app-shell"><section className="auth-card" style={{maxWidth:520,margin:'12vh auto',textAlign:'center'}}><ShieldAlert size={30}/><h2>Acceso administrativo no autorizado</h2><p>No pudimos verificar tus permisos en Supabase.</p><button type="button" className="primary-btn" onClick={()=>setView('home')}>Volver a ZUNO</button></section></main>
   }
-  if (session?.user && view === 'admin' && adminAuthorized) {
+  if (session?.user && view === 'admin' && adminVerificationComplete && adminAuthorized && !adminPinVerified) {
+    return (
+      <main className="app-shell">{callOverlay}
+        <section className="auth-card" style={{maxWidth:460,margin:'12vh auto',textAlign:'center'}}>
+          <div className="card-icon"><LockKeyhole size={24}/></div>
+          <h2>Verificación de administración</h2>
+          <p className="card-sub">Ingresá tu PIN para continuar. Se solicita cada vez que entrás al panel.</p>
+          <form onSubmit={submitAdminPin}>
+            <label htmlFor="admin-pin-input">PIN de seguridad</label>
+            <input id="admin-pin-input" type="password" inputMode="numeric" autoComplete="one-time-code" value={adminPinDraft} onChange={event=>setAdminPinDraft(event.target.value.replace(/[^0-9]/g,'').slice(0,12))} placeholder="Ingresá tu PIN" required minLength={4} maxLength={12}/>
+            {adminPinError && <p className="form-error" role="alert">{adminPinError}</p>}
+            <button className="submit-btn" type="submit" disabled={adminPinBusy || adminPinDraft.length<4}>{adminPinBusy?'Verificando…':'Entrar a Administración'}</button>
+          </form>
+          <button type="button" className="logout-btn" style={{marginTop:12}} onClick={()=>setView('home')}>Cancelar y volver a ZUNO</button>
+        </section>
+      </main>
+    )
+  }
+  if (session?.user && view === 'admin' && adminAuthorized && adminPinVerified) {
     const adminSections = [
       {id:'overview',label:'Resumen',icon:LayoutDashboard},
       {id:'users',label:'Usuarios',icon:UserCog},
