@@ -474,7 +474,7 @@ export default function App() {
     }
     verifyAdmin()
     return () => { active = false }
-  }, [session?.user?.id, profile?.id])
+  }, [session?.user?.id, profile?.id, profile?.username])
 
   useEffect(() => {
     let active = true
