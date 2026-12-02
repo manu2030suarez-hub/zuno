@@ -105,3 +105,106 @@ create policy "Participants can read their map encounters"
     auth.uid() in (user_one, user_two)
     and not public.zuno_is_blocked_between(user_one, user_two)
   );
+
+
+-- Apply the same rule to calls, profile taps, favorites and private-album requests.
+-- These tables have independent RLS and must not rely only on conversation/profile visibility.
+
+drop policy if exists "Call participants can view sessions" on public.call_sessions;
+create policy "Call participants can view sessions"
+  on public.call_sessions for select to authenticated
+  using (
+    auth.uid() in (caller_id, callee_id)
+    and not public.zuno_is_blocked_between(caller_id, callee_id)
+  );
+
+drop policy if exists "Conversation members can start calls" on public.call_sessions;
+create policy "Conversation members can start calls"
+  on public.call_sessions for insert to authenticated
+  with check (
+    auth.uid() = caller_id
+    and not public.zuno_is_blocked_between(caller_id, callee_id)
+    and exists (
+      select 1 from public.conversations c
+      where c.id = conversation_id
+        and auth.uid() in (c.member_one, c.member_two)
+        and callee_id in (c.member_one, c.member_two)
+        and callee_id <> auth.uid()
+    )
+  );
+
+drop policy if exists "Call participants can update sessions" on public.call_sessions;
+create policy "Call participants can update sessions"
+  on public.call_sessions for update to authenticated
+  using (
+    auth.uid() in (caller_id, callee_id)
+    and not public.zuno_is_blocked_between(caller_id, callee_id)
+  )
+  with check (
+    auth.uid() in (caller_id, callee_id)
+    and not public.zuno_is_blocked_between(caller_id, callee_id)
+  );
+
+drop policy if exists "Call participants can view ICE signals" on public.call_signals;
+create policy "Call participants can view ICE signals"
+  on public.call_signals for select to authenticated
+  using (exists (
+    select 1 from public.call_sessions s
+    where s.id = call_id
+      and auth.uid() in (s.caller_id, s.callee_id)
+      and not public.zuno_is_blocked_between(s.caller_id, s.callee_id)
+  ));
+
+drop policy if exists "Call participants can send ICE signals" on public.call_signals;
+create policy "Call participants can send ICE signals"
+  on public.call_signals for insert to authenticated
+  with check (
+    sender_id = auth.uid()
+    and exists (
+      select 1 from public.call_sessions s
+      where s.id = call_id
+        and auth.uid() in (s.caller_id, s.callee_id)
+        and not public.zuno_is_blocked_between(s.caller_id, s.callee_id)
+    )
+  );
+
+drop policy if exists "Members can view their private album requests" on public.private_album_access_requests;
+create policy "Members can view their private album requests"
+  on public.private_album_access_requests for select to authenticated
+  using (
+    auth.uid() in (requester_id, owner_id)
+    and not public.zuno_is_blocked_between(requester_id, owner_id)
+  );
+
+drop policy if exists "Users can view their own favorites" on public.profile_favorites;
+create policy "Users can view their own favorites"
+  on public.profile_favorites for select to authenticated
+  using (
+    auth.uid() = user_id
+    and not public.zuno_is_blocked_between(user_id, favorite_user_id)
+  );
+
+drop policy if exists "Users can add their own favorites" on public.profile_favorites;
+create policy "Users can add their own favorites"
+  on public.profile_favorites for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and not public.zuno_is_blocked_between(user_id, favorite_user_id)
+  );
+
+drop policy if exists "Users can view taps they sent" on public.profile_taps;
+create policy "Users can view taps they sent"
+  on public.profile_taps for select to authenticated
+  using (
+    auth.uid() = user_id
+    and not public.zuno_is_blocked_between(user_id, tapped_user_id)
+  );
+
+drop policy if exists "Users can send their own taps" on public.profile_taps;
+create policy "Users can send their own taps"
+  on public.profile_taps for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and auth.uid() <> tapped_user_id
+    and not public.zuno_is_blocked_between(user_id, tapped_user_id)
+  );
