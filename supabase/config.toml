@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.zuno-live-start]
 verify_jwt = false
+
+[functions.zuno-admin-pin-verify]
+verify_jwt = false
