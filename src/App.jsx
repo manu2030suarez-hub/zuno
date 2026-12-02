@@ -1057,6 +1057,15 @@ export default function App() {
   const [storyReshareBusy, setStoryReshareBusy] = useState(false)
   const [storyReshareDraft, setStoryReshareDraft] = useState(null)
   const [storyComposerOpen, setStoryComposerOpen] = useState(false)
+  useEffect(() => {
+    const openReelStoryEditor = event => {
+      if (!event.detail?.file) return
+      setStoryReshareDraft({ file: event.detail.file, repost: event.detail.repost || null })
+      setStoryComposerOpen(true)
+    }
+    window.addEventListener('zuno:share-reel-to-story', openReelStoryEditor)
+    return () => window.removeEventListener('zuno:share-reel-to-story', openReelStoryEditor)
+  }, [])
   const [storyMessage, setStoryMessage] = useState('')
   const [storyStickerResults, setStoryStickerResults] = useState({})
   const [storyStickerDrafts, setStoryStickerDrafts] = useState({})
@@ -1857,6 +1866,8 @@ export default function App() {
     setStoryBusy(true)
     setStoryMessage('')
     let uploadedPath = ''
+    let privateAlbumPath = ''
+    let privateAlbumRowId = ''
     try {
       const ext = (file.name.split('.').pop() || (file.type.startsWith('video/') ? 'mp4' : 'jpg')).toLowerCase()
       uploadedPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext
@@ -1864,10 +1875,12 @@ export default function App() {
       if (uploadError) throw new Error('No se pudo subir el archivo: ' + uploadError.message)
       let storyText = storyCaption || ''
       let storyMetadata = {}
+      let publishToPrivateAlbum = false
       if (storyText.startsWith('zuno_story_v1:')) {
         try {
           const editorPayload = JSON.parse(storyText.slice('zuno_story_v1:'.length))
           storyText = String(editorPayload.caption || '').slice(0, 240)
+          publishToPrivateAlbum = editorPayload.publishDestination === 'story_and_album'
           storyMetadata = {
             version: 3,
             music: editorPayload.music || null,
@@ -1879,6 +1892,18 @@ export default function App() {
         } catch {
           throw new Error('No se pudo preparar el diseño de la historia. Volvé a intentarlo.')
         }
+      }
+      if (publishToPrivateAlbum) {
+        if (!file.type.startsWith('image/')) throw new Error('El álbum privado admite fotos, no videos. Elegí «Solo historia» para publicar este video.')
+        const { count, error: countError } = await supabase.from('private_album_photos').select('id', { count: 'exact', head: true }).eq('owner_id', session.user.id)
+        if (countError) throw new Error('No pudimos comprobar el espacio del álbum privado: ' + countError.message)
+        if ((count || 0) >= 20) throw new Error('Tu álbum privado ya tiene 20 fotos. Eliminá alguna antes de agregar otra.')
+        privateAlbumPath = session.user.id + '/' + crypto.randomUUID() + '.' + ext
+        const { error: albumUploadError } = await supabase.storage.from('zuno-private-albums').upload(privateAlbumPath, file, { contentType: file.type, upsert: false })
+        if (albumUploadError) throw new Error('La foto no pudo guardarse en el álbum privado: ' + albumUploadError.message)
+        const { data: albumRow, error: albumInsertError } = await supabase.from('private_album_photos').insert({ owner_id: session.user.id, storage_path: privateAlbumPath, sort_order: count || 0 }).select('id').single()
+        if (albumInsertError) throw new Error('No se pudo registrar la foto en el álbum privado: ' + albumInsertError.message)
+        privateAlbumRowId = albumRow.id
       }
       const { error: insertError } = await supabase.from('stories').insert({
         user_id: session.user.id,
@@ -1893,10 +1918,17 @@ export default function App() {
         uploadedPath = ''
         throw new Error('El archivo se subió, pero no se pudo crear la historia: ' + insertError.message)
       }
-      setStoryMessage('¡Tu historia se publicó! Estará disponible durante 24 horas.')
+      if (publishToPrivateAlbum) {
+        const { data: signedAlbumPhoto } = await supabase.storage.from('zuno-private-albums').createSignedUrl(privateAlbumPath, 60)
+        setPrivateAlbumPhotos(current => [...current, { id: privateAlbumRowId, owner_id: session.user.id, storage_path: privateAlbumPath, sort_order: current.length, url: signedAlbumPhoto?.signedUrl || '' }])
+      }
+      setStoryMessage(publishToPrivateAlbum ? '¡Tu historia se publicó y la foto también se guardó en tu álbum privado!' : '¡Tu historia se publicó! Estará disponible durante 24 horas.')
       setStoryComposerOpen(false)
+      setStoryReshareDraft(null)
       return { ok: true }
     } catch (error) {
+      if (privateAlbumRowId) { try { await supabase.from('private_album_photos').delete().eq('id', privateAlbumRowId).eq('owner_id', session.user.id) } catch {} }
+      if (privateAlbumPath) { try { await supabase.storage.from('zuno-private-albums').remove([privateAlbumPath]) } catch {} }
       if (uploadedPath) {
         try { await supabase.storage.from('zuno-stories').remove([uploadedPath]) } catch {}
       }
