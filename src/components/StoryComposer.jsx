@@ -527,7 +527,7 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
           </div>
         </div>
         <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
-        <input ref={overlayInputRef} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={event=>{addImageOverlay(event.target.files?.[0]);event.target.value=''}}/>
+
         {cameraOpen && <div className="zuno-story-camera-backdrop"><section className="zuno-story-camera" role="dialog" aria-modal="true" aria-label="Cámara de historia"><header><button type="button" onClick={stopCamera} aria-label="Cerrar cámara"><X/></button><strong>Cámara de historia</strong><button type="button" onClick={switchCamera} disabled={!cameraReady || cameraRecording} aria-label="Cambiar cámara"><RotateCcw/></button></header><div className="zuno-story-camera-preview" onTouchStart={event => { const touch=event.touches[0]; cameraSwipeRef.current=touch?{x:touch.clientX,y:touch.clientY}:null }} onTouchEnd={event => { const start=cameraSwipeRef.current; cameraSwipeRef.current=null; const touch=event.changedTouches?.[0]; if(!start||!touch)return; const dx=touch.clientX-start.x,dy=touch.clientY-start.y; if(dy < -75 && Math.abs(dx) < Math.max(65,Math.abs(dy)*0.65)){ stopCamera(); inputRef.current?.click(); return } if(dx < -75 && Math.abs(dy) < Math.max(65,Math.abs(dx)*0.65)){ stopCamera(); onOpenDiscover?.() } }}><video ref={cameraVideoRef} autoPlay muted playsInline/><span className="zuno-story-camera-status">{cameraRecording ? '● Grabando video…' : cameraReady ? 'Cámara lista' : 'Iniciando cámara…'}</span></div><footer><button type="button" onClick={capturePhoto} disabled={!cameraReady || cameraRecording} aria-label="Tomar foto"><span className="zuno-story-camera-shutter"/></button><button type="button" className={cameraRecording ? 'recording' : ''} onClick={toggleRecording} disabled={!cameraReady} aria-label={cameraRecording ? 'Detener grabación' : 'Grabar video'}>{cameraRecording ? 'Detener' : 'Grabar video'}</button></footer></section></div>}
       </> : <>
         <header className="zuno-story-topbar">
@@ -603,6 +603,7 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
         </div>
         {publishError && <p className="zuno-story-publish-error" role="alert">{publishError}</p>}
         {locationError && <p className="zuno-story-error">{locationError}</p>}
+        <input ref={overlayInputRef} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={event=>{addImageOverlay(event.target.files?.[0]);event.target.value=''}}/>
         <input ref={inputRef} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
       </>}
     </section>
