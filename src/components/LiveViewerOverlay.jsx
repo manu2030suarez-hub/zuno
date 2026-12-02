@@ -368,6 +368,7 @@ export default function LiveViewerOverlay({ stream, session, mediaRef, localVide
     </div>)}
     <div className="zuno-live-vignette"/>
     <header className="zuno-live-top">
+      <span className="zuno-18plus-badge zuno-live-age-badge">18+</span>
       <div className="zuno-live-host-pill">
         <span className="zuno-live-avatar">{host.avatar_url ? <img src={host.avatar_url} alt=""/> : hostName.slice(0,1).toUpperCase()}</span>
         <span><strong>{hostName}</strong><small>{stream.title || 'Transmitiendo en ZUNO'}</small></span>
