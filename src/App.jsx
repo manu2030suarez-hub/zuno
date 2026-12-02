@@ -459,8 +459,9 @@ export default function App() {
   useEffect(() => {
     let active = true
     async function verifyAdmin() {
-      if (!session?.user?.id || !profile?.id) {
-        if (active) { setAdminAuthorized(false); setAdminVerificationComplete(false) }
+      const isPrimaryAdmin = String(profile?.username || '').trim().toLowerCase() === 'manu.german'
+      if (!session?.user?.id || !profile?.id || !isPrimaryAdmin) {
+        if (active) { setAdminAuthorized(false); setAdminVerificationComplete(Boolean(profile?.id)) }
         return
       }
       setAdminVerificationComplete(false)
@@ -5719,6 +5720,7 @@ export default function App() {
 <button type="button" className="discovery-top-notifications discovery-top-profile" onClick={()=>setShowProfileMenu(value=>!value)} aria-label="Abrir opciones de cuenta" aria-expanded={showProfileMenu}><UserRound size={18}/></button>
 {showProfileMenu && <div className="discovery-profile-menu" style={{position:'absolute',right:0,top:'calc(100% + 9px)',zIndex:120,display:'flex',flexDirection:'column',gap:5,minWidth:174,padding:8,border:'1px solid #ffffff24',borderRadius:13,background:'#17131f',boxShadow:'0 12px 32px #0009'}}>
 <button type="button" className="logout-btn" style={{justifyContent:'flex-start',width:'100%'}} onClick={()=>{setShowProfileMenu(false);setView('profile')}}><Pencil size={15}/> Editar perfil</button>
+{adminAuthorized && String(profile?.username || '').trim().toLowerCase() === 'manu.german' && <button type="button" className="logout-btn" style={{justifyContent:'flex-start',width:'100%'}} onClick={()=>{setShowProfileMenu(false);setView('admin')}}><ShieldCheck size={15}/> Administración</button>}
 <button type="button" className="logout-btn" style={{justifyContent:'flex-start',width:'100%'}} onClick={()=>{setShowProfileMenu(false);logout()}}><LogOut size={15}/> Cerrar sesión</button>
 </div>}
 </div><button type="button" className="discovery-top-refresh" onClick={()=>setPeopleRefresh(value=>value+1)} disabled={peopleLoading} aria-label="Actualizar perfiles"><RefreshCw size={16} className={peopleLoading?"discovery-refresh-icon":""}/> <span>Actualizar</span></button></>}</div></header>
