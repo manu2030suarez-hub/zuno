@@ -4993,7 +4993,8 @@ export default function App() {
     }
     const availableOtherProfiles = discoveryPeople.some(person=>person.id===selectedProfile.id)
       ? discoveryPeople
-      : people.filter(person=>!blockedIds.has(person.id)&&!hiddenProfileIds.includes(person.id))    const filteredNavigationPeople = [ownNavigationProfile,...availableOtherProfiles.filter(person=>person.id!==session.user.id)]
+      : people.filter(person=>!blockedIds.has(person.id)&&!hiddenProfileIds.includes(person.id))
+    const filteredNavigationPeople = [ownNavigationProfile,...availableOtherProfiles.filter(person=>person.id!==session.user.id)]
     return (
       <main className="app-shell profile-detail-shell">{callOverlay}
         <section className="member-detail profile-detail-screen">
