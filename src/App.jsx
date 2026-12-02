@@ -1680,7 +1680,7 @@ export default function App() {
     setProfileLoading(true)
     setProfileLoadError('')
     let active = true
-    supabase.from('profiles').select('display_name, username, username_changed_at, bio, avatar_url, zuno_verified, city, region, interests, looking_for, preferred_age_min, preferred_age_max, preferred_distance_km, show_online, show_distance, show_age, show_location, location_terms_accepted').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('display_name, username, username_changed_at, username_first_changed_at, bio, avatar_url, zuno_verified, city, region, interests, looking_for, preferred_age_min, preferred_age_max, preferred_distance_km, show_online, show_distance, show_age, show_location, location_terms_accepted').eq('id', session.user.id).maybeSingle()
       .then(async ({ data, error: profileError }) => {
         if (!active) return
         if (profileError) { setProfileLoadError(profileError.message); setProfileLoading(false); return }
@@ -4504,7 +4504,7 @@ export default function App() {
     const nextAllowedAt = changedAt + 30 * 24 * 60 * 60 * 1000
     if (changedAt && Date.now() < nextAllowedAt) { setError('Vas a poder cambiar tu nombre de usuario nuevamente el ' + new Date(nextAllowedAt).toLocaleDateString('es-UY') + '.'); return }
     setBusy(true); setError(''); setMessage('')
-    const { data, error: changeError } = await supabase.from('profiles').update({ username: normalized }).eq('id', session.user.id).select('username,username_changed_at').single()
+    const { data, error: changeError } = await supabase.from('profiles').update({ username: normalized }).eq('id', session.user.id).select('username,username_changed_at,username_first_changed_at').single()
     setBusy(false)
     if (changeError) { setError(changeError.code === '23505' ? 'Ese nombre de usuario ya está ocupado. Probá con otro.' : changeError.message); return }
     setUsername(data.username); setUsernameChangeDraft(data.username)
@@ -5705,7 +5705,7 @@ export default function App() {
       <section className="account-layout"><div className="auth-card profile-card"><div className="card-icon"><Settings size={21}/></div><h2>Ajustes de cuenta</h2><p className="card-sub">Administrá tu nombre de usuario.</p>
         <div className="profile-section"><h3><AtSign size={17}/> Tu nombre de usuario</h3><p className="field-hint">Actual: <strong>@{profile?.username || username || 'pendiente'}</strong></p>
           <form onSubmit={saveUsernameChange}><label htmlFor="usernameChangeDraft">Nuevo nombre de usuario</label><input id="usernameChangeDraft" value={usernameChangeDraft} onChange={event=>setUsernameChangeDraft(event.target.value.replace(/[^a-zA-Z0-9_.]/g,'').slice(0,24))} minLength={3} maxLength={24} placeholder="ej. manu_uy" required/><p className="field-hint">3 a 24 caracteres. Letras, números, puntos y guion bajo. Podés cambiarlo una vez cada 30 días.</p>
-            {profile?.username_changed_at && Date.now() < new Date(profile.username_changed_at).getTime() + 30 * 24 * 60 * 60 * 1000 && <p className="field-hint">Próximo cambio disponible: {new Date(new Date(profile.username_changed_at).getTime() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-UY')}.</p>}
+            {profile?.username_first_changed_at && Date.now() < new Date(profile.username_changed_at).getTime() + 30 * 24 * 60 * 60 * 1000 && <p className="field-hint">Próximo cambio disponible: {new Date(new Date(profile.username_changed_at).getTime() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-UY')}.</p>}
             {error && <p className="form-error">{error}</p>}{message && <p className="form-success">{message}</p>}
             <button className="submit-btn" type="submit" disabled={busy || usernameChangeDraft.trim().toLowerCase() === (profile?.username || username || '').toLowerCase()}>{busy ? 'Guardando…' : 'Guardar nombre de usuario'}</button>
           </form>
