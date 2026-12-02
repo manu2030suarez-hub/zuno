@@ -14,7 +14,6 @@ const STICKERS = [
   { type: 'link', label: 'Enlace', icon: Link2 },
   { type: 'text', label: 'Texto', icon: Type }
 ]
-const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
 const COLORS = ['#ffffff','#111827','#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899']
 
 export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSearchUsers, initialDraft = null, openCameraOnStart = false, busy = false }) {
@@ -524,10 +523,10 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
           </div>
         </header>
         <div className="zuno-story-stage-wrap">
-          <div className="zuno-story-stage" ref={stageRef} onPointerDown={startDraw} onPointerMove={pointerMove} onPointerUp={finishPointer} onPointerCancel={finishPointer}
+          <div className="zuno-story-stage" ref={stageRef} onClick={event => { if (drawMode || event.target.closest(".zuno-story-sticker,.zuno-story-music-chip,button,input,textarea,select,a")) return; const rect=stageRef.current?.getBoundingClientRect(); if (!rect) return; const item={id:crypto.randomUUID(),type:"text",value:"",x:Math.max(5,Math.min(95,((event.clientX-rect.left)/rect.width)*100)),y:Math.max(5,Math.min(95,((event.clientY-rect.top)/rect.height)*100)),scale:1,rotation:0,color}; setStickers(items=>[...items,item]); setActiveId(item.id); setDraft(""); setPanel("edit") }} onPointerDown={startDraw} onPointerMove={pointerMove} onPointerUp={finishPointer} onPointerCancel={finishPointer}
             onTouchStart={event => { touchStart.current = event.touches[0].clientY }}
             onTouchEnd={event => { if (touchStart.current != null && touchStart.current - event.changedTouches[0].clientY > 45) setPanel('stickers'); touchStart.current = null }} style={{ touchAction: drawMode ? 'none' : 'pan-y' }}>
-            {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline onLoadedMetadata={event => { const duration = event.currentTarget.duration || 0; setVideoDuration(duration); setVideoStart(0); setVideoEnd(Math.min(duration, 60)); }} style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)`, touchAction:'none' }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia" style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)`, touchAction:'none' }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/>}
+            {isVideo ? <video src={preview} className="zuno-story-media" controls playsInline onLoadedMetadata={event => { const duration = event.currentTarget.duration || 0; setVideoDuration(duration); setVideoStart(0); setVideoEnd(Math.min(duration, 60)); }} style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)`, touchAction:'none', objectFit:'contain', background:'#000' }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/> : <img src={preview} className="zuno-story-media" alt="Vista previa de historia" style={{ transform: `translate(${mediaTransform.x}px, ${mediaTransform.y}px) scale(${mediaTransform.scale}) rotate(${mediaTransform.rotation}deg)`, touchAction:'none' }} onPointerDown={mediaPointerDown} onPointerMove={mediaPointerMove} onPointerUp={mediaPointerUp} onPointerCancel={mediaPointerUp}/>}
             <canvas ref={canvasRef} className="zuno-story-drawing" style={{ pointerEvents: drawMode ? 'auto' : 'none' }}/>
             {stickers.map(item => <button type="button" key={item.id} className={'zuno-story-sticker'+(activeId === item.id ? ' active' : '')+(['question','poll'].includes(item.type) ? ' story-interactive-sticker zuno-story-sticker-interactive story-editor-'+item.type : '')} style={{ left: item.x+'%', top: item.y+'%', color: item.color, transform: 'translate(-50%,-50%) scale('+item.scale+') rotate('+item.rotation+'deg)' }} onPointerDown={event => pointerDown(event, item)} onClick={() => { setActiveId(item.id); setDraft(item.value); setPanel('edit') }}>{item.type === 'question' ? <><strong className="story-interactive-prompt">{item.value}</strong><div className="story-question-answer story-editor-question-preview"><span>Escribí tu respuesta…</span><b>Enviar</b></div></> : item.type === 'poll' ? <><strong className="story-interactive-prompt">{item.value}</strong><div className="story-poll-options story-editor-poll-preview">{(item.options || ['Opción 1','Opción 2']).map((option,index) => <span key={index}><b>{option}</b></span>)}</div></> : item.value}</button>)}
             {!stickers.length && !drawMode && <div className="zuno-story-stage-hint" onClick={() => setPanel('stickers')}>Deslizá hacia arriba para agregar stickers ↑</div>}
@@ -541,7 +540,7 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
             <label>Pregunta de la encuesta</label>
             <input value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id,{value:event.target.value}) }} maxLength={120} placeholder="Escribí tu pregunta"/>
             {(active.options || ['Opción 1','Opción 2']).map((option,index) => <input key={index} value={option} maxLength={40} onChange={event => updateSticker(active.id,{options:(active.options || ['Opción 1','Opción 2']).map((item,i)=>i===index?event.target.value:item)})} placeholder={'Opción '+(index+1)} aria-label={'Opción '+(index+1)}/>)}
-          </div> : <input value={draft} disabled={active.type === 'location'} onChange={event => { const value = event.target.value; const validNames = [...value.matchAll(/@([a-zA-Z0-9._]{1,30})/g)].map(match => match[1].toLowerCase()); setDraft(value); updateSticker(active.id, { value, mentions: (active.mentions || []).filter(person => validNames.includes(String(person.username).toLowerCase())) }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : active.type === 'question' ? 'Escribí qué querés preguntar' : 'Escribí @ para mencionar a alguien'}/>}
+          </div> : <input autoFocus={active.type === 'text'} value={draft} disabled={active.type === 'location'} onChange={event => { const value = event.target.value; const validNames = [...value.matchAll(/@([a-zA-Z0-9._]{1,30})/g)].map(match => match[1].toLowerCase()); setDraft(value); updateSticker(active.id, { value, mentions: (active.mentions || []).filter(person => validNames.includes(String(person.username).toLowerCase())) }) }} aria-label="Editar sticker" placeholder={active.type === 'location' ? 'Lugar seleccionado' : active.type === 'question' ? 'Escribí qué querés preguntar' : 'Escribí @ para mencionar a alguien'}/>}
           {active.type === 'question' && <small className="zuno-story-interactive-hint">Tus seguidores podrán responder directamente desde esta historia.</small>}
           {(mentionLoading || mentionResults.length > 0) && <div className="zuno-story-mention-suggestions">{mentionLoading && <small>Buscando personas…</small>}{mentionResults.map(person => <button type="button" key={person.id} onClick={() => chooseMention(person)}><span className="zuno-story-mention-avatar">{person.avatar_url ? <img src={person.avatar_url} alt=""/> : (person.display_name || person.username || '?').slice(0,1).toUpperCase()}</span><span><strong>{person.display_name || person.username}</strong><small>@{person.username}</small></span></button>)}</div>}
           <div className="zuno-story-edit-controls">
@@ -555,7 +554,7 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
         {panel === 'stickers' && <div className="zuno-story-bottom-sheet">
           <div className="zuno-story-sheet-head"><span/><strong>Stickers</strong><button onClick={() => setPanel('')}><X size={18}/></button></div>
           <div className="zuno-story-sticker-grid">{STICKERS.map(item => { const Icon=item.icon; return <button type="button" key={item.type} onClick={() => addSticker(item.type)}><Icon/><span>{item.label}</span></button> })}</div>
-          <div className="zuno-story-emoji-row">{EMOJIS.map(emoji => <button key={emoji} onClick={() => { addSticker('emoji',emoji); setPanel('') }}>{emoji}</button>)}</div>
+          
         </div>}
         {panel === 'location' && <div className="zuno-story-bottom-sheet zuno-story-location-sheet">
           <div className="zuno-story-sheet-head"><span/><strong>Agregar ubicación</strong><button type="button" onClick={() => setPanel('stickers')} aria-label="Cerrar ubicaciones"><X size={18}/></button></div>
@@ -716,6 +715,15 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
         .zuno-story-topbar{height:54px}
         .zuno-story-bottom-controls{padding-top:8px;padding-bottom:8px}
       }
-\n    `}</style>
+\n
+      /* Ajustes de interacción y encuadre de historias */
+      .zuno-story-stage{isolation:isolate}
+      .zuno-story-media{max-width:100%;max-height:100%}
+      .zuno-story-media:is(video){object-fit:contain!important;background:#000}
+      @media(max-width:699px){
+        .zuno-story-stage-wrap{justify-content:center;align-items:center}
+        .zuno-story-stage{width:auto;height:100%;max-width:100%;aspect-ratio:9/16;flex:0 1 auto}
+      }
+    `}</style>
   </div>, document.body)
 }
