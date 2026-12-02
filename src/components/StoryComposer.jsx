@@ -304,7 +304,6 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
   }, [panel, locationQuery, locationCoordinates])
 
   useEffect(() => {
-  useEffect(() => {
     if (!activeId || mentionQuery == null || !mentionSearchRef.current) { setMentionResults([]); setMentionLoading(false); return }
     let active = true
     const timer = window.setTimeout(async () => {
