@@ -2800,7 +2800,7 @@ export default function App() {
         if (!discoveryIds.length) discoveryIds = []
       }
       let ageByUser = {}
-      let profileQuery=supabase.from('profiles').select('id, display_name, username, bio, avatar_url, zuno_verified, interests, looking_for, show_location, show_online, show_distance, last_seen_at, created_at').neq('id', session.user.id).order('created_at', { ascending: false }).limit(100)
+      let profileQuery=supabase.from('profiles').select('id, display_name, username, bio, avatar_url, zuno_verified, interests, looking_for, show_location, show_online, show_distance, created_at').neq('id', session.user.id).order('created_at', { ascending: false }).limit(100)
       if (discoveryIds) profileQuery=profileQuery.in('id',discoveryIds)
       const { data, error: listError } = await profileQuery
       if (!active) return
@@ -2813,12 +2813,14 @@ export default function App() {
         const ids = profiles.map(person => person.id)
         let locationByUser = {}
         if (ids.length) {
-          const [{ data: ageRows, error: ageError }, { data: locationRows, error: locationError }] = await Promise.all([
+          const [{ data: ageRows, error: ageError }, { data: locationRows, error: locationError }, { data: activityRows, error: activityError }] = await Promise.all([
             supabase.rpc('get_discovery_profile_ages', { p_user_ids: ids }),
-            supabase.rpc('get_profile_locations', { p_user_ids: ids })
+            supabase.rpc('get_profile_locations', { p_user_ids: ids }),
+            supabase.rpc('get_discovery_activity_status', { p_user_ids: ids })
           ])
           if (!ageError) ageByUser = (ageRows || []).reduce((acc, row) => { acc[row.user_id] = row.age_years; return acc }, {})
           if (!locationError) locationByUser = (locationRows || []).reduce((acc, row) => { acc[row.user_id] = row; return acc }, {})
+          if (!activityError) activityStatusByUser = (activityRows || []).reduce((acc, row) => { acc[row.user_id] = row.activity_status; return acc }, {})
         }
         let photosByUser = {}
         if (ids.length) {
@@ -2847,7 +2849,7 @@ export default function App() {
           age: ageByUser[person.id] ?? null,
           approximateDistanceKm:distanceByUser[person.id] ?? null,
           onlineRecently:onlineRecentlyByUser[person.id]===true,
-          activityStatus:person.show_online ? (person.last_seen_at ? (Date.now() - new Date(person.last_seen_at).getTime() <= 5*60*1000 ? 'active' : Date.now() - new Date(person.last_seen_at).getTime() <= 24*60*60*1000 ? 'recent' : 'offline') : activityStatusByUser[person.id] || 'offline') : null,
+          activityStatus:person.show_online ? (activityStatusByUser[person.id] || 'offline') : null,
           photos: photosByUser[person.id] || [],
           visibleCity: [locationByUser[person.id]?.city, locationByUser[person.id]?.region].filter(Boolean).join(', ')
         }))
