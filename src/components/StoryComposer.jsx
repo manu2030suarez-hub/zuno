@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Type, MapPin, Clock3, CalendarDays, Smile, Hash, AtSign, MessageCircle, Send, Plus, RotateCcw, Trash2, Music2, ImagePlus, Camera, Pencil, Sticker, Check, ChevronDown, Undo2, Palette, Search, Move, Sparkles } from 'lucide-react'
+import { X, Type, MapPin, Clock3, CalendarDays, Smile, Hash, AtSign, MessageCircle, Send, Plus, RotateCcw, Trash2, Music2, ImagePlus, Camera, Pencil, Sticker, Check, ChevronDown, Undo2, Palette, Search, Move, Sparkles, Link2 } from 'lucide-react'
 
 const STICKERS = [
   { type: 'time', label: 'Hora', icon: Clock3 },
@@ -11,6 +11,7 @@ const STICKERS = [
   { type: 'mention', label: 'Mención', icon: AtSign },
   { type: 'question', label: 'Preguntas', icon: MessageCircle },
   { type: 'poll', label: 'Encuesta', icon: Send },
+  { type: 'link', label: 'Enlace', icon: Link2 },
   { type: 'text', label: 'Texto', icon: Type }
 ]
 const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
@@ -349,12 +350,13 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
     if (type === 'mention') value = '@'
     if (type === 'question') value = 'Haceme una pregunta'
     if (type === 'poll') value = '¿Qué preferís?'
+    if (type === 'link') value = 'https://'
     if (type === 'text') value = 'Escribí algo…'
     const item = { id: crypto.randomUUID(), type, value, ...(type === 'poll' ? { options: ['Opción 1', 'Opción 2'] } : {}), x: 50, y: 48, scale: 1, rotation: 0, color, ...(place ? { place } : {}) }
     setStickers(items => [...items, item])
     setActiveId(item.id)
     setDraft(value)
-    if (type === 'text' || type === 'hashtag' || type === 'mention' || type === 'question' || type === 'poll') setPanel('edit')
+    if (type === 'text' || type === 'hashtag' || type === 'mention' || type === 'question' || type === 'poll' || type === 'link') setPanel('edit')
     else setPanel('')
   }
 
@@ -523,7 +525,7 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
         {isVideo && videoDuration > 0 && <div className="zuno-story-video-trim"><strong>Recortar video · máximo 60 segundos</strong><label>Desde {videoStart.toFixed(1)} s</label><input type="range" min="0" max={Math.max(0,Math.min(videoDuration-1,videoEnd-1))} step="0.1" value={videoStart} onChange={event => { const value=Number(event.target.value); setVideoStart(value); setVideoEnd(current => Math.max(value+1,Math.min(current,value+60,videoDuration))) }}/><label>Hasta {videoEnd.toFixed(1)} s</label><input type="range" min={Math.min(videoDuration,videoStart+1)} max={Math.min(videoDuration,videoStart+60)} step="0.1" value={Math.max(videoStart+1,videoEnd)} onChange={event => { const value=Number(event.target.value); setVideoEnd(value); setMusic(current => current ? {...current,duration:Math.min(current.duration||15,value-videoStart)} : current) }}/><small>Duración elegida: {Math.max(0,videoEnd-videoStart).toFixed(1)} s</small></div>}
         {drawMode && <div className="zuno-story-draw-tools"><span>Dibujar</span>{COLORS.map(c => <button key={c} aria-label={'Color '+c} className={brushColor===c?'active':''} style={{background:c}} onClick={() => setBrushColor(c)}/>)}<input aria-label="Grosor del trazo" type="range" min="2" max="18" value={brushSize} onChange={e => setBrushSize(Number(e.target.value))}/><button onClick={() => setPaths(p => p.slice(0,-1))}><Undo2 size={17}/></button></div>}
         {active && panel === 'edit' && <div className="zuno-story-edit-tools">
-          {active.type === 'poll' ? <div className="zuno-story-interactive-editor">
+          {active.type === 'link' ? <div className="zuno-story-interactive-editor"><label>Dirección del enlace</label><input type="url" inputMode="url" value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id,{value:event.target.value}) }} placeholder="https://tusitio.com"/><small className="zuno-story-interactive-hint">Se mostrará como una tarjeta tocable en tu historia. Usá una dirección https:// segura.</small></div> : active.type === 'poll' ? <div className="zuno-story-interactive-editor">
             <label>Pregunta de la encuesta</label>
             <input value={draft} onChange={event => { setDraft(event.target.value); updateSticker(active.id,{value:event.target.value}) }} maxLength={120} placeholder="Escribí tu pregunta"/>
             {(active.options || ['Opción 1','Opción 2']).map((option,index) => <input key={index} value={option} maxLength={40} onChange={event => updateSticker(active.id,{options:(active.options || ['Opción 1','Opción 2']).map((item,i)=>i===index?event.target.value:item)})} placeholder={'Opción '+(index+1)} aria-label={'Opción '+(index+1)}/>)}
