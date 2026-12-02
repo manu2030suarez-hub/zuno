@@ -1761,7 +1761,7 @@ export default function App() {
     setProfileLoading(true)
     setProfileLoadError('')
     let active = true
-    supabase.from('profiles').select('display_name, username, username_changed_at, username_first_changed_at, bio, avatar_url, zuno_verified, city, region, interests, looking_for, preferred_age_min, preferred_age_max, preferred_distance_km, show_online, show_distance, show_age, show_location, location_terms_accepted').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('display_name, username, username_changed_at, username_first_changed_at, bio, avatar_url, zuno_verified, interests, looking_for, preferred_age_min, preferred_age_max, preferred_distance_km, show_online, show_distance, show_age, show_location, location_terms_accepted').eq('id', session.user.id).maybeSingle()
       .then(async ({ data, error: profileError }) => {
         if (!active) return
         if (profileError) { setProfileLoadError(profileError.message); setProfileLoading(false); return }
@@ -1780,7 +1780,11 @@ export default function App() {
           setDistanceKm(String(data.preferred_distance_km || 50))
           setPrivacy({show_online:data.show_online ?? true,show_distance:data.show_distance ?? true,show_age:data.show_age ?? true,show_location:data.show_location ?? true})
           setLocationTermsAccepted(Boolean(data.location_terms_accepted))
-          const [privateResult, photoResult] = await Promise.all([supabase.from('private_profiles').select('birth_date').eq('user_id', session.user.id).maybeSingle(),supabase.from('profile_photos').select('id,storage_path,sort_order').eq('user_id', session.user.id).order('sort_order')])
+          const [privateResult, photoResult, ownLocationResult] = await Promise.all([supabase.from('private_profiles').select('birth_date').eq('user_id', session.user.id).maybeSingle(),supabase.from('profile_photos').select('id,storage_path,sort_order').eq('user_id', session.user.id).order('sort_order'),supabase.rpc('get_profile_locations',{p_user_ids:[session.user.id]})])
+          const ownLocation = ownLocationResult.data?.[0] || {}
+          setCity(ownLocation.city || '')
+          setRegion(ownLocation.region || '')
+          setProfile(current => ({ ...(current || data), city: ownLocation.city || '', region: ownLocation.region || '' }))
           if (!privateResult.error) setBirthDate(privateResult.data?.birth_date || '')
           if (!photoResult.error) { const signed = await Promise.all((photoResult.data || []).map(async p => ({...p,url:await getCachedProfilePhotoUrl(p.storage_path,session.user.id)}))); const publicPhotos=signed.filter(p=>p.url); setPhotos(publicPhotos); setProfile(current => ({ ...(current || data), photos: publicPhotos })) }
           // A saved profile must never send the user through first-time setup again.
@@ -2796,7 +2800,7 @@ export default function App() {
         if (!discoveryIds.length) discoveryIds = []
       }
       let ageByUser = {}
-      let profileQuery=supabase.from('profiles').select('id, display_name, username, bio, avatar_url, zuno_verified, city, region, interests, looking_for, show_location, show_online, show_distance, last_seen_at, created_at').neq('id', session.user.id).order('created_at', { ascending: false }).limit(100)
+      let profileQuery=supabase.from('profiles').select('id, display_name, username, bio, avatar_url, zuno_verified, interests, looking_for, show_location, show_online, show_distance, created_at').neq('id', session.user.id).order('created_at', { ascending: false }).limit(100)
       if (discoveryIds) profileQuery=profileQuery.in('id',discoveryIds)
       const { data, error: listError } = await profileQuery
       if (!active) return
@@ -2807,9 +2811,16 @@ export default function App() {
         }
         const profiles = data || []
         const ids = profiles.map(person => person.id)
+        let locationByUser = {}
         if (ids.length) {
-          const { data: ageRows, error: ageError } = await supabase.rpc('get_discovery_profile_ages', { p_user_ids: ids })
+          const [{ data: ageRows, error: ageError }, { data: locationRows, error: locationError }, { data: activityRows, error: activityError }] = await Promise.all([
+            supabase.rpc('get_discovery_profile_ages', { p_user_ids: ids }),
+            supabase.rpc('get_profile_locations', { p_user_ids: ids }),
+            supabase.rpc('get_discovery_activity_status', { p_user_ids: ids })
+          ])
           if (!ageError) ageByUser = (ageRows || []).reduce((acc, row) => { acc[row.user_id] = row.age_years; return acc }, {})
+          if (!locationError) locationByUser = (locationRows || []).reduce((acc, row) => { acc[row.user_id] = row; return acc }, {})
+          if (!activityError) activityStatusByUser = (activityRows || []).reduce((acc, row) => { acc[row.user_id] = row.activity_status; return acc }, {})
         }
         let photosByUser = {}
         if (ids.length) {
@@ -2838,9 +2849,9 @@ export default function App() {
           age: ageByUser[person.id] ?? null,
           approximateDistanceKm:distanceByUser[person.id] ?? null,
           onlineRecently:onlineRecentlyByUser[person.id]===true,
-          activityStatus:person.show_online ? (person.last_seen_at ? (Date.now() - new Date(person.last_seen_at).getTime() <= 5*60*1000 ? 'active' : Date.now() - new Date(person.last_seen_at).getTime() <= 24*60*60*1000 ? 'recent' : 'offline') : activityStatusByUser[person.id] || 'offline') : null,
+          activityStatus:person.show_online ? (activityStatusByUser[person.id] || 'offline') : null,
           photos: photosByUser[person.id] || [],
-          visibleCity: person.show_location ? [person.city, person.region].filter(Boolean).join(', ') : ''
+          visibleCity: [locationByUser[person.id]?.city, locationByUser[person.id]?.region].filter(Boolean).join(', ')
         }))
         let botProfiles = []
         if (view === 'home' || view === 'favorites') {
@@ -4597,11 +4608,11 @@ export default function App() {
     if (!birthDate || Math.floor((Date.now()-new Date(birthDate+'T00:00:00').getTime())/31557600000)<18) { setBusy(false); setError('Ingresá una fecha válida: ZUNO es exclusivo para mayores de 18 años.'); return }
     if (Number(ageMin)>Number(ageMax)) { setBusy(false); setError('La edad mínima no puede superar la máxima.'); return }
     const payload = {id:session.user.id,display_name:displayName.trim(),bio:bio.trim(),city:city.trim()||null,region:region.trim()||null,interests,looking_for:lookingFor,preferred_age_min:Number(ageMin),preferred_age_max:Number(ageMax),preferred_distance_km:Number(distanceKm),...privacy,show_distance:privacy.show_distance ?? true,location_terms_accepted:locationTermsAccepted}
-    const {data,error:saveError}=await supabase.from('profiles').upsert(payload,{onConflict:'id'}).select('display_name,username,username_changed_at,bio,avatar_url,zuno_verified,city,region,interests,looking_for,preferred_age_min,preferred_age_max,preferred_distance_km,show_online,show_distance,show_age,show_location,location_terms_accepted').maybeSingle()
+    const {data,error:saveError}=await supabase.from('profiles').upsert(payload,{onConflict:'id'}).select('display_name,username,username_changed_at,bio,avatar_url,zuno_verified,interests,looking_for,preferred_age_min,preferred_age_max,preferred_distance_km,show_online,show_distance,show_age,show_location,location_terms_accepted').maybeSingle()
     if(saveError){setBusy(false);setError(saveError.code==='23505'?'Ese nombre de usuario ya está ocupado. Probá con otro.':saveError.message);return}
     const {error:privateError}=await supabase.from('private_profiles').upsert({user_id:session.user.id,birth_date:birthDate,updated_at:new Date().toISOString()},{onConflict:'user_id'})
     setBusy(false); if(privateError){setError('El perfil se guardó, pero falló la fecha privada: '+privateError.message);return}
-    setProfile(data);setLocationTermsAccepted(Boolean(data.location_terms_accepted));setMessage('¡Perfil guardado correctamente!');setView('home')
+    setProfile({...data,city:city.trim()||null,region:region.trim()||null});setLocationTermsAccepted(Boolean(data.location_terms_accepted));setMessage('¡Perfil guardado correctamente!');setView('home')
   }
   async function uploadPhotos(event) {
     const files=Array.from(event.target.files||[]);event.target.value='';if(!files.length)return
