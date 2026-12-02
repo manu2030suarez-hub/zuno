@@ -14,7 +14,7 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return jsonResponse(405, { error: "Método no permitido." });
   try {
-    const token = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+    const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return jsonResponse(401, { error: "Iniciá sesión nuevamente." });
     const url = Deno.env.get("SUPABASE_URL");
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -38,7 +38,7 @@ Deno.serve(async (request: Request) => {
     let body: { pin?: unknown };
     try { body = await request.json(); } catch { return jsonResponse(400, { error: "Solicitud inválida." }); }
     const pin = typeof body.pin === "string" ? body.pin : "";
-    if (!/^\\d{4,12}$/.test(pin)) return jsonResponse(400, { error: "Ingresá el PIN de administración." });
+    if (!/^\d{4,12}$/.test(pin)) return jsonResponse(400, { error: "Ingresá el PIN de administración." });
 
     const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: attempt, error: attemptError } = await service.rpc("zuno_admin_pin_attempt", { p_user_id: user.id, p_success: false });
