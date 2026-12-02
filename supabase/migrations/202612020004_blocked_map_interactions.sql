@@ -52,6 +52,16 @@ end;
 $$;
 
 revoke all on function public.zuno_reject_blocked_map_meetup() from public, anon, authenticated;
+
+drop policy if exists "Users can invite visible map members" on public.map_meetup_requests;
+create policy "Users can invite visible map members"
+  on public.map_meetup_requests for insert to authenticated
+  with check (
+    auth.uid() = sender_id
+    and sender_id <> receiver_id
+    and not public.zuno_is_blocked_between(sender_id, receiver_id)
+  );
+
 drop trigger if exists zuno_reject_blocked_map_meetup on public.map_meetup_requests;
 create trigger zuno_reject_blocked_map_meetup
 before insert or update of sender_id, receiver_id, status
