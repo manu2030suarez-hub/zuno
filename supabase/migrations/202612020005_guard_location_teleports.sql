@@ -46,7 +46,7 @@ begin
 
   -- Serialize updates for this account so simultaneous RPC calls cannot bypass
   -- the movement check by reading the same previous position.
-  perform pg_advisory_xact_lock(hashtext(v_user_id::text));
+  perform pg_advisory_xact_lock(hashtext(v_user_id::text)::bigint);
 
   select latitude, longitude, updated_at
     into v_previous_latitude, v_previous_longitude, v_previous_updated_at
