@@ -1924,6 +1924,7 @@ export default function App() {
       }
       setStoryMessage(publishToPrivateAlbum ? '¡Tu historia se publicó y la foto también se guardó en tu álbum privado!' : '¡Tu historia se publicó! Estará disponible durante 24 horas.')
       setStoryComposerOpen(false)
+      setStoryReshareDraft(null)
       return { ok: true }
     } catch (error) {
       if (privateAlbumRowId) { try { await supabase.from('private_album_photos').delete().eq('id', privateAlbumRowId).eq('owner_id', session.user.id) } catch {} }
