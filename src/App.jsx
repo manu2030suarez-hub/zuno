@@ -112,6 +112,46 @@ function getStoryHashtags(story) {
   return [...new Set([...stickerValues, ...captionValues].map(value => value.toLocaleLowerCase('es-UY')))]
 }
 
+function StoryVideoThumbnail({ src, alt = 'Vista previa de historia' }) {
+  const [poster, setPoster] = useState('')
+  useEffect(() => {
+    if (!src) { setPoster(''); return }
+    let cancelled = false
+    const video = document.createElement('video')
+    video.crossOrigin = 'anonymous'
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    const capture = () => {
+      if (cancelled || !video.videoWidth || !video.videoHeight) return
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = video.videoWidth
+        canvas.height = video.videoHeight
+        canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+        const image = canvas.toDataURL('image/jpeg', 0.82)
+        if (!cancelled) setPoster(image)
+      } catch (error) {
+        console.warn('No se pudo generar la miniatura de la historia:', error)
+      }
+    }
+    video.addEventListener('loadeddata', capture, { once: true })
+    video.addEventListener('seeked', capture, { once: true })
+    video.addEventListener('error', () => { if (!cancelled) setPoster('') }, { once: true })
+    video.src = src
+    video.load()
+    return () => {
+      cancelled = true
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    }
+  }, [src])
+  return poster
+    ? <img src={poster} alt={alt}/>
+    : <video src={src} muted playsInline preload="auto" aria-label={alt}/>
+}
+
 function ProfileAvatar({ person, className = '' }) {
   const label = (person?.display_name || person?.username || '').trim()
   const fallbackPhoto = person?.photos?.find(photo => photo?.url)?.url || person?.profile_photo_url || person?.public_photo_url || person?.profilePhotoUrl || ''
@@ -513,7 +553,7 @@ export default function App() {
     }
     verifyAdmin()
     return () => { active = false; if (verificationTimer) window.clearTimeout(verificationTimer) }
-  }, [session?.user?.id, profile?.id, profile?.username])
+  }, [session?.user?.id, profile?.id, profile?.username, view])
 
   useEffect(() => {
     let active = true
@@ -5459,7 +5499,7 @@ export default function App() {
       </section><ZunoBottomNav view={view} setView={setView} onLogout={logout} adminVisible={String(profile?.username || '').trim().replace(/^@+/, '').toLowerCase() === 'manu.german'} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer></main>
   )
   if (session?.user && view === 'admin' && !adminVerificationComplete) {
-    return <main className="app-shell"><section className="loading-screen"><div className="loading-spinner"/><p>Verificando acceso administrativo…</p></section></main>
+    return <main className="app-shell"><section className="loading-screen"><div className="loading-spinner"/><p>Verificando acceso administrativo…</p><button type="button" className="primary-btn" onClick={()=>setView('home')}>Volver a ZUNO</button></section></main>
   }
   if (session?.user && view === 'admin' && adminVerificationComplete && !adminAuthorized) {
     return <main className="app-shell"><section className="auth-card" style={{maxWidth:520,margin:'12vh auto',textAlign:'center'}}><ShieldAlert size={30}/><h2>Acceso administrativo no autorizado</h2><p>No pudimos verificar tus permisos en Supabase.</p><button type="button" className="primary-btn" onClick={()=>setView('home')}>Volver a ZUNO</button></section></main>
@@ -5784,8 +5824,8 @@ export default function App() {
           <div className="stories-rail" onScroll={event=>{const el=event.currentTarget;if(el.scrollLeft+el.clientWidth>=el.scrollWidth-100&&storyVisibleCount<stories.length+2)setStoryVisibleCount(value=>Math.min(stories.length+2,value+10))}}>
             <button type="button" className="story-create" onClick={() => setStoryComposerOpen(true)} disabled={storyBusy}><span className="story-create-avatar"><ImagePlus size={23}/></span><span>{storyBusy ? 'Subiendo…' : 'Agregar'}</span></button>
             <button type="button" className="story-person story-archive-shortcut" onClick={() => setShowStoryArchive(true)}><span className="story-create-avatar"><Archive size={21}/></span><span>Archivo</span></button>
-            {(()=>{const own=stories.filter(story=>story.user_id===session.user.id).sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));if(!own.length)return null;const latest=own[own.length-1];return <button type="button" className="story-person own-story" onClick={()=>openStory(own[0],own)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt="Tus historias"/>}</span><span>Tu historia</span></button>})()}
-            {Array.from(stories.filter(story=>story.user_id!==session.user.id).reduce((groups,story)=>{if(!groups.has(story.user_id))groups.set(story.user_id,{user_id:story.user_id,owner:story.owner,items:[],nearbyDistanceKm:story.nearbyDistanceKm});groups.get(story.user_id).items.push(story);return groups},new Map()).values()).sort((a,b)=>a.nearbyDistanceKm-b.nearbyDistanceKm).slice(0,storyVisibleCount).map(group=>{const items=[...group.items].sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));const latest=items[items.length-1];return <button type="button" className="story-person" key={group.user_id} onClick={()=>openStory(items[0],items)}><span className="story-ring">{latest.media_type==='video'?<video src={latest.url} muted playsInline preload="metadata"/>:<img src={latest.url} alt={`Historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>}</span><span>{group.owner?.display_name||group.owner?.username||'Usuario'}</span></button>})}
+            {(()=>{const own=stories.filter(story=>story.user_id===session.user.id).sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));if(!own.length)return null;const latest=own[own.length-1];return <button type="button" className="story-person own-story" onClick={()=>openStory(own[0],own)}><span className="story-ring">{latest.media_type==='video'?<StoryVideoThumbnail src={latest.url} alt="Vista previa de tus historias"/>:<img src={latest.url} alt="Tus historias"/>}</span><span>Tu historia</span></button>})()}
+            {Array.from(stories.filter(story=>story.user_id!==session.user.id).reduce((groups,story)=>{if(!groups.has(story.user_id))groups.set(story.user_id,{user_id:story.user_id,owner:story.owner,items:[],nearbyDistanceKm:story.nearbyDistanceKm});groups.get(story.user_id).items.push(story);return groups},new Map()).values()).sort((a,b)=>a.nearbyDistanceKm-b.nearbyDistanceKm).slice(0,storyVisibleCount).map(group=>{const items=[...group.items].sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));const latest=items[items.length-1];return <button type="button" className="story-person" key={group.user_id} onClick={()=>openStory(items[0],items)}><span className="story-ring">{latest.media_type==='video'?<StoryVideoThumbnail src={latest.url} alt={`Vista previa de historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>:<img src={latest.url} alt={`Historias de ${group.owner?.display_name||group.owner?.username||'usuario'}`}/>}</span><span>{group.owner?.display_name||group.owner?.username||'Usuario'}</span></button>})}
 
           </div>
           {storyMessage && <p className="story-feedback">{storyMessage}</p>}
