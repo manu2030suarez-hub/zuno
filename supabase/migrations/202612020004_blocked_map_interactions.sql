@@ -208,3 +208,16 @@ create policy "Users can send their own taps"
     and auth.uid() <> tapped_user_id
     and not public.zuno_is_blocked_between(user_id, tapped_user_id)
   );
+
+
+-- Hide previously stored activity notifications from accounts in a blocked pair.
+drop policy if exists "zuno_users_read_own_notifications" on public.notifications;
+create policy "zuno_users_read_own_notifications"
+  on public.notifications for select to authenticated
+  using (
+    recipient_id = (select auth.uid())
+    and (
+      actor_id is null
+      or not public.zuno_is_blocked_between((select auth.uid()), actor_id)
+    )
+  );
