@@ -483,6 +483,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true
+    let verificationTimer
     async function verifyAdmin() {
       const isPrimaryAdmin = String(profile?.username || '').trim().replace(/^@+/, '').toLowerCase() === 'manu.german'
       if (!session?.user?.id || !profile?.id || !isPrimaryAdmin) {
@@ -490,15 +491,28 @@ export default function App() {
         return
       }
       setAdminVerificationComplete(false)
-      const { data, error: adminError } = await supabase.rpc('zuno_is_admin')
-      if (active) {
+      try {
+        const result = await Promise.race([
+          supabase.rpc('zuno_is_admin'),
+          new Promise(resolve => {
+            verificationTimer = window.setTimeout(() => resolve({ data: false, error: { message: 'La verificación administrativa tardó demasiado.' } }), 12000)
+          })
+        ])
+        if (!active) return
+        const { data, error: adminError } = result
         setAdminAuthorized(!adminError && data === true)
-        setAdminVerificationComplete(true)
-        if (adminError) setAdminUsersError('No se pudo verificar el permiso administrativo.')
+        if (adminError) setAdminUsersError(adminError.message || 'No se pudo verificar el permiso administrativo.')
+      } catch (error) {
+        if (!active) return
+        setAdminAuthorized(false)
+        setAdminUsersError(error?.message || 'No se pudo verificar el permiso administrativo.')
+      } finally {
+        if (verificationTimer) window.clearTimeout(verificationTimer)
+        if (active) setAdminVerificationComplete(true)
       }
     }
     verifyAdmin()
-    return () => { active = false }
+    return () => { active = false; if (verificationTimer) window.clearTimeout(verificationTimer) }
   }, [session?.user?.id, profile?.id, profile?.username])
 
   useEffect(() => {
