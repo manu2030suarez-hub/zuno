@@ -598,7 +598,7 @@ export default function StoryComposer({ onPublish, onClose, onOpenDiscover, onSe
       .zuno-story-top-actions{display:flex;align-items:center;gap:7px}.zuno-story-top-actions button{width:36px;height:36px}.zuno-story-top-actions button.selected{background:#9333ea}.zuno-story-top-actions .zuno-story-trash{background:#ffffff18;color:#fff;transition:background .15s,transform .15s}.zuno-story-top-actions .zuno-story-trash.dragging{background:#e5484d;color:#fff;transform:scale(1.08)}.zuno-story-top-actions .zuno-story-trash.over{background:#ff334f;color:#fff;transform:scale(1.2);box-shadow:0 0 0 5px #ff334f44}
       .zuno-story-stage-wrap{flex:1;min-height:0;display:flex;justify-content:center;padding:0 10px}
       .zuno-story-stage{position:relative;width:100%;height:100%;max-width:480px;overflow:hidden;border-radius:16px;background:#101116;touch-action:pan-y}
-      .zuno-story-media{width:100%;height:100%;object-fit:contain;display:block;transform-origin:center center;touch-action:none;user-select:none}
+      .zuno-story-media{width:100%;height:100%;object-fit:cover;display:block;transform-origin:center center;touch-action:none;user-select:none}
       .zuno-story-drawing{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
       .zuno-story-sticker{position:absolute;z-index:2;max-width:85%;border:0;border-radius:8px;padding:7px 11px;background:rgba(15,15,20,.48);font-weight:750;font-size:19px;white-space:pre-wrap;text-shadow:0 1px 4px #0008;touch-action:none;user-select:none}
       .zuno-story-sticker.active{outline:1px dashed #fff;outline-offset:5px}
