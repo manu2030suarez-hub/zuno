@@ -71,7 +71,11 @@ drop policy if exists "Participants can respond to map meetup requests" on publi
 create policy "Participants can respond to map meetup requests"
   on public.map_meetup_requests for update to authenticated
   using (
-    auth.uid() in (sender_id, receiver_id)
+    (
+      (auth.uid() = receiver_id and status = 'pending')
+      or (auth.uid() = sender_id and status = 'pending')
+      or (auth.uid() in (sender_id, receiver_id) and status = 'accepted')
+    )
     and not public.zuno_is_blocked_between(sender_id, receiver_id)
   )
   with check (
