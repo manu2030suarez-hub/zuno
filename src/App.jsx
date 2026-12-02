@@ -484,7 +484,7 @@ export default function App() {
   useEffect(() => {
     let active = true
     async function verifyAdmin() {
-      const isPrimaryAdmin = String(profile?.username || '').trim().toLowerCase() === 'manu.german'
+      const isPrimaryAdmin = String(profile?.username || '').trim().replace(/^@+/, '').toLowerCase() === 'manu.german'
       if (!session?.user?.id || !profile?.id || !isPrimaryAdmin) {
         if (active) { setAdminAuthorized(false); setAdminVerificationComplete(Boolean(profile?.id)) }
         return
@@ -997,7 +997,6 @@ export default function App() {
     else setAdminReportsRefresh(value => value + 1)
     setAdminReportBusy('')
   }
-
   useEffect(() => {
     let active = true
     async function checkMyAccountStatus() {
@@ -1997,8 +1996,7 @@ export default function App() {
       if (insertError) {
         await supabase.storage.from('zuno-stories').remove([uploadedPath]).catch(() => {})
         uploadedPath = ''
-        throw new Error('El archivo se subió, pero no se pudo crear la historia: ' + insertError.message)
-      }
+        throw new Error('El archivo se subió, pero no se pudo crear la historia: ' + insertError.message)      }
       if (publishToPrivateAlbum) {
         const { data: signedAlbumPhoto } = await supabase.storage.from('zuno-private-albums').createSignedUrl(privateAlbumPath, 60)
         setPrivateAlbumPhotos(current => [...current, { id: privateAlbumRowId, owner_id: session.user.id, storage_path: privateAlbumPath, sort_order: current.length, url: signedAlbumPhoto?.signedUrl || '' }])
@@ -2997,8 +2995,7 @@ export default function App() {
     setConnectionBusy('')
     if (requestError) {
       setPeopleError(requestError.code === '23505' ? 'Ya existe una solicitud entre ustedes.' : 'No pudimos enviar la solicitud. ' + requestError.message)
-      return
-    }
+      return    }
     setConnectionRows(current => [data, ...current])
   }
 
@@ -3997,8 +3994,7 @@ export default function App() {
         await supabase.storage.from('zuno-chat-media').remove([storedPath])
         throw insertError
       }
-      if (isBotChat) {
-        const mediaUrl = await getCachedChatMediaUrl(storedPath, session?.user?.id)
+      if (isBotChat) {        const mediaUrl = await getCachedChatMediaUrl(storedPath, session?.user?.id)
         if (!mediaUrl) throw new Error('No se pudo preparar el audio enviado.')
         const displayMessage = { ...data, media_url: mediaUrl }
         setBotChatMessages(current => current.some(message => message.id === data.id) ? current : [...current, displayMessage])
@@ -4997,8 +4993,7 @@ export default function App() {
     }
     const availableOtherProfiles = discoveryPeople.some(person=>person.id===selectedProfile.id)
       ? discoveryPeople
-      : people.filter(person=>!blockedIds.has(person.id)&&!hiddenProfileIds.includes(person.id))
-    const filteredNavigationPeople = [ownNavigationProfile,...availableOtherProfiles.filter(person=>person.id!==session.user.id)]
+      : people.filter(person=>!blockedIds.has(person.id)&&!hiddenProfileIds.includes(person.id))    const filteredNavigationPeople = [ownNavigationProfile,...availableOtherProfiles.filter(person=>person.id!==session.user.id)]
     return (
       <main className="app-shell profile-detail-shell">{callOverlay}
         <section className="member-detail profile-detail-screen">
@@ -5914,10 +5909,9 @@ function ZunoBottomNav({ view, setView, unreadCount, notificationCount, mapReque
       <button type="button" className={active==='home'?'active':''} onClick={()=>go('home')}><Compass size={21}/><span>Descubrir</span></button>
       <button type="button" className={active==='chats'?'active':''} onClick={()=>go('chats')}><span className="zuno-nav-icon"><MessageCircle size={21}/>{unreadCount>0&&<i>{unreadCount>99?'99+':unreadCount}</i>}</span><span>Chats</span></button>
       <button type="button" className={active==='reels'?'active':''} onClick={()=>go('reels')}><span className="zuno-nav-icon"><Film size={21}/></span><span>Reels</span></button>
-      <button type="button" className={active==='lives'?'active':''} onClick={()=>go('lives')}><span className="zuno-nav-icon lives-nav-icon"><Video size={21}/></span><span>Lives</span></button>
-      
-      <button type="button" className={active==='map'?'active':''} onClick={()=>go('map')}><MapPin size={21}/><span>Mapa</span></button>
       {adminVisible && <button type="button" className={active==='admin'?'active zuno-admin-nav':'zuno-admin-nav'} onClick={()=>go('admin')}><ShieldCheck size={21}/><span>Admin</span></button>}
+      <button type="button" className={active==='lives'?'active':''} onClick={()=>go('lives')}><span className="zuno-nav-icon lives-nav-icon"><Video size={21}/></span><span>Lives</span></button>
+      <button type="button" className={active==='map'?'active':''} onClick={()=>go('map')}><MapPin size={21}/><span>Mapa</span></button>
 
     </nav>
   )
