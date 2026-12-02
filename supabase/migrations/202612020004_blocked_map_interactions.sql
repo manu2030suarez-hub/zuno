@@ -89,7 +89,7 @@ create policy "Participants can respond to map meetup requests"
   )
   with check (
     (
-      (auth.uid() = receiver_id and status in ('accepted','rejected'))
+      (auth.uid() = receiver_id and status in ('accepted','rejected','ignored'))
       or (auth.uid() in (sender_id, receiver_id) and status = 'cancelled')
     )
     and not public.zuno_is_blocked_between(sender_id, receiver_id)
