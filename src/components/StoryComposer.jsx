@@ -16,7 +16,7 @@ const STICKERS = [
 const EMOJIS = ['❤️','🔥','😍','😂','🥹','✨','🎉','🌈','💜','😘','👏','🥰','😎','🫶','💫','☀️']
 const COLORS = ['#ffffff','#111827','#f43f5e','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899']
 
-export default function StoryComposer({ onPublish, onClose, onSearchUsers, initialDraft = null, busy = false }) {
+export default function StoryComposer({ onPublish, onClose, onSearchUsers, initialDraft = null, openCameraOnStart = false, busy = false }) {
   const [file, setFile] = useState(null)
   const [repost, setRepost] = useState(null)
   const [preview, setPreview] = useState('')
@@ -101,6 +101,8 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
       setLocationError(error?.name === 'NotAllowedError' ? 'Necesitás permitir el acceso a la cámara en el navegador.' : error?.name === 'NotFoundError' ? 'No encontramos una cámara conectada a este dispositivo.' : 'No se pudo iniciar la cámara. Revisá los permisos del navegador.')
     }
   }
+
+  useEffect(() => { if (openCameraOnStart) openCamera() }, [openCameraOnStart])
 
   async function switchCamera() {
     const next = cameraFacing === 'environment' ? 'user' : 'environment'
