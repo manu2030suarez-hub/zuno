@@ -1690,7 +1690,7 @@ export default function App() {
           setLocationTermsAccepted(Boolean(data.location_terms_accepted))
           const [privateResult, photoResult] = await Promise.all([supabase.from('private_profiles').select('birth_date').eq('user_id', session.user.id).maybeSingle(),supabase.from('profile_photos').select('id,storage_path,sort_order').eq('user_id', session.user.id).order('sort_order')])
           if (!privateResult.error) setBirthDate(privateResult.data?.birth_date || '')
-          if (!photoResult.error) { const signed = await Promise.all((photoResult.data || []).map(async p => ({...p,url:await getCachedProfilePhotoUrl(p.storage_path,session.user.id)}))); setPhotos(signed.filter(p=>p.url)) }
+          if (!photoResult.error) { const signed = await Promise.all((photoResult.data || []).map(async p => ({...p,url:await getCachedProfilePhotoUrl(p.storage_path,session.user.id)}))); const publicPhotos=signed.filter(p=>p.url); setPhotos(publicPhotos); setProfile(current => ({ ...(current || data), photos: publicPhotos })) }
           // A saved profile must never send the user through first-time setup again.
           setView('home')
         } else {
@@ -3574,13 +3574,16 @@ export default function App() {
     mapMarkersRef.current.forEach(marker => marker.remove())
     const markers = []
     const ownAvatar = profile?.avatar_url || photos?.find(photo => photo?.url)?.url
-    const ownImg = ownAvatar ? '<img src="'+String(ownAvatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt=""/>' : '<span class="zuno-map-avatar-fallback">T</span>'
+    const ownInitial = String(profile?.display_name || profile?.username || 'T').trim().slice(0,1).toLocaleUpperCase('es-UY') || 'T'
+    const ownImg = ownAvatar ? '<img src="'+String(ownAvatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt=""/>' : '<span class="zuno-map-avatar-fallback">'+ownInitial+'</span>'
     const ownPerson = {isMe:true,user_id:session?.user?.id,display_name:profile?.display_name||'Tu perfil',profile:{...profile,photos},photos,approximate_distance_km:0}
     const closePerson = mapUsers.find(person=>Number(person.approximate_distance_km)<=1)
     if (mapVisible && mapOrigin) {
       if (closePerson) {
         const otherAvatar = mapProfiles[closePerson.user_id]?.avatar_url
-        const otherImg = otherAvatar ? '<img src="'+String(otherAvatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt=""/>' : '<span class="zuno-map-avatar-fallback">Z</span>'
+        const otherLabel = mapProfiles[closePerson.user_id]?.display_name || mapProfiles[closePerson.user_id]?.username || 'Z'
+        const otherInitial = String(otherLabel).trim().slice(0,1).toLocaleUpperCase('es-UY') || 'Z'
+        const otherImg = otherAvatar ? '<img src="'+String(otherAvatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt=""/>' : '<span class="zuno-map-avatar-fallback">'+otherInitial+'</span>'
         const html = '<div class="zuno-map-pair-marker"><span class="zuno-map-pair-avatar" data-map-person="me">'+ownImg+'</span><span class="zuno-map-pair-avatar" data-map-person="other">'+otherImg+'</span></div>'
         const icon=L.divIcon({className:'zuno-map-marker-shell',html,iconSize:[104,54],iconAnchor:[52,27]})
         const marker=L.marker(mapOrigin,{icon})
@@ -3599,7 +3602,9 @@ export default function App() {
     }
     mapUsers.filter(person=>person!==closePerson).forEach(person=>{
       const avatar = mapProfiles[person.user_id]?.avatar_url
-      const html = avatar ? '<div class="zuno-map-avatar"><img src="'+String(avatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt=""/></div>' : '<div class="zuno-map-avatar zuno-map-avatar-fallback">Z</div>'
+      const mapLabel = mapProfiles[person.user_id]?.display_name || mapProfiles[person.user_id]?.username || 'Z'
+      const mapInitial = String(mapLabel).trim().slice(0,1).toLocaleUpperCase('es-UY') || 'Z'
+      const html = avatar ? '<div class="zuno-map-avatar"><img src="'+String(avatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" alt=""/></div>' : '<div class="zuno-map-avatar zuno-map-avatar-fallback">'+mapInitial+'</div>'
       const icon = L.divIcon({className:'zuno-map-marker-shell',html,iconSize:[50,50],iconAnchor:[25,25]})
       const marker = L.marker([Number(person.approximate_latitude),Number(person.approximate_longitude)],{icon})
       marker.on('click',()=>setSelectedMapPerson({...person,profile:mapProfiles[person.user_id]||null}))
@@ -4520,13 +4525,13 @@ export default function App() {
       if(upError){setError(upError.message);continue}
       const {data:row,error:rowError}=await supabase.from('profile_photos').insert({user_id:session.user.id,storage_path:path,sort_order:photos.length}).select('id,storage_path,sort_order').single()
       if(rowError){await supabase.storage.from('zuno-profile-photos').remove([path]);setError(rowError.message);continue}
-      const {data:signed}=await supabase.storage.from('zuno-profile-photos').createSignedUrl(path,3600);setPhotos(current=>[...current,{...row,url:signed?.signedUrl||''}])
+      const {data:signed}=await supabase.storage.from('zuno-profile-photos').createSignedUrl(path,3600);setPhotos(current=>{const next=[...current,{...row,url:signed?.signedUrl||''}];setProfile(person=>({...person,photos:next}));return next})
     }
     setPhotoBusy(false)
   }
   async function deletePhoto(photo) {
     setPhotoBusy(true);const {error:delError}=await supabase.from('profile_photos').delete().eq('id',photo.id).eq('user_id',session.user.id)
-    if(!delError){await supabase.storage.from('zuno-profile-photos').remove([photo.storage_path]);setPhotos(current=>current.filter(p=>p.id!==photo.id))}else setError(delError.message);setPhotoBusy(false)
+    if(!delError){await supabase.storage.from('zuno-profile-photos').remove([photo.storage_path]);setPhotos(current=>{const next=current.filter(p=>p.id!==photo.id);setProfile(person=>({...person,photos:next}));return next})}else setError(delError.message);setPhotoBusy(false)
   }
   async function loadPrivateAlbumOwnerData() {
     if (!session?.user) return
