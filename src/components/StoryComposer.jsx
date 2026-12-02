@@ -327,7 +327,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
       setLocationError('Elegí una foto o video compatible de hasta 50 MB.')
       return
     }
-    setFile(next); setRepost(null); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError(''); setVideoDuration(0); setVideoStart(0); setVideoEnd(0); setMusic(null); setMusicTrackDuration(0); setMusicPlaying(false); setMusicPosition({ x: 18, y: 88 }); setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 }); mediaPointersRef.current.clear(); mediaGestureRef.current = null
+    setFile(next); setRepost(null); setPublishDestination('story'); setStickers([]); setCaption(''); setPaths([]); setPanel(''); setLocationError(''); setVideoDuration(0); setVideoStart(0); setVideoEnd(0); setMusic(null); setMusicTrackDuration(0); setMusicPlaying(false); setMusicPosition({ x: 18, y: 88 }); setMediaTransform({ scale: 1, rotation: 0, x: 0, y: 0 }); mediaPointersRef.current.clear(); mediaGestureRef.current = null
   }
 
   function addSticker(type, valueOverride, place = null) {
@@ -566,7 +566,7 @@ export default function StoryComposer({ onPublish, onClose, onSearchUsers, initi
         <div className="zuno-story-bottom-controls">
           <button className="zuno-story-gallery-mini" onClick={() => inputRef.current?.click()} aria-label="Cambiar foto"><ImagePlus/></button>
           <input className="zuno-story-caption" value={caption} onChange={event => setCaption(event.target.value)} maxLength={240} placeholder="Agregá un texto..."/>
-          <div className="zuno-story-publish-actions"><select aria-label="Dónde publicar la historia" value={publishDestination} onChange={event=>setPublishDestination(event.target.value)} disabled={busy || isVideo}><option value="story">Solo historia</option><option value="story_and_album">Historia y álbum privado</option></select><button className="zuno-story-share" disabled={busy || (publishDestination==='story_and_album' && isVideo)} onClick={publish}>{busy ? 'Publicando…' : 'Tu historia'} <Send size={16}/></button></div>
+          <div className="zuno-story-publish-actions"><select aria-label="Dónde publicar la historia" value={publishDestination} onChange={event=>setPublishDestination(event.target.value)} disabled={busy}><option value="story">Solo historia</option><option value="story_and_album" disabled={isVideo}>Historia y álbum privado</option></select><button className="zuno-story-share" disabled={busy || (publishDestination==='story_and_album' && isVideo)} onClick={publish}>{busy ? 'Publicando…' : 'Tu historia'} <Send size={16}/></button></div>
         </div>
         {publishError && <p className="zuno-story-publish-error" role="alert">{publishError}</p>}
         {locationError && <p className="zuno-story-error">{locationError}</p>}
