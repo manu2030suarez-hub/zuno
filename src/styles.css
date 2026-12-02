@@ -2897,6 +2897,8 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .story-hashtag-result-copy>small{margin-top:auto;color:#8e8fa0;font-size:10px}
 .story-hashtag-empty{padding:34px 20px;text-align:center;color:#c7c2d2;font-size:13px}
 .story-hashtag-link{pointer-events:auto;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.story-location-link{display:inline-flex;align-items:center;gap:6px;max-width:84%;padding:8px 13px;border:1px solid #ffffff45;border-radius:999px;background:rgba(20,18,28,.82);color:#fff;font:700 13px 'DM Sans',sans-serif;box-shadow:0 5px 22px #0006;cursor:pointer;pointer-events:auto;white-space:normal;text-align:center;backdrop-filter:blur(10px)}
+.story-location-link svg{flex:none;color:#f7a8c8}
 .story-caption-hashtag{display:inline;padding:0 3px;border:0;background:transparent;font:inherit;font-weight:800;color:#d8a9ff}
 .story-editor-question-preview{pointer-events:none}
 .story-editor-question-preview span{flex:1;min-width:0;padding:10px;border:1px solid #ffffff30;border-radius:10px;background:#ffffff12;color:#d9cde2;font:12px 'DM Sans',sans-serif}
