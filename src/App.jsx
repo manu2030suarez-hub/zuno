@@ -2503,7 +2503,7 @@ export default function App() {
   }
 
   async function openOriginalRepostedStory(repost) {
-    const storyId = repost?.story_id || repost?.original_story_id || repost?.source_story_id || repost?.id
+    const storyId = repost?.story_id || repost?.storyId || repost?.original_story_id || repost?.originalStoryId || repost?.source_story_id || repost?.sourceStoryId || repost?.id
     if (!storyId) { setStoryMessage('No encontramos el enlace a la historia original.'); return }
     let original = stories.find(item => item.id === storyId)
     if (!original) {
@@ -2541,7 +2541,7 @@ export default function App() {
       const file = new File([blob], 'zuno-story-compartida.' + extension, { type: mediaType })
       setStoryReshareDraft({
         file,
-        repost: { story_id: story.id, original_user_id: story.user_id, original_username: story.owner?.username || '', original_display_name: story.owner?.display_name || 'Usuario ZUNO' }
+        repost: { story_id: story.id, original_story_id: story.id, storyId: story.id, original_user_id: story.user_id, original_username: story.owner?.username || '', original_display_name: story.owner?.display_name || 'Usuario ZUNO' }
       })
       setStoryViewer(null); setStoryQueue([]); setStoryComposerOpen(true); setStoryMessage('')
     } catch (error) { setStoryMessage(error?.message || 'No se pudo preparar la historia.') }
