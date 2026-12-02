@@ -1439,6 +1439,8 @@ export default function App() {
   const [privateAlbumMessage, setPrivateAlbumMessage] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [recoveryMode, setRecoveryMode] = useState(false)
   const [showTermsModal, setShowTermsModal] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -1735,7 +1737,14 @@ export default function App() {
       setSession(data.session)
       setAuthLoading(false)
     })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true)
+        setPassword('')
+        setConfirmPassword('')
+        setError('')
+        setMessage('')
+      }
       setSession(nextSession)
       setAuthLoading(false)
     })
@@ -4526,6 +4535,40 @@ export default function App() {
     setMessage('¡Términos aceptados! Ya podés usar ZUNO.')
   }
 
+  async function sendPasswordReset() {
+    setError(''); setMessage('')
+    if (!isSupabaseConfigured) { setError('La conexión con Supabase todavía no está configurada.'); return }
+    const identifier = email.trim()
+    if (!identifier) { setError('Ingresá primero el correo electrónico de tu cuenta.'); return }
+    setBusy(true)
+    const redirectTo = import.meta.env.VITE_PASSWORD_RESET_REDIRECT_URL || 'https://manu2030suarez-hub.github.io/zuno/'
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(identifier, { redirectTo })
+    setBusy(false)
+    if (resetError) setError('No pudimos enviar el enlace de recuperación. ' + resetError.message)
+    else setMessage('Si existe una cuenta asociada a ese correo, recibirás un enlace para crear una contraseña nueva. Revisá también Spam o Correo no deseado.')
+  }
+
+  async function handlePasswordUpdate(event) {
+    event.preventDefault()
+    setError(''); setMessage('')
+    if (password.length < 8) { setError('La nueva contraseña debe tener al menos 8 caracteres.'); return }
+    if (password !== confirmPassword) { setError('Las contraseñas no coinciden.'); return }
+    setBusy(true)
+    const { error: updateError } = await supabase.auth.updateUser({ password })
+    if (updateError) {
+      setBusy(false)
+      setError('No pudimos actualizar la contraseña. El enlace puede haber vencido; solicitá uno nuevo. ' + updateError.message)
+      return
+    }
+    await supabase.auth.signOut()
+    setBusy(false)
+    setRecoveryMode(false)
+    setPassword(''); setConfirmPassword('')
+    setMode('login')
+    setMessage('¡Contraseña actualizada! Ya podés iniciar sesión con tu nueva contraseña.')
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.search)
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     setMessage(''); setError('')
@@ -4963,6 +5006,28 @@ export default function App() {
 
   if (authLoading) return (
     <main className="app-shell zuno-startup-screen"><div className="zuno-startup-content"><span className="zuno-startup-mark">Z</span><h1>ZUNO</h1><p>Conectando personas, creando conexiones.</p><span className="zuno-startup-spinner" aria-label="Cargando"/></div></main>
+  )
+
+  if (recoveryMode) return (
+    <main className="app-shell">
+      <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><span className="top-note">RECUPERACIÓN SEGURA</span></header>
+      <section className="hero auth-landing">
+        <div className="auth-wrap"><div className="auth-card auth-card-neon">
+          <div className="card-icon"><LockKeyhole size={21}/></div>
+          <h2>Creá una contraseña nueva</h2>
+          <p className="card-sub">Elegí una contraseña segura para volver a entrar a ZUNO.</p>
+          <form onSubmit={handlePasswordUpdate}>
+            <label htmlFor="recoveryPassword">Nueva contraseña</label>
+            <input id="recoveryPassword" type="password" autoComplete="new-password" placeholder="Mínimo 8 caracteres" value={password} onChange={event=>setPassword(event.target.value)} required minLength={8}/>
+            <label htmlFor="recoveryPasswordConfirm">Repetí la contraseña</label>
+            <input id="recoveryPasswordConfirm" type="password" autoComplete="new-password" placeholder="Volvé a escribirla" value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)} required minLength={8}/>
+            {error && <div className="notice error" role="alert">{error}</div>}
+            <button className="submit-btn" type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar nueva contraseña'} <span>→</span></button>
+          </form>
+          <button type="button" className="auth-forgot-link" onClick={()=>{setRecoveryMode(false);setPassword('');setConfirmPassword('');setError('');setMessage('')}}>Volver al inicio de sesión</button>
+        </div><div className="under-card"><ShieldCheck size={15}/> No compartas el enlace de recuperación con nadie.</div></div>
+      </section><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+    </main>
   )
 
   if (publicPlatformSettingsLoading) return (
@@ -5944,6 +6009,7 @@ export default function App() {
             {mode === 'signup' && publicPlatformSettings?.registration_enabled === false ? <div className="notice error">ZUNO no está aceptando nuevos registros en este momento.</div> : mode === 'signup' && <><label htmlFor="displayName">¿Cómo querés que te llamemos?</label><input id="displayName" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Tu nombre para mostrar" required maxLength={40}/><label htmlFor="signupBirthDate">Fecha de nacimiento</label><input id="signupBirthDate" type="date" value={birthDate} max={new Date(new Date().getFullYear()-18,new Date().getMonth(),new Date().getDate()).toISOString().slice(0,10)} onChange={e=>setBirthDate(e.target.value)} required/><small className="field-hint">Tu fecha completa es privada. Solo se utilizará para verificar que tengas 18 años o más y calcular tu edad en Explorar.</small></>}
             <label htmlFor="email">Correo electrónico</label><input id="email" type="email" autoComplete="email" placeholder="tu@email.com" value={email} onChange={e=>setEmail(e.target.value)} required/>
             <label htmlFor="password">Contraseña</label><div className="password-field"><input id="password" type={showPassword?'text':'password'} autoComplete={mode==='signup'?'new-password':'current-password'} placeholder="Mínimo 8 caracteres" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8}/><button type="button" aria-label={showPassword?'Ocultar contraseña':'Mostrar contraseña'} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
+            {mode === 'login' && <button type="button" className="auth-forgot-link" onClick={sendPasswordReset} disabled={busy}>¿Olvidaste tu contraseña?</button>}
             {mode === 'signup' && <label className="signup-terms-check"><input type="checkbox" checked={locationTermsAccepted} onChange={e=>setLocationTermsAccepted(e.target.checked)}/><span>Acepto los <button type="button" className="terms-inline-link" onClick={()=>setShowTermsModal(true)}>términos y condiciones</button> de ZUNO.</span></label>}
             {error && <div className="notice error" role="alert">{error}</div>}{message && <div className="notice success" role="status">{message}</div>}
             <button className="submit-btn" type="submit" disabled={busy || (mode === 'signup' && !locationTermsAccepted)}>{busy?'Un momento…':mode==='signup'?'Crear mi cuenta':'Iniciar sesión'} <span>→</span></button>
