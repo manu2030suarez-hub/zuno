@@ -104,6 +104,24 @@ begin
       sent_tap = excluded.sent_tap,
       created_at = excluded.created_at;
 
+  -- Bot taps are real activity notifications and use the existing tap channel,
+  -- so they also reach devices through the notifications webhook.
+  if v_tap and not exists (
+    select 1 from public.notifications n
+    where n.recipient_id = new.user_id
+      and n.notification_type = 'tap'
+      and n.metadata->>'bot_note_created_at' = new.created_at::text
+      and n.metadata->>'bot_id' = v_bot_id::text
+  ) then
+    insert into public.notifications(recipient_id, actor_id, notification_type, entity_id, title, body, metadata)
+    values (
+      new.user_id, null, 'tap', null,
+      coalesce(v_bot_name, 'Un bot de ZUNO') || ' te mandó un tap 🔥',
+      'Reaccionó a tu nota',
+      jsonb_build_object('is_bot', true, 'bot_id', v_bot_id, 'bot_note_created_at', new.created_at)
+    );
+  end if;
+
   return new;
 end;
 $function$;
