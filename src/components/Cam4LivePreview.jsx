@@ -26,7 +26,7 @@ export default function Cam4LivePreview() {
       }
       setConfigured(true)
       setCams(Array.isArray(data?.cams) ? data.cams : [])
-      setUpdatedAt(new Date())
+      setUpdatedAt(data?.fetched_at ? new Date(data.fetched_at) : new Date())
     } catch (err) {
       setError(err?.message || 'No se pudo cargar CAM4.')
     } finally {
@@ -50,28 +50,30 @@ export default function Cam4LivePreview() {
       </div>
 
       {!configured && <div className="cam4-setup-note">
-        <strong>La sección ya está integrada; falta conectar tu feed de afiliado.</strong>
-        <p>CAM4 debe habilitarte la URL del feed/API de tu cuenta. Se guardará como secreto en Supabase, no en la aplicación ni en el APK.</p>
+        <strong>La API oficial ya está identificada; falta guardar la dirección del feed.</strong>
+        <p>El enlace de CAM4Pays debe guardarse como secreto CAM4_FEED_URL en Supabase. No se incluye en el código web ni en el APK.</p>
       </div>}
       {error && <div className="notice error" role="alert">{error}</div>}
       {loading && <div className="lives-empty"><span className="lives-spinner"/><strong>Conectando con CAM4…</strong></div>}
-      {!loading && configured && !error && cams.length === 0 && <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>No hay modelos en línea en este momento</strong><p>El feed respondió correctamente, pero no devolvió transmisiones activas.</p></div>}
+      {!loading && configured && !error && cams.length === 0 && <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>No hay modelos en línea en este momento</strong><p>El feed respondió correctamente, pero no devolvió transmisiones públicas activas.</p></div>}
       {!loading && cams.length > 0 && <div className="cam4-model-grid">
         {cams.map((cam, index) => <article className="cam4-model-card" key={cam.id || cam.nickname || index}>
           <div className="cam4-model-photo">
-            {cam.thumb || cam.thumb_big || cam.profile_thumb ? <img src={cam.thumb || cam.thumb_big || cam.profile_thumb} alt="" loading="lazy"/> : <span><Video size={28}/></span>}
+            {cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb ? <img src={cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb} alt="" loading="lazy"/> : <span><Video size={28}/></span>}
             <b><i/> EN VIVO</b>
             {Number.isFinite(Number(cam.viewers)) && <small>{Number(cam.viewers).toLocaleString('es-UY')} mirando</small>}
           </div>
           <div className="cam4-model-info">
             <strong>{cam.nickname || 'Modelo CAM4'}</strong>
-            <span>{cam.country ? String(cam.country).toUpperCase() : 'CAM4'}{cam.age ? ' · ' + cam.age + ' años' : ''}</span>
-            {cam.link ? <a href={cam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir directo en CAM4</a> : <small>Enlace de sala no disponible</small>}
+            <span>{[cam.country?.toUpperCase(), cam.age ? cam.age + ' años' : null, cam.gender].filter(Boolean).join(' · ') || 'CAM4'}</span>
+            {cam.languages?.length > 0 && <small>Idiomas: {cam.languages.join(', ').toUpperCase()}</small>}
+            {cam.new_performer && <small>Nuevo perfil</small>}
+            {cam.link ? <a href={cam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir sala en CAM4</a> : <small>Enlace de sala no disponible</small>}
           </div>
         </article>)}
       </div>}
       {updatedAt && <p className="cam4-preview-updated">Última actualización: {updatedAt.toLocaleTimeString('es-UY')}</p>}
-      <p className="cam4-preview-footnote">La lista se obtiene del feed oficial. La reproducción dentro de ZUNO se activa cuando CAM4 confirme el reproductor/embed autorizado para web y Android.</p>
+      <p className="cam4-preview-footnote">Listado obtenido del feed oficial de CAM4Pays. ZUNO no reproduce ni almacena las transmisiones; los enlaces abren la sala oficial de CAM4. La reproducción integrada queda desactivada hasta recibir autorización expresa.</p>
     </section>
   )
 }
