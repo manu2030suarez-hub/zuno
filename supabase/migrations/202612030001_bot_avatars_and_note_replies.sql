@@ -70,7 +70,7 @@ declare
 begin
   select b.id into v_bot_id
   from public.zuno_bots b
-  where b.is_active = true and b.can_initiate = true
+  where b.is_active = true
   order by pg_catalog.random()
   limit 1;
 
