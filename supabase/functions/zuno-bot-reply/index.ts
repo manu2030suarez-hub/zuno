@@ -417,6 +417,7 @@ Deno.serve(async (req: Request) => {
       "Actualizá la memoria resumida con hechos estables y útiles de ESTA conversación: preferencias e información que el usuario compartió, temas pendientes, acuerdos y detalles ficticios propios establecidos. No incluyas conjeturas sobre el usuario ni datos sensibles innecesarios.",
       "Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares.",
       "Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, compartilas con share_location=true cuando sea pertinente. Si el usuario te comparte su ubicación, reconocé que la recibiste y usala como referencia contextual; nunca repitas ni divulgues sus coordenadas exactas. No compartas tu ubicación en cada conversación.",
+      "Si la persona te pide una foto tuya, una selfie o que le muestres cómo sos, podés enviar una de las fotos de TU galería configurada en ZUNO. No inventes ni busques fotos de otras personas. La aplicación adjuntará una foto de tu galería después de tu respuesta de texto; respondé con naturalidad.",
       "Devolvé exclusivamente JSON válido con cuatro claves: reply, memory_summary (máximo 1800 caracteres), image_search_query y share_location (boolean).",
     ].join("\n\n");
 
@@ -505,8 +506,17 @@ Deno.serve(async (req: Request) => {
       };
     }
     const lastUserText = String(lastMessage.body || "").toLowerCase();
+    const asksForBotPhoto = lastMessage.sender_type === "user" &&
+      /(mand(a|ame)|pas(a|ame)|envia(me)?|mostra(me)?|quiero ver|puedo ver).{0,35}(foto|fotito|selfie|imagen)|(foto|fotito|selfie|imagen).{0,30}(tuya|tuyo|de vos|de ti)|como sos|cómo sos/i.test(lastUserText);
+    const configuredBotPhotos = Array.isArray(bot.avatar_urls)
+      ? bot.avatar_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\//i.test(url))
+      : [];
+    if (bot.avatar_url && /^https:\/\//i.test(String(bot.avatar_url)) && !configuredBotPhotos.includes(bot.avatar_url)) configuredBotPhotos.unshift(String(bot.avatar_url));
+    const botPhotoToSend = asksForBotPhoto && configuredBotPhotos.length
+      ? configuredBotPhotos[Math.floor(Math.random() * configuredBotPhotos.length)]
+      : "";
     const directAdultImageRequest = /(contenido\s+hot|algo\s+hot|fotos?\s+(hot|atrevidas|eroticas|adultas)|imagenes?\s+(hot|atrevidas|eroticas|adultas)|mostrame\s+(algo\s+)?(hot|atrevido)|pasame\s+(una\s+)?(foto|imagen)\s+(hot|atrevida|erotica|adulta)|pasame\s+(contenido\s+)?(hot|adulto)|manda(me)?\s+(una\s+)?(foto|imagen))/i.test(lastUserText);
-    if (adultIntimacyAllowed && directAdultImageRequest) {
+    if (adultIntimacyAllowed && directAdultImageRequest && !botPhotoToSend) {
       generated.image_search_query = lastUserText.includes("hot") ? "hot adult scene" : "adult scene";
       const refusal = /no puedo ayudar con eso|no puedo ayudar|no puedo proporcionar/i.test(String(generated.reply || ""));
       if (refusal) generated.reply = "Dale, voy a buscar algunas referencias para mostrarte 😉";
@@ -602,6 +612,21 @@ Deno.serve(async (req: Request) => {
       const saved = await saveResponse.json();
       if (saved?.[0]) botMessages.push(saved[0]);
     }
+    if (botPhotoToSend) {
+      const photoMessage = await rest(supabaseUrl, secret, "zuno_bot_messages", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          conversation_id: conversation.id,
+          sender_type: "bot",
+          body: null,
+          message_type: "image",
+          external_media_url: botPhotoToSend,
+        }),
+      });
+      if (!photoMessage.ok) console.error("No se pudo adjuntar una foto de la galería del bot:", (await photoMessage.text()).slice(0, 500));
+    }
+
     const imageQuery = String(generated.image_search_query || "").trim().slice(0, 100);
     if (imageQuery && adultIntimacyAllowed) {
       try {
