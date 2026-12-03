@@ -11,6 +11,7 @@ import { Room, RoomEvent } from 'livekit-client'
 import StoryComposer from './components/StoryComposer'
 import ReelsScreen from './components/ReelsScreen'
 import LiveViewerOverlay from './components/LiveViewerOverlay'
+import Cam4LivePreview from './components/Cam4LivePreview'
 
 
 const chatMediaObjectUrls = new Map()
@@ -5517,9 +5518,10 @@ export default function App() {
           <button type="button" role="tab" aria-selected={livesSection==='all'} className={livesSection==='all'?'active':''} onClick={()=>setLivesSection('all')}>Todos los Lives <span>{liveStreams.length}</span></button>
           <button type="button" role="tab" aria-selected={livesSection==='mine'} className={livesSection==='mine'?'active':''} onClick={()=>setLivesSection('mine')}>Mis Lives <span>{mySavedLives.length}</span></button>
           <button type="button" role="tab" aria-selected={livesSection==='archived'} className={livesSection==='archived'?'active':''} onClick={()=>setLivesSection('archived')}>Lives archivados <span>{mySavedLives.length}</span></button>
+          {adminAuthorized && profile?.username === 'manu.german' && <button type="button" role="tab" aria-selected={livesSection==='cam4'} className={livesSection==='cam4'?'active':''} onClick={()=>setLivesSection('cam4')}>CAM4 · Prueba privada</button>}
         </div>
         {liveArchiveMessage && <div className="notice error" role="alert">{liveArchiveMessage}</div>}
-        {livesSection==='all' ? <>
+        {livesSection==='cam4' && adminAuthorized && profile?.username === 'manu.german' ? <Cam4LivePreview/> : livesSection==='all' ? <>
           {liveStreamsError && <div className="notice error" role="alert">No se pudieron cargar los lives: {liveStreamsError}</div>}
           {liveStreamsLoading ? <div className="lives-empty"><span className="lives-spinner"/><strong>Buscando transmisiones…</strong></div>
             : liveStreams.length ? <div className="lives-grid">{liveStreams.map(stream => <button type="button" className="live-stream-card" key={stream.id} onClick={()=>{if(stream.host_id===session.user.id&&!liveBroadcast){endOrphanedLiveBroadcast(stream.id);return}setSelectedLiveStream(stream);setLiveViewerStatus('Conectando al Live…');setLiveViewerError('')}}>

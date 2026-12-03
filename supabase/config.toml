@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.zuno-admin-pin-verify]
 verify_jwt = false
+
+[functions.cam4-live-feed]
+verify_jwt = true
