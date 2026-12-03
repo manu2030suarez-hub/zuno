@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { RefreshCw, Video, ExternalLink, ShieldCheck, Radio } from 'lucide-react'
+import { RefreshCw, Video, ExternalLink, ShieldCheck, Radio, X, Maximize2, Play, LockKeyhole } from 'lucide-react'
 
 export default function Cam4LivePreview() {
   const [cams, setCams] = useState([])
@@ -8,6 +8,7 @@ export default function Cam4LivePreview() {
   const [error, setError] = useState('')
   const [configured, setConfigured] = useState(true)
   const [updatedAt, setUpdatedAt] = useState(null)
+  const [selectedCam, setSelectedCam] = useState(null)
 
   const loadFeed = useCallback(async () => {
     setLoading(true)
@@ -35,6 +36,16 @@ export default function Cam4LivePreview() {
   }, [])
 
   useEffect(() => { loadFeed() }, [loadFeed])
+  useEffect(() => {
+    if (!selectedCam) return
+    const onKeyDown = event => { if (event.key === 'Escape') setSelectedCam(null) }
+    document.addEventListener('keydown', onKeyDown)
+    document.body.classList.add('cam4-player-open')
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.classList.remove('cam4-player-open')
+    }
+  }, [selectedCam])
 
   return (
     <section className="cam4-preview">
@@ -58,22 +69,49 @@ export default function Cam4LivePreview() {
       {!loading && configured && !error && cams.length === 0 && <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>No hay modelos en línea en este momento</strong><p>El feed respondió correctamente, pero no devolvió transmisiones públicas activas.</p></div>}
       {!loading && cams.length > 0 && <div className="cam4-model-grid">
         {cams.map((cam, index) => <article className="cam4-model-card" key={cam.id || cam.nickname || index}>
-          <div className="cam4-model-photo">
-            {cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb ? <img src={cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb} alt="" loading="lazy"/> : <span><Video size={28}/></span>}
-            <b><i/> EN VIVO</b>
-            {Number.isFinite(Number(cam.viewers)) && <small>{Number(cam.viewers).toLocaleString('es-UY')} mirando</small>}
-          </div>
+          <button type="button" className="cam4-model-open" onClick={() => setSelectedCam(cam)} aria-label={'Abrir reproductor de ' + (cam.nickname || 'modelo CAM4')}>
+            <div className="cam4-model-photo">
+              {cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb ? <img src={cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb} alt="" loading="lazy"/> : <span><Video size={28}/></span>}
+              <b><i/> EN VIVO</b>
+              {Number.isFinite(Number(cam.viewers)) && <small>{Number(cam.viewers).toLocaleString('es-UY')} mirando</small>}
+              <span className="cam4-model-play"><Play size={24} fill="currentColor"/></span>
+            </div>
+          </button>
           <div className="cam4-model-info">
             <strong>{cam.nickname || 'Modelo CAM4'}</strong>
             <span>{[cam.country?.toUpperCase(), cam.age ? cam.age + ' años' : null, cam.gender].filter(Boolean).join(' · ') || 'CAM4'}</span>
             {cam.languages?.length > 0 && <small>Idiomas: {cam.languages.join(', ').toUpperCase()}</small>}
             {cam.new_performer && <small>Nuevo perfil</small>}
-            {cam.link ? <a href={cam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir sala en CAM4</a> : <small>Enlace de sala no disponible</small>}
+            <button type="button" className="cam4-model-watch" onClick={() => setSelectedCam(cam)}><Play size={14}/> Ver LIVE en ZUNO</button>
+            {cam.link ? <a href={cam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir sala oficial CAM4</a> : <small>Enlace de sala no disponible</small>}
           </div>
         </article>)}
       </div>}
       {updatedAt && <p className="cam4-preview-updated">Última actualización: {updatedAt.toLocaleTimeString('es-UY')}</p>}
-      <p className="cam4-preview-footnote">Listado obtenido del feed oficial de CAM4Pays. ZUNO no reproduce ni almacena las transmisiones; los enlaces abren la sala oficial de CAM4. La reproducción integrada queda desactivada hasta recibir autorización expresa.</p>
+      <p className="cam4-preview-footnote">Listado obtenido del feed oficial de CAM4Pays. El reproductor integrado está preparado visualmente, pero la reproducción de vídeo permanece bloqueada hasta que CAM4 confirme por escrito el método autorizado para web y Android.</p>
+
+      {selectedCam && <div className="cam4-player-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedCam(null) }}>
+        <section className="cam4-player-dialog" role="dialog" aria-modal="true" aria-label={'LIVE de ' + (selectedCam.nickname || 'CAM4')}>
+          <header className="cam4-player-header">
+            <div><span className="cam4-player-live-dot"/> <strong>{selectedCam.nickname || 'CAM4 LIVE'}</strong><small>Transmisión externa · CAM4</small></div>
+            <button type="button" className="cam4-player-close" onClick={() => setSelectedCam(null)} aria-label="Cerrar reproductor"><X size={22}/></button>
+          </header>
+          <div className="cam4-player-stage">
+            <div className="cam4-player-poster">
+              {selectedCam.profile_thumb_sfw || selectedCam.thumb_big || selectedCam.thumb ? <img src={selectedCam.profile_thumb_sfw || selectedCam.thumb_big || selectedCam.thumb} alt=""/> : <Video size={42}/>}
+              <div className="cam4-player-lock"><LockKeyhole size={22}/></div>
+              <strong>Reproductor ZUNO</strong>
+              <p>Estamos preparando la reproducción integrada.</p>
+              <span>Esperando confirmación técnica de CAM4</span>
+            </div>
+          </div>
+          <footer className="cam4-player-footer">
+            <div><strong>{selectedCam.nickname || 'Modelo CAM4'}</strong><small>{[selectedCam.country?.toUpperCase(), selectedCam.age ? selectedCam.age + ' años' : null].filter(Boolean).join(' · ')}</small></div>
+            {selectedCam.link && <a href={selectedCam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir en CAM4</a>}
+          </footer>
+          <p className="cam4-player-approval-note">La señal de vídeo no se carga hasta recibir autorización expresa y el método oficial de reproducción. La vista está integrada en ZUNO y se habilitará sin rediseñar esta pantalla.</p>
+        </section>
+      </div>}
     </section>
   )
 }
