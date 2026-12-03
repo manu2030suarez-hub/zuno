@@ -157,7 +157,7 @@ function StoryVideoThumbnail({ src, alt = 'Vista previa de historia' }) {
 function ProfileAvatar({ person, className = '' }) {
   const label = (person?.display_name || person?.username || '').trim()
   const fallbackPhoto = person?.photos?.find(photo => photo?.url)?.url || person?.profile_photo_url || person?.public_photo_url || person?.profilePhotoUrl || ''
-  const avatarUrl = person?.avatar_url || fallbackPhoto
+  const avatarUrl = person?.avatar_url || (Array.isArray(person?.avatar_urls) ? person.avatar_urls.find(url => typeof url === 'string' && url) : '') || fallbackPhoto
   if (avatarUrl) return <span className={`zuno-avatar ${className}`}><img src={avatarUrl} alt=""/></span>
   if (!label) return <span className={`zuno-avatar zuno-avatar-empty ${className}`}><UserRound size={22}/></span>
   let hash = 0
@@ -4440,8 +4440,8 @@ export default function App() {
       } else if (botRows?.length) {
         const botIds = [...new Set(botRows.map(row => row.bot_id))]
         const [{ data: botProfiles }, { data: botMessages }] = await Promise.all([
-          supabase.from('zuno_bots').select('id,display_name,avatar_url').in('id', botIds),
-          supabase.from('zuno_bot_messages').select('id,conversation_id,sender_type,body,created_at')
+          supabase.from('zuno_bots').select('id,display_name,avatar_url,avatar_urls').in('id', botIds),
+          supabase.from('zuno_bot_messages').select('id,conversation_id,sender_type,body,message_type,created_at')
             .in('conversation_id', botRows.map(row => row.id)).order('created_at', { ascending: false }).limit(300)
         ])
         if (!active) return
