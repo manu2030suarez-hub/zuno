@@ -2917,7 +2917,7 @@ export default function App() {
         let botProfiles = []
         if (view === 'home' || view === 'favorites') {
           const { data: bots, error: botsError } = await supabase.from('zuno_bots')
-            .select('id,slug,username,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,latitude,longitude,country,city,neighborhood,is_active,online_frequency,sort_order,created_at')
+            .select('id,slug,username,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,avatar_urls,latitude,longitude,country,city,neighborhood,is_active,online_frequency,sort_order,created_at')
             .eq('is_active', true).order('sort_order', { ascending: true })
           if (!active) return
           if (botsError) console.warn('No se pudieron cargar los bots de ZUNO:', botsError.message)
@@ -2931,7 +2931,7 @@ export default function App() {
             username: bot.username || ('zuno_' + String(bot.id).replace(/-/g, '').slice(0, 8)),
             isBot: true,
             role: bot.bot_role,
-            photos: bot.avatar_url ? [{ url: bot.avatar_url }] : [],
+            photos: Array.isArray(bot.avatar_urls) && bot.avatar_urls.length ? bot.avatar_urls.map(url => ({ url })) : (bot.avatar_url ? [{ url: bot.avatar_url }] : []),
             visibleCity: [bot.neighborhood,bot.city].filter(Boolean).join(', '),
             show_location: false,
             show_online: true,
