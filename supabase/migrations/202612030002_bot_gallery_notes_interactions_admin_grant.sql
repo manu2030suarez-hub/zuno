@@ -1,6 +1,42 @@
 -- ZUNO: multiple bot profile photos, contextual note interactions and explicit admin access repair.
 begin;
 
+-- Keep this migration self-contained even if the earlier draft migration has not been applied.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('zuno-bot-avatars', 'zuno-bot-avatars', true, 5242880, array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "ZUNO admins upload bot avatars" on storage.objects;
+create policy "ZUNO admins upload bot avatars" on storage.objects for insert to authenticated
+with check (bucket_id = 'zuno-bot-avatars' and public.zuno_is_admin());
+drop policy if exists "ZUNO admins update bot avatars" on storage.objects;
+create policy "ZUNO admins update bot avatars" on storage.objects for update to authenticated
+using (bucket_id = 'zuno-bot-avatars' and public.zuno_is_admin())
+with check (bucket_id = 'zuno-bot-avatars' and public.zuno_is_admin());
+drop policy if exists "ZUNO admins delete bot avatars" on storage.objects;
+create policy "ZUNO admins delete bot avatars" on storage.objects for delete to authenticated
+using (bucket_id = 'zuno-bot-avatars' and public.zuno_is_admin());
+
+create table if not exists public.zuno_note_replies (
+  note_user_id uuid primary key references public.zuno_notes(user_id) on delete cascade,
+  note_created_at timestamptz not null,
+  bot_id uuid not null references public.zuno_bots(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 160),
+  created_at timestamptz not null default now()
+);
+alter table public.zuno_note_replies enable row level security;
+revoke all on public.zuno_note_replies from public, anon, authenticated;
+grant select on public.zuno_note_replies to authenticated;
+drop policy if exists "Members can read replies on visible notes" on public.zuno_note_replies;
+create policy "Members can read replies on visible notes" on public.zuno_note_replies for select to authenticated
+using (
+  exists (
+    select 1 from public.zuno_notes n
+    where n.user_id = note_user_id and n.expires_at > now()
+      and (n.user_id = auth.uid() or not public.zuno_is_blocked_between(auth.uid(), n.user_id))
+  )
+);
+
 alter table public.zuno_bots
   add column if not exists avatar_urls jsonb not null default '[]'::jsonb,
   add column if not exists avatar_paths jsonb not null default '[]'::jsonb;
