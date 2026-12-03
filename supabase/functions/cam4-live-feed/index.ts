@@ -11,6 +11,16 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
 })
 
+const safeHttpsUrl = (value: unknown) => {
+  if (typeof value !== 'string') return ''
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' ? url.toString() : ''
+  } catch {
+    return ''
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -49,8 +59,9 @@ Deno.serve(async (req) => {
     if (!feedUrl) return json({ configured: false, cams: [] })
 
     const parsedUrl = new URL(feedUrl)
-    if (parsedUrl.protocol !== 'https:' || parsedUrl.hostname !== 'api.cam4pays.com') {
-      return json({ error: 'La URL configurada no pertenece al API oficial de CAM4Pays.' }, 400)
+    if (parsedUrl.protocol !== 'https:' || parsedUrl.hostname !== 'api.cam4pays.com' ||
+        !parsedUrl.pathname.startsWith('/api/v1/cams/online.')) {
+      return json({ error: 'La URL configurada no corresponde al endpoint oficial de cámaras online de CAM4Pays.' }, 400)
     }
 
     const upstream = await fetch(parsedUrl.toString(), {
@@ -61,17 +72,24 @@ Deno.serve(async (req) => {
 
     const payload = await upstream.json()
     const rawCams = Array.isArray(payload) ? payload : Array.isArray(payload?.cams) ? payload.cams : []
-    const cams = rawCams.slice(0, 60).map((cam: Record<string, unknown>) => ({
-      id: cam.id ?? null,
-      nickname: typeof cam.nickname === 'string' ? cam.nickname.slice(0, 80) : '',
-      age: Number.isFinite(Number(cam.age)) ? Number(cam.age) : null,
-      country: typeof cam.country === 'string' ? cam.country.slice(0, 8) : '',
-      viewers: Number.isFinite(Number(cam.viewers)) ? Number(cam.viewers) : null,
-      thumb: typeof cam.thumb === 'string' ? cam.thumb : '',
-      thumb_big: typeof cam.thumb_big === 'string' ? cam.thumb_big : '',
-      profile_thumb: typeof cam.profile_thumb === 'string' ? cam.profile_thumb : '',
-      link: typeof cam.link === 'string' ? cam.link : '',
-    }))
+    const cams = rawCams
+      .filter((cam: Record<string, unknown>) => cam.private_room !== true && Number(cam.age) >= 18)
+      .slice(0, 60)
+      .map((cam: Record<string, unknown>) => ({
+        id: cam.id ?? null,
+        nickname: typeof cam.nickname === 'string' ? cam.nickname.slice(0, 80) : '',
+        age: Number.isFinite(Number(cam.age)) ? Number(cam.age) : null,
+        gender: typeof cam.gender === 'string' ? cam.gender.slice(0, 24) : '',
+        country: typeof cam.country === 'string' ? cam.country.slice(0, 8) : '',
+        viewers: Number.isFinite(Number(cam.viewers)) ? Number(cam.viewers) : null,
+        thumb: safeHttpsUrl(cam.thumb),
+        thumb_big: safeHttpsUrl(cam.thumb_big),
+        profile_thumb: safeHttpsUrl(cam.profile_thumb),
+        profile_thumb_sfw: safeHttpsUrl(cam.profile_thumb_sfw),
+        languages: Array.isArray(cam.languages) ? cam.languages.filter((v): v is string => typeof v === 'string').slice(0, 8) : [],
+        new_performer: cam.new_performer === true,
+        link: safeHttpsUrl(cam.link),
+      }))
 
     return json({ configured: true, cams, fetched_at: new Date().toISOString() })
   } catch (error) {
