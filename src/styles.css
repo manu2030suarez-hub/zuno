@@ -3253,3 +3253,36 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .cam4-spinning{animation:cam4-spin 1s linear infinite}
 @keyframes cam4-spin{to{transform:rotate(360deg)}}
 @media(max-width:620px){.cam4-preview-heading{align-items:flex-start;flex-direction:column}.cam4-preview-heading .lives-start-button{width:100%;justify-content:center}.cam4-model-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cam4-model-info{padding:10px}.cam4-model-photo{aspect-ratio:4/5}}
+
+
+/* Private CAM4 in-app player shell. Video remains disabled pending CAM4 approval. */
+.cam4-model-open{display:block;width:100%;padding:0;border:0;background:transparent;text-align:inherit;cursor:pointer}
+.cam4-model-open:focus-visible,.cam4-model-watch:focus-visible,.cam4-player-close:focus-visible{outline:2px solid #ef76b7;outline-offset:3px}
+.cam4-model-play{position:absolute;inset:0;display:grid!important;place-items:center;color:#fff!important;background:linear-gradient(transparent,#09070b88);opacity:0;transition:opacity .18s}
+.cam4-model-card:hover .cam4-model-play,.cam4-model-open:focus-visible .cam4-model-play{opacity:1}
+.cam4-model-play svg{padding:14px;border-radius:50%;background:#d83c86dd;box-sizing:content-box}
+.cam4-model-watch{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin-top:7px;padding:10px 12px;border:1px solid #df6da8;border-radius:10px;background:#d83c8618;color:#ffd5e9;font-size:12px;font-weight:800;cursor:pointer}
+.cam4-model-watch:hover{background:#d83c8630}
+.cam4-player-open{overflow:hidden}
+.cam4-player-backdrop{position:fixed;z-index:10050;inset:0;display:grid;place-items:center;padding:18px;background:#050308e8;backdrop-filter:blur(12px)}
+.cam4-player-dialog{width:min(100%,980px);max-height:min(94dvh,900px);overflow:auto;border:1px solid #ffffff24;border-radius:18px;background:#100d15;box-shadow:0 24px 90px #000a;color:#fff}
+.cam4-player-header,.cam4-player-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px}
+.cam4-player-header>div,.cam4-player-footer>div{display:flex;align-items:center;gap:9px;min-width:0}
+.cam4-player-header strong,.cam4-player-footer strong{font-size:14px}
+.cam4-player-header small,.cam4-player-footer small{display:block;color:#a99faf;font-size:11px}
+.cam4-player-header>div{flex-wrap:wrap}
+.cam4-player-live-dot{width:8px;height:8px;border-radius:50%;background:#e94d78;box-shadow:0 0 12px #e94d78}
+.cam4-player-close{display:grid;place-items:center;width:38px;height:38px;border:1px solid #ffffff20;border-radius:50%;background:#ffffff0c;color:white;cursor:pointer}
+.cam4-player-stage{position:relative;display:grid;place-items:center;min-height:260px;aspect-ratio:16/9;max-height:65dvh;overflow:hidden;background:#050407}
+.cam4-player-poster{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:20px;text-align:center;background:radial-gradient(ellipse at center,#302139 0%,#100d15 65%,#050407 100%)}
+.cam4-player-poster>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.16;filter:blur(3px)}
+.cam4-player-poster>svg,.cam4-player-poster>strong,.cam4-player-poster>p,.cam4-player-poster>span,.cam4-player-lock{position:relative;z-index:1}
+.cam4-player-lock{display:grid;place-items:center;width:54px;height:54px;border:1px solid #e985c366;border-radius:50%;background:#d83c8626;color:#ffc4e1}
+.cam4-player-poster>strong{font-size:18px}
+.cam4-player-poster>p{margin:0;color:#c5b9c9;font-size:13px}
+.cam4-player-poster>span{padding:6px 10px;border:1px solid #ffffff20;border-radius:20px;color:#e8b4d1;font-size:11px}
+.cam4-player-footer{border-top:1px solid #ffffff12}
+.cam4-player-footer>div{flex-direction:column;align-items:flex-start;gap:3px}
+.cam4-player-footer a{display:flex;align-items:center;gap:6px;color:#f18bc4;text-decoration:none;font-size:12px;font-weight:700}
+.cam4-player-approval-note{margin:0;padding:0 18px 16px;color:#918797;font-size:11px;line-height:1.5}
+@media(max-width:620px){.cam4-player-backdrop{padding:0;align-items:end}.cam4-player-dialog{width:100%;max-height:94dvh;border-radius:18px 18px 0 0}.cam4-player-stage{aspect-ratio:16/10;min-height:220px}.cam4-model-play{opacity:1}}
