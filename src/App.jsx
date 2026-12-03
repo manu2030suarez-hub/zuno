@@ -816,6 +816,19 @@ export default function App() {
     const {data,error}=await supabase.rpc('admin_save_bot',{p_bot:payload})
     if(error){setAdminBotsSaving(false);setAdminBotsError(error.message||'No se pudo guardar el bot.');return}
     const saved=Array.isArray(data)?data[0]:data
+    if (adminBotAvatarFile) {
+      if (!adminBotAvatarFile.type.startsWith('image/')) { setAdminBotsSaving(false); setAdminBotsError('Elegí una imagen para el perfil del bot.'); return }
+      if (adminBotAvatarFile.size > 5 * 1024 * 1024) { setAdminBotsSaving(false); setAdminBotsError('La foto del bot no puede superar 5 MB.'); return }
+      const extension = (adminBotAvatarFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g,'') || 'jpg'
+      const avatarPath = session.user.id + '/bots/' + saved.id + '/' + crypto.randomUUID() + '.' + extension
+      const { error: avatarUploadError } = await supabase.storage.from('zuno-bot-avatars').upload(avatarPath, adminBotAvatarFile, { contentType: adminBotAvatarFile.type, upsert: false })
+      if (avatarUploadError) { setAdminBotsSaving(false); setAdminBotsError('El bot se guardó, pero no pudimos subir su foto: ' + avatarUploadError.message); return }
+      const avatarUrl = supabase.storage.from('zuno-bot-avatars').getPublicUrl(avatarPath).data.publicUrl
+      const { data: avatarSavedData, error: avatarSaveError } = await supabase.rpc('admin_save_bot', { p_bot: { ...payload, id: saved.id, avatar_path: avatarPath, avatar_url: avatarUrl } })
+      if (avatarSaveError) { await supabase.storage.from('zuno-bot-avatars').remove([avatarPath]); setAdminBotsSaving(false); setAdminBotsError('El bot se guardó, pero no pudimos asociar su foto: ' + avatarSaveError.message); return }
+      Object.assign(saved, Array.isArray(avatarSavedData) ? avatarSavedData[0] : avatarSavedData)
+      setAdminBotAvatarFile(null)
+    }
     const {error:difficultyError}=await supabase.rpc('admin_set_bot_difficulty',{p_bot_id:saved.id,p_difficulty:adminBotEditor.difficulty||'normal'})
     if(difficultyError){setAdminBotsSaving(false);setAdminBotsError('El bot se guardó, pero no pudimos guardar su dificultad: '+difficultyError.message);return}
     // admin_save_bot devuelve el registro antes de actualizar difficulty; sincronizamos
