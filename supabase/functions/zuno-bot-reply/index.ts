@@ -506,32 +506,35 @@ Deno.serve(async (req: Request) => {
       };
     }
     const lastUserText = String(lastMessage.body || "").toLowerCase();
-    const normalizedPhotoRequest = lastUserText.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
-    const mentionsPhoto = /\\b(foto|fotito|fotos|fotitos|selfie|selfies|imagen|imagenes|retrato)\\b/i.test(normalizedPhotoRequest);
-    const asksForPhoto = /\\b(tenes|tienes|hay|pasas|pasame|manda|mandas|mandame|envias|enviame|mostras|mostrame|mostra|compartis|compartime|quiero ver|puedo ver|me mostras|me ensenas|ensename|dame|podes|puedes|podrias|quisiera ver)\\b/i.test(normalizedPhotoRequest);
-    const asksToSeeBot = /\\b(tuya|tuyo|tuyas|tuyos|tu|de vos|de ti|tu aspecto|como sos|como te ves|verte|alguna|una|unas|un par|propia|propio)\\b/i.test(normalizedPhotoRequest);
-    const explicitOwnPhotoRequest = /\\b(foto|fotito|selfie|imagen|retrato)\\b.{0,24}\\b(tuya|tuyo|tuyas|tuyos|de vos|de ti)\\b/i.test(normalizedPhotoRequest);
+    const normalizedPhotoRequest = lastUserText.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const mentionsPhoto = /\b(foto|fotito|fotos|fotitos|selfie|selfies|imagen|imagenes|retrato)\b/i.test(normalizedPhotoRequest);
+    const asksForPhoto = /\b(tenes|tienes|hay|pasas|pasame|manda|mandas|mandame|envias|enviame|mostras|mostrame|mostra|compartis|compartime|quiero ver|puedo ver|me mostras|me ensenas|ensename|dame|podes|puedes|podrias|quisiera ver)\b/i.test(normalizedPhotoRequest);
+    const asksToSeeBot = /\b(tuya|tuyo|tuyas|tuyos|tu|de vos|de ti|tu aspecto|como sos|como te ves|verte|alguna|una|unas|un par|propia|propio)\b/i.test(normalizedPhotoRequest);
+    const explicitOwnPhotoRequest = /\b(foto|fotito|selfie|imagen|retrato)\b.{0,24}\b(tuya|tuyo|tuyas|tuyos|de vos|de ti)\b/i.test(normalizedPhotoRequest);
     // Respaldo determinista: "mandame una foto tuya" no depende del criterio del modelo.
     const asksForBotPhoto = lastMessage.sender_type === "user" &&
       (generated.send_bot_photo === true || (mentionsPhoto && asksForPhoto && (asksToSeeBot || explicitOwnPhotoRequest)));
     const validPhotoUrls = (value: unknown) => {
       const candidates = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
-      return candidates.filter((url: unknown) => typeof url === "string" && /^https:\\/\\/[^/]/i.test(url));
+      return candidates.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url));
     };
-    const photoUrlFromPath = (value: unknown) => {
-      if (typeof value !== "string" || !value.trim()) return [];
-      if (/^https:\\/\\//i.test(value)) return [value];
-      const encodedPath = value.split("/").map((part) => encodeURIComponent(part)).join("/");
-      return [supabaseUrl + "/storage/v1/object/public/zuno-bot-avatars/" + encodedPath];
+    const photoUrlsFromPaths = (value: unknown) => {
+      const paths = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
+      return paths.flatMap((path: unknown) => {
+        if (typeof path !== "string" || !path.trim()) return [];
+        if (/^https:\/\//i.test(path)) return [path];
+        const encodedPath = path.split("/").map((part) => encodeURIComponent(part)).join("/");
+        return [supabaseUrl + "/storage/v1/object/public/zuno-bot-avatars/" + encodedPath];
+      });
     };
     // Primero la galería dedicada al chat; después todas las fotos de identidad visual, incluso si solo quedó guardada la ruta.
     const botChatPhotos = [
       ...validPhotoUrls(bot.chat_photo_urls),
       ...validPhotoUrls(bot.avatar_urls),
       ...validPhotoUrls(bot.avatar_url),
-      ...photoUrlFromPath(bot.chat_photo_paths),
-      ...photoUrlFromPath(bot.avatar_paths),
-      ...photoUrlFromPath(bot.avatar_path),
+      ...photoUrlsFromPaths(bot.chat_photo_paths),
+      ...photoUrlsFromPaths(bot.avatar_paths),
+      ...photoUrlsFromPaths(bot.avatar_path),
     ].filter((url: string, index: number, all: string[]) => all.indexOf(url) === index);
     if (asksForBotPhoto && botChatPhotos.length) {
       generated.reply = "Obvio 😊 te paso una";
