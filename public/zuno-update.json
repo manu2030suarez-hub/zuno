@@ -2,5 +2,5 @@
   "min_build": 0,
   "version": "",
   "notes": "",
-  "download_url": "https://github.com/manu2030suarez-hub/zuno/raw/refs/heads/main/app.apk"
+  "download_url": "https://github.com/manu2030suarez-hub/zuno/actions/workflows/build-android.yml"
 }
