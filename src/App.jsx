@@ -2078,7 +2078,7 @@ export default function App() {
     event?.preventDefault?.()
     const target = noteReplyTarget
     const body = noteReplyDraft.trim()
-    if (!target?.owner?.id || !body || !session?.user?.id || noteReplyBusy) return
+    if (!target?.user_id || !body || !session?.user?.id || noteReplyBusy) return
     if (target.user_id === session.user.id) return
     if (blockedUsers.some(item => item.blocked_id === target.user_id)) {
       setPeopleError('Esta cuenta está bloqueada. Desbloqueala antes de responder su nota.')
@@ -2097,7 +2097,7 @@ export default function App() {
       setNoteReplyBusy(false)
       return
     }
-    const messageBody = 'Respondió a tu nota: “' + target.note_text + '”\\n\\n' + body
+    const messageBody = 'Respondió a tu nota: “' + target.note_text + '”\n\n' + body
     const { error: sendError } = await supabase.from('messages').insert({
       conversation_id: conversation.id,
       sender_id: session.user.id,
