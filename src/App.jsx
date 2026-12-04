@@ -225,7 +225,7 @@ export default function App() {
             minimumBuild,
             version: config.version || 'Nueva versión',
             notes: config.notes || 'Instalá la última versión para seguir usando ZUNO.',
-            downloadUrl: config.download_url || 'https://github.com/manu2030suarez-hub/zuno/raw/refs/heads/main/app.apk'
+            downloadUrl: config.download_url || 'https://github.com/manu2030suarez-hub/zuno/actions/workflows/build-android.yml'
           })
         }
       } catch (error) {
