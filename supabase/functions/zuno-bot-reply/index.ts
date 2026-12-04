@@ -602,6 +602,30 @@ Deno.serve(async (req: Request) => {
       const saved = await saveResponse.json();
       if (saved?.[0]) botMessages.push(saved[0]);
     }
+    // Si la persona pide una foto del propio personaje, enviar una imagen de la galería privada del bot.
+    const asksForBotPhoto = lastMessage.sender_type === "user" &&
+      /\b(foto|fotito|selfie|imagen)\b/i.test(String(lastMessage.body || "")) &&
+      /\b(mandame|manda|pasame|pasa|envia|envíame|mostrame|mostrá|mostrarme|quiero ver|puedo ver|tuya|tuyo|tus|de vos|de ti|propia|propio)\b/i.test(String(lastMessage.body || ""));
+    const botChatPhotos = Array.isArray(bot.chat_photo_urls) ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url)) : [];
+    if (asksForBotPhoto && botChatPhotos.length) {
+      const photoUrl = botChatPhotos[Math.floor(Math.random() * botChatPhotos.length)];
+      const photoSave = await rest(supabaseUrl, secret, "zuno_bot_messages", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          conversation_id: conversation.id,
+          sender_type: "bot",
+          body: "Te mando una foto mía 😊",
+          message_type: "image",
+          external_media_url: photoUrl,
+        }),
+      });
+      if (!photoSave.ok) console.warn("No se pudo enviar una foto propia del bot:", photoSave.status, (await photoSave.text()).slice(0, 300));
+      else {
+        const photoRows = await photoSave.json();
+        if (photoRows?.[0]) botMessages.push(photoRows[0]);
+      }
+    }
+
     const imageQuery = String(generated.image_search_query || "").trim().slice(0, 100);
     if (imageQuery && adultIntimacyAllowed) {
       try {

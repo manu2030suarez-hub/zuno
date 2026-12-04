@@ -304,6 +304,7 @@ export default function App() {
   const [adminBotEditor, setAdminBotEditor] = useState(null)
   const [adminBotReelFile, setAdminBotReelFile] = useState(null)
   const [adminBotAvatarFiles, setAdminBotAvatarFiles] = useState([])
+  const [adminBotChatPhotoFiles, setAdminBotChatPhotoFiles] = useState([])
   const [adminBotReelCaption, setAdminBotReelCaption] = useState('')
   const [adminBotReelBusy, setAdminBotReelBusy] = useState(false)
   const [adminBotReelFeedback, setAdminBotReelFeedback] = useState('')
@@ -755,11 +756,12 @@ export default function App() {
 
   function newAdminBot() {
     setAdminBotAvatarFiles([])
+    setAdminBotChatPhotoFiles([])
     setAdminBotsFeedback('')
     setAdminBotsError('')
     setAdminBotEditor({
       id:'',slug:'',display_name:'',age:25,gender:'',bot_role:'',bio:'',difficulty:'normal',response_difficulty:'normal',sexual_intensity:'normal',online_frequency:70,interests:[],looking_for:[],
-      avatar_url:'',avatar_urls:[],avatar_paths:[],country:'Uruguay',city:'Montevideo',neighborhood:'',street:'',occupation:'',workplace:'',
+      avatar_url:'',avatar_urls:[],avatar_paths:[],chat_photo_urls:[],chat_photo_paths:[],country:'Uruguay',city:'Montevideo',neighborhood:'',street:'',occupation:'',workplace:'',
       employed_since:'',work_schedule:'',education:'',family_story:'',daily_routine:'',
       can_initiate:false,can_send_taps:true,proactive_min_minutes:180,proactive_max_minutes:720,
       response_delay_min_seconds:20,response_delay_max_seconds:180,active_hours:'09:00-23:00',
@@ -845,6 +847,33 @@ export default function App() {
         const uploadedPaths = uploaded.map(item => item.path)
         if (uploadedPaths.length) await supabase.storage.from('zuno-bot-avatars').remove(uploadedPaths)
         setAdminBotsSaving(false); setAdminBotsError('El bot se guardó, pero no pudimos guardar su galería: ' + (avatarError?.message || 'Error de almacenamiento.')); return
+      }
+    }
+    if (adminBotChatPhotoFiles.length) {
+      if (adminBotChatPhotoFiles.length > 20) { setAdminBotsSaving(false); setAdminBotsError('Podés guardar hasta 20 fotos para el chat por bot.'); return }
+      const invalidFile = adminBotChatPhotoFiles.find(file => !file.type.startsWith('image/') || file.size > 5 * 1024 * 1024)
+      if (invalidFile) { setAdminBotsSaving(false); setAdminBotsError('Cada foto para el chat debe ser una imagen de hasta 5 MB.'); return }
+      const uploaded = []
+      try {
+        for (const file of adminBotChatPhotoFiles) {
+          const extension = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g,'') || 'jpg'
+          const photoPath = session.user.id + '/bots/' + saved.id + '/chat-photos/' + crypto.randomUUID() + '.' + extension
+          const { error: uploadError } = await supabase.storage.from('zuno-bot-avatars').upload(photoPath, file, { contentType: file.type, upsert: false })
+          if (uploadError) throw uploadError
+          uploaded.push({ path: photoPath, url: supabase.storage.from('zuno-bot-avatars').getPublicUrl(photoPath).data.publicUrl })
+        }
+        const previousPaths = Array.isArray(adminBotEditor.chat_photo_paths) ? adminBotEditor.chat_photo_paths : []
+        const { data: galleryData, error: galleryError } = await supabase.rpc('admin_set_bot_chat_photo_gallery', {
+          p_bot_id: saved.id, p_photo_urls: uploaded.map(item => item.url), p_photo_paths: uploaded.map(item => item.path)
+        })
+        if (galleryError) throw galleryError
+        Object.assign(saved, galleryData || {}, { chat_photo_urls: uploaded.map(item => item.url), chat_photo_paths: uploaded.map(item => item.path) })
+        if (previousPaths.length) await supabase.storage.from('zuno-bot-avatars').remove(previousPaths)
+        setAdminBotChatPhotoFiles([])
+      } catch (photoError) {
+        const uploadedPaths = uploaded.map(item => item.path)
+        if (uploadedPaths.length) await supabase.storage.from('zuno-bot-avatars').remove(uploadedPaths)
+        setAdminBotsSaving(false); setAdminBotsError('El bot se guardó, pero no pudimos guardar sus fotos para el chat: ' + (photoError?.message || 'Error de almacenamiento.')); return
       }
     }
     const {error:difficultyError}=await supabase.rpc('admin_set_bot_difficulty',{p_bot_id:saved.id,p_difficulty:adminBotEditor.difficulty||'normal'})
@@ -5616,8 +5645,8 @@ export default function App() {
                     <div className="stories-heading"><strong>Notas</strong><span>Visibles para todos · 24 horas</span></div>
                     <div className="notes-rail">
                       <button type="button" className="note-create" onClick={()=>{setNoteMessage('');setNoteDraft('');setSelectedNoteMusic(null);setShowNoteComposer(true)}}><span className="note-create-bubble"><Pencil size={18}/></span><span>Tu nota</span></button>
-                      {notes.filter(note=>note.user_id!==session.user.id).sort((x,y)=>x.nearbyDistanceKm-y.nearbyDistanceKm).map(note=><button type="button" className="public-note-card" key={note.user_id} onClick={()=>note.music_url?setPreviewNoteMusic(note):note.owner&&openMemberProfile(note.owner)}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}{note.botReply&&<span className="public-note-bot-reply"><strong>{note.botReply.zuno_bots?.display_name||"Bot de ZUNO"}</strong> {note.botReply.reaction||'❤️'}: {note.botReply.body}{note.botReply.sent_tap&&<small style={{display:'block',opacity:.8}}>También te mandó un tap 🔥</small>}</span>}<span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span></button>)}
-                       {notes.filter(note=>note.user_id===session.user.id).map(note=><button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setSelectedNoteMusic(note.music_id?{id:note.music_id,title:note.music_title,creator:note.music_artist,url:note.music_url,thumbnail:note.music_thumbnail,license:note.music_license,license_url:note.music_license_url,attribution:note.music_attribution,source:note.music_source,foreign_landing_url:note.music_foreign_landing_url}:null);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}{note.botReply&&<span className="public-note-bot-reply"><strong>{note.botReply.zuno_bots?.display_name||"Bot de ZUNO"}</strong> {note.botReply.reaction||'❤️'}: {note.botReply.body}{note.botReply.sent_tap&&<small style={{display:'block',opacity:.8}}>También te mandó un tap 🔥</small>}</span>}<span>Tu nota · editar</span></button>)}
+                      {notes.filter(note=>note.user_id!==session.user.id).sort((x,y)=>x.nearbyDistanceKm-y.nearbyDistanceKm).map(note=><button type="button" className="public-note-card" key={note.user_id} onClick={()=>note.music_url?setPreviewNoteMusic(note):note.owner&&openMemberProfile(note.owner)}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span></button>)}
+                       {notes.filter(note=>note.user_id===session.user.id).map(note=><button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setSelectedNoteMusic(note.music_id?{id:note.music_id,title:note.music_title,creator:note.music_artist,url:note.music_url,thumbnail:note.music_thumbnail,license:note.music_license,license_url:note.music_license_url,attribution:note.music_attribution,source:note.music_source,foreign_landing_url:note.music_foreign_landing_url}:null);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>Tu nota · editar</span></button>)}
                     </div>
                     {noteMessage && <p className="story-feedback">{noteMessage}</p>}
                     {previewNoteMusic?.music_url&&!showNoteComposer&&<div className="note-music-preview"><strong>Escuchando: {previewNoteMusic.music_title||'Canción'}</strong><audio controls autoPlay preload="none" src={previewNoteMusic.music_url}/>{previewNoteMusic.music_attribution&&<small>{previewNoteMusic.music_attribution}</small>}{(previewNoteMusic.music_license_url||previewNoteMusic.foreign_landing_url)&&<a href={previewNoteMusic.music_license_url||previewNoteMusic.foreign_landing_url} target="_blank" rel="noreferrer">Ver licencia y fuente</a>}</div>}
@@ -5871,6 +5900,9 @@ export default function App() {
                     ].map(([key,label,type])=><label className="admin-communication-field" key={key}>{label}<input type={type} value={adminBotEditor[key]??''} onChange={event=>setAdminBotEditor(current=>({...current,[key]:event.target.value}))} required={['display_name','slug','age'].includes(key)} /></label>)}
                   </div>
                   <label className="admin-communication-field">Fotos del bot (seleccioná varias desde la galería)<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={event=>setAdminBotAvatarFiles(Array.from(event.target.files||[]))}/><small>{adminBotAvatarFiles.length ? adminBotAvatarFiles.length+' foto(s) seleccionada(s): '+adminBotAvatarFiles.map(file=>file.name).join(', ') : 'Podés seleccionar hasta 12 fotos. Cada una admite hasta 5 MB. Si seleccionás nuevas, reemplazarán la galería actual.'}</small><div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>{(adminBotAvatarFiles.length ? [] : (Array.isArray(adminBotEditor.avatar_urls)&&adminBotEditor.avatar_urls.length ? adminBotEditor.avatar_urls.map((url,index)=>({key:String(index),url,name:'Foto '+(index+1)})) : (adminBotEditor.avatar_url?[{key:'current',url:adminBotEditor.avatar_url,name:'Foto actual'}]:[]))).map(photo=><img key={photo.key} src={photo.url} alt={photo.name} style={{width:76,height:76,objectFit:'cover',borderRadius:14}}/> )}</div></label>
+                  <section className="admin-bot-chat-photo-gallery">
+                    <label className="admin-communication-field">Fotos para el chat (imágenes propias que el bot podrá enviarte)<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={event=>setAdminBotChatPhotoFiles(Array.from(event.target.files||[]))}/><small>{adminBotChatPhotoFiles.length ? adminBotChatPhotoFiles.length+' foto(s) seleccionada(s): '+adminBotChatPhotoFiles.map(file=>file.name).join(', ') : 'Podés seleccionar hasta 20 imágenes de la galería. Cada una admite hasta 5 MB. Si seleccionás nuevas, reemplazarán las fotos actuales para el chat.'}</small><div className="admin-bot-chat-photo-thumbs">{(adminBotChatPhotoFiles.length ? [] : (Array.isArray(adminBotEditor.chat_photo_urls) ? adminBotEditor.chat_photo_urls.map((url,index)=>({key:String(index),url,name:'Foto '+(index+1)})) : [])).map(photo=><img key={photo.key} src={photo.url} alt={photo.name}/>)}</div></label>
+                  </section>
                   <div className="admin-bot-location-control"><div><strong><MapPin size={16}/> Ubicación para Explorar</strong><small>{adminBotEditor.latitude != null && adminBotEditor.longitude != null ? (adminBotEditor.location_label ? adminBotEditor.location_label : `Coordenadas: ${Number(adminBotEditor.latitude).toFixed(5)}, ${Number(adminBotEditor.longitude).toFixed(5)}`) : 'Todavía no configuraste una ubicación para este bot.'}</small></div><button type="button" className="admin-refresh" onClick={()=>{setBotLocationDraft(adminBotEditor.latitude != null && adminBotEditor.longitude != null ? {latitude:Number(adminBotEditor.latitude),longitude:Number(adminBotEditor.longitude),location_label:adminBotEditor.location_label||''} : null);setBotLocationPickerOpen(true)}}><MapPin size={16}/>{adminBotEditor.latitude != null ? 'Cambiar ubicación' : 'Agregar ubicación'}</button></div>
                   <label className="admin-communication-field">Biografía<textarea rows={3} value={adminBotEditor.bio||''} onChange={event=>setAdminBotEditor(current=>({...current,bio:event.target.value}))}/></label>
                   <label className="admin-communication-field">Intereses (separados por comas)<input value={(adminBotEditor.interests||[]).join(', ')} onChange={event=>setAdminBotEditor(current=>({...current,interests:event.target.value.split(',').map(x=>x.trim()).filter(Boolean)}))}/></label>
@@ -5904,7 +5936,7 @@ export default function App() {
                   <div className="admin-communication-footer"><small>Se publicará como contenido público de ZUNO.</small><button type="button" disabled={!adminBotReelFile||adminBotReelBusy||!adminBotEditor.is_active} onClick={publishAdminBotReel}>{adminBotReelBusy?'Publicando...':'Subir Reel por este bot'}</button></div>
                 </section>}
                 <div className="admin-communication-footer"><small>Los cambios se guardan de forma segura en Supabase.</small><button type="submit" disabled={adminBotsSaving}>{adminBotsSaving?'Guardando...':'Guardar bot'}</button></div>
-              </form> : adminBots.length ? <div className="admin-bot-list">{adminBots.map(bot=><article className="admin-bot-row" key={bot.id}><div className="admin-bot-avatar">{bot.avatar_url?<img src={bot.avatar_url} alt=""/>:<UserRound size={22}/>}</div><div className="admin-bot-copy"><strong>{bot.display_name} · {bot.age}</strong><small>{[bot.city,bot.country,bot.bot_role].filter(Boolean).join(' · ')}</small><span>{bot.is_active?'Activo en Explorar':'Desactivado'} · {bot.can_initiate?'Puede iniciar chats':'Solo responde'} · {bot.can_send_taps?'Puede mandar taps':'Sin taps'}</span></div><button type="button" className="admin-refresh" onClick={()=>{setAdminBotAvatarFiles([]);setAdminBotEditor({...bot,difficulty:bot.difficulty||'normal',sexual_intensity:bot.sexual_intensity||'normal',online_frequency:bot.online_frequency??70,persona:bot.persona||{personality:'',speaking_style:'',backstory:'',system_prompt:'',safety_rules:[]}})}}>Editar</button><button type="button" className="admin-user-back" onClick={()=>deleteAdminBot(bot)} aria-label={'Eliminar '+bot.display_name}><Trash2 size={16}/></button></article>)}</div> : <div className="admin-users-empty"><Sparkles size={24}/><strong>Todavía no hay bots</strong><span>Creá el primer personaje virtual de ZUNO.</span></div>}
+              </form> : adminBots.length ? <div className="admin-bot-list">{adminBots.map(bot=><article className="admin-bot-row" key={bot.id}><div className="admin-bot-avatar">{bot.avatar_url?<img src={bot.avatar_url} alt=""/>:<UserRound size={22}/>}</div><div className="admin-bot-copy"><strong>{bot.display_name} · {bot.age}</strong><small>{[bot.city,bot.country,bot.bot_role].filter(Boolean).join(' · ')}</small><span>{bot.is_active?'Activo en Explorar':'Desactivado'} · {bot.can_initiate?'Puede iniciar chats':'Solo responde'} · {bot.can_send_taps?'Puede mandar taps':'Sin taps'}</span></div><button type="button" className="admin-refresh" onClick={()=>{setAdminBotAvatarFiles([]);setAdminBotChatPhotoFiles([]);setAdminBotEditor({...bot,difficulty:bot.difficulty||'normal',sexual_intensity:bot.sexual_intensity||'normal',online_frequency:bot.online_frequency??70,persona:bot.persona||{personality:'',speaking_style:'',backstory:'',system_prompt:'',safety_rules:[]}})}}>Editar</button><button type="button" className="admin-user-back" onClick={()=>deleteAdminBot(bot)} aria-label={'Eliminar '+bot.display_name}><Trash2 size={16}/></button></article>)}</div> : <div className="admin-users-empty"><Sparkles size={24}/><strong>Todavía no hay bots</strong><span>Creá el primer personaje virtual de ZUNO.</span></div>}
             </section> : adminSection==='settings' ? <section className="admin-moderation-workspace admin-platform-settings">
               <div className="admin-users-toolbar"><div><span className="admin-welcome-kicker">PREFERENCIAS GENERALES</span><h2>Configuración de ZUNO</h2><p>Controlá la identidad, el registro y la disponibilidad de la plataforma.</p></div><button type="button" className="admin-refresh" onClick={()=>setAdminSection('settings')}><RefreshCw size={15}/> Recargar</button></div>
               {adminPlatformLoading ? <div className="admin-users-empty">Cargando configuración...</div> : <form className="admin-platform-settings-form" onSubmit={saveAdminPlatformSettings}>
