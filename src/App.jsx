@@ -567,36 +567,45 @@ export default function App() {
   useEffect(() => {
     let active = true
     let verificationTimer
-    async function verifyAdmin() {
+    let recheckInFlight = false
+    async function verifyAdmin({ silent = false } = {}) {
       // The server is the source of truth for admin access. Do not wait for
       // the client profile row to hydrate before asking the protected RPC.
+      // Returning from a native file picker fires focus/visibility events;
+      // recheck silently so the editor is not unmounted while selecting files.
       if (!session?.user?.id) {
         if (active) { setAdminAuthorized(false); setAdminVerificationComplete(true) }
         return
       }
-      setAdminVerificationComplete(false)
+      if (!silent) setAdminVerificationComplete(false)
       try {
         const result = await Promise.race([
           supabase.rpc('zuno_is_admin'),
           new Promise(resolve => {
-            verificationTimer = window.setTimeout(() => resolve({ data: false, error: { message: 'La verificación administrativa tardó demasiado.' } }), 12000)
+            verificationTimer = window.setTimeout(() => resolve({ data: null, error: { message: 'La verificación administrativa tardó demasiado.' } }), 12000)
           })
         ])
         if (!active) return
         const { data, error: adminError } = result
-        setAdminAuthorized(!adminError && data === true)
+        // A definitive false revokes access. A transient RPC error during a
+        // focus return must not destroy the current editor/session.
+        if (!adminError && typeof data === 'boolean') setAdminAuthorized(data)
         if (adminError) setAdminUsersError(adminError.message || 'No se pudo verificar el permiso administrativo.')
       } catch (error) {
         if (!active) return
-        setAdminAuthorized(false)
         setAdminUsersError(error?.message || 'No se pudo verificar el permiso administrativo.')
       } finally {
         if (verificationTimer) window.clearTimeout(verificationTimer)
-        if (active) setAdminVerificationComplete(true)
+        if (active && !silent) setAdminVerificationComplete(true)
+        if (silent) recheckInFlight = false
       }
     }
     verifyAdmin()
-    const refreshAdminOnReturn = () => { if (document.visibilityState === 'visible') verifyAdmin() }
+    const refreshAdminOnReturn = () => {
+      if (document.visibilityState !== 'visible' || recheckInFlight) return
+      recheckInFlight = true
+      verifyAdmin({ silent: true })
+    }
     window.addEventListener('focus', refreshAdminOnReturn)
     document.addEventListener('visibilitychange', refreshAdminOnReturn)
     return () => { active = false; window.removeEventListener('focus', refreshAdminOnReturn); document.removeEventListener('visibilitychange', refreshAdminOnReturn); if (verificationTimer) window.clearTimeout(verificationTimer) }
