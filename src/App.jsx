@@ -1214,6 +1214,9 @@ export default function App() {
   const [showNoteComposer, setShowNoteComposer] = useState(false)
   const [noteBusy, setNoteBusy] = useState(false)
   const [noteMessage, setNoteMessage] = useState('')
+  const [noteReplyTarget, setNoteReplyTarget] = useState(null)
+  const [noteReplyDraft, setNoteReplyDraft] = useState('')
+  const [noteReplyBusy, setNoteReplyBusy] = useState(false)
   const [musicSearchOpen, setMusicSearchOpen] = useState(false)
   const [musicSearchQuery, setMusicSearchQuery] = useState('')
   const [musicSearchResults, setMusicSearchResults] = useState([])
@@ -2069,6 +2072,46 @@ export default function App() {
     if (error) setNoteMessage('No se pudo publicar la nota: ' + error.message)
     else { setNoteDraft(''); setSelectedNoteMusic(null); setShowNoteComposer(false); setMusicSearchOpen(false); setNoteMessage('¡Tu nota ya está publicada!') }
     setNoteBusy(false)
+  }
+
+  async function sendPublicNoteReply(event) {
+    event?.preventDefault?.()
+    const target = noteReplyTarget
+    const body = noteReplyDraft.trim()
+    if (!target?.owner?.id || !body || !session?.user?.id || noteReplyBusy) return
+    if (target.user_id === session.user.id) return
+    if (blockedUsers.some(item => item.blocked_id === target.user_id)) {
+      setPeopleError('Esta cuenta está bloqueada. Desbloqueala antes de responder su nota.')
+      return
+    }
+    setNoteReplyBusy(true)
+    setPeopleError('')
+    const ids = [session.user.id, target.user_id].sort()
+    const { data: conversation, error: conversationError } = await supabase
+      .from('conversations')
+      .upsert({ member_one: ids[0], member_two: ids[1] }, { onConflict: 'member_one,member_two' })
+      .select('id')
+      .single()
+    if (conversationError) {
+      setPeopleError('No pudimos abrir el chat para responder la nota. ' + conversationError.message)
+      setNoteReplyBusy(false)
+      return
+    }
+    const messageBody = 'Respondió a tu nota: “' + target.note_text + '”\\n\\n' + body
+    const { error: sendError } = await supabase.from('messages').insert({
+      conversation_id: conversation.id,
+      sender_id: session.user.id,
+      body: messageBody
+    })
+    if (sendError) {
+      setPeopleError('No pudimos enviar tu respuesta. ' + sendError.message)
+      setNoteReplyBusy(false)
+      return
+    }
+    setNoteReplyBusy(false)
+    setNoteReplyTarget(null)
+    setNoteReplyDraft('')
+    setNoteMessage('¡Respuesta enviada! La conversación quedó en tus chats.')
   }
 
   async function deletePublicNote() {
@@ -5711,14 +5754,21 @@ export default function App() {
           <section className="zuno-notes" aria-label="Notas públicas">
                     <div className="stories-heading"><strong>Notas</strong><span>Visibles para todos · 24 horas</span></div>
                     <div className="notes-rail">
-                      <button type="button" className="note-create" onClick={()=>{setNoteMessage('');setNoteDraft('');setSelectedNoteMusic(null);setShowNoteComposer(true)}}><span className="note-create-bubble"><Pencil size={18}/></span><span>Tu nota</span></button>
-                      {notes.filter(note=>note.user_id!==session.user.id).sort((x,y)=>x.nearbyDistanceKm-y.nearbyDistanceKm).map(note=><button type="button" className="public-note-card" key={note.user_id} onClick={()=>note.music_url?setPreviewNoteMusic(note):note.owner&&openMemberProfile(note.owner)}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span></button>)}
-                       {notes.filter(note=>note.user_id===session.user.id).map(note=><button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setSelectedNoteMusic(note.music_id?{id:note.music_id,title:note.music_title,creator:note.music_artist,url:note.music_url,thumbnail:note.music_thumbnail,license:note.music_license,license_url:note.music_license_url,attribution:note.music_attribution,source:note.music_source,foreign_landing_url:note.music_foreign_landing_url}:null);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>Tu nota · editar</span></button>)}
+                      {!notes.some(note=>note.user_id===session.user.id) && <button type="button" className="note-create" onClick={()=>{setNoteMessage('');setNoteDraft('');setSelectedNoteMusic(null);setShowNoteComposer(true)}}><span className="note-create-bubble"><Pencil size={18}/></span><span>Tu nota</span></button>}
+                      {[...notes].sort((a,b)=>a.user_id===session.user.id?-1:b.user_id===session.user.id?1:a.nearbyDistanceKm-b.nearbyDistanceKm).map(note=>note.user_id===session.user.id
+                        ? <button type="button" className="public-note-card own-public-note" key={note.user_id} onClick={()=>{setNoteDraft(note.note_text);setSelectedNoteMusic(note.music_id?{id:note.music_id,title:note.music_title,creator:note.music_artist,url:note.music_url,thumbnail:note.music_thumbnail,license:note.music_license,license_url:note.music_license_url,attribution:note.music_attribution,source:note.music_source,foreign_landing_url:note.music_foreign_landing_url}:null);setNoteMessage('');setShowNoteComposer(true)}}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>Tu nota · editar</span></button>
+                        : <button type="button" className="public-note-card" key={note.user_id} onClick={()=>{setNoteReplyTarget(note);setNoteReplyDraft('');setNoteMessage('')}}><span className="public-note-bubble">{note.note_text}</span>{note.music_title&&<span className="public-note-music-label" title={note.music_attribution||note.music_license||""}>♫ {note.music_title}</span>}<span>{note.owner?.display_name||note.owner?.username||'Usuario'}</span><small className="public-note-reply-hint">Responder</small></button>)}
                     </div>
                     {noteMessage && <p className="story-feedback">{noteMessage}</p>}
                     {previewNoteMusic?.music_url&&!showNoteComposer&&<div className="note-music-preview"><strong>Escuchando: {previewNoteMusic.music_title||'Canción'}</strong><audio controls autoPlay preload="none" src={previewNoteMusic.music_url}/>{previewNoteMusic.music_attribution&&<small>{previewNoteMusic.music_attribution}</small>}{(previewNoteMusic.music_license_url||previewNoteMusic.foreign_landing_url)&&<a href={previewNoteMusic.music_license_url||previewNoteMusic.foreign_landing_url} target="_blank" rel="noreferrer">Ver licencia y fuente</a>}</div>}
                   </section>
-                  {showNoteComposer && <div className="note-composer-backdrop" role="presentation" onClick={()=>setShowNoteComposer(false)}><form className="note-composer" role="dialog" aria-modal="true" aria-label="Crear nota pública" onClick={event=>event.stopPropagation()} onSubmit={publishPublicNote}>
+                  {noteReplyTarget && <div className="note-composer-backdrop" role="presentation" onClick={()=>!noteReplyBusy&&setNoteReplyTarget(null)}><form className="note-composer note-reply-composer" role="dialog" aria-modal="true" aria-label="Responder nota" onClick={event=>event.stopPropagation()} onSubmit={sendPublicNoteReply}>
+                     <div className="note-composer-heading"><strong>Responder a {noteReplyTarget.owner?.display_name||noteReplyTarget.owner?.username||'esta persona'}</strong><button type="button" onClick={()=>setNoteReplyTarget(null)} aria-label="Cerrar" disabled={noteReplyBusy}><X size={18}/></button></div>
+                     <div className="note-reply-original"><span>Su nota</span><strong>{noteReplyTarget.note_text}</strong>{noteReplyTarget.music_title&&<small>♫ {noteReplyTarget.music_title}</small>}</div>
+                     <textarea value={noteReplyDraft} onChange={event=>setNoteReplyDraft(event.target.value)} maxLength={1000} rows={4} placeholder="Escribí tu respuesta…" autoFocus/>
+                     <div className="note-composer-footer"><span>{noteReplyDraft.length}/1000 · Se enviará por chat privado</span><button type="submit" disabled={!noteReplyDraft.trim()||noteReplyBusy}>{noteReplyBusy?'Enviando…':'Enviar respuesta'}</button></div>
+                   </form></div>}
+                   {showNoteComposer && <div className="note-composer-backdrop" role="presentation" onClick={()=>setShowNoteComposer(false)}><form className="note-composer" role="dialog" aria-modal="true" aria-label="Crear nota pública" onClick={event=>event.stopPropagation()} onSubmit={publishPublicNote}>
                     <div className="note-composer-heading"><strong>Compartí una nota</strong><button type="button" onClick={()=>{setShowNoteComposer(false);setMusicSearchOpen(false)}} aria-label="Cerrar"><X size={18}/></button></div>
                     <textarea value={noteDraft} onChange={event=>setNoteDraft(event.target.value)} maxLength={60} rows={3} placeholder="¿Qué estás pensando?" autoFocus/>
                     <button type="button" className="note-music-open-button" onClick={()=>{setMusicSearchOpen(value=>!value);setMusicSearchQuery('');setMusicSearchResults([]);setMusicSearchError('')}}><span>♫</span> {selectedNoteMusic?'Cambiar canción':'Agregar música'}</button>
