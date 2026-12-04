@@ -1,0 +1,35 @@
+name: Deploy ZUNO bot reply function
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/config.toml'
+      - 'supabase/functions/zuno-bot-reply/**'
+      - '.github/workflows/deploy-bot-reply-function.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy bot reply function to Supabase
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Deploy bot reply function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "Falta configurar SUPABASE_ACCESS_TOKEN en GitHub."
+            exit 1
+          fi
+          supabase functions deploy zuno-bot-reply --project-ref tlmrzzcbbogddqkjfjzc --no-verify-jwt --yes
