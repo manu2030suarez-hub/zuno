@@ -549,7 +549,7 @@ Deno.serve(async (req: Request) => {
     // Detectamos pedidos de fotos del propio personaje con conjugaciones habituales del español rioplatense.
     const mentionsPhoto = /\b(foto|fotito|selfie|imagen|fotos|selfies|imagenes)\b/i.test(lastUserText);
     const asksToSendPhoto = /\b(pas[aá]s?|pasame|pasáme|mand[aá]s?|mandame|env[ií]as?|env[ií]ame|mostr[aá]s?|mostrame|mostrá|compart[ií]s?|quiero ver|puedo ver)\b/i.test(lastUserText);
-    const refersToBotItself = /\b(tu(?:ya|yo|s)|de vos|de ti|propia|propio|una tuya|tuyo)\b/i.test(lastUserText);
+    const refersToBotItself = /\b(tuy[oa]s?|tu(?:ya|yo|s)|de vos|de ti|propia|propio|una tuya|tuyo)\b/i.test(lastUserText);
     const asksForBotPhoto = lastMessage.sender_type === "user" && mentionsPhoto && asksToSendPhoto && refersToBotItself;
     const botChatPhotos = Array.isArray(bot.chat_photo_urls)
       ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url))
