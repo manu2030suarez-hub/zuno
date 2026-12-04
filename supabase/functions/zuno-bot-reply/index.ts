@@ -604,9 +604,9 @@ Deno.serve(async (req: Request) => {
     }
     // Si la persona pide una foto del propio personaje, enviar una imagen de la galería privada del bot.
     const asksForBotPhoto = lastMessage.sender_type === "user" &&
-      /\\b(foto|fotito|selfie|imagen)\\b/i.test(String(lastMessage.body || "")) &&
-      /\\b(tuya|tuyo|tus|tu|vos|de vos|de ti|tuya|propia|propio|mandame|manda|pasame|pasa|envia|envíame|mostrame|mostrarme)\\b/i.test(String(lastMessage.body || ""));
-    const botChatPhotos = Array.isArray(bot.chat_photo_urls) ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\\/\\//i.test(url)) : [];
+      /\b(foto|fotito|selfie|imagen)\b/i.test(String(lastMessage.body || "")) &&
+      /\b(mandame|manda|pasame|pasa|envia|envíame|mostrame|mostrá|mostrarme|quiero ver|puedo ver|tuya|tuyo|tus|de vos|de ti|propia|propio)\b/i.test(String(lastMessage.body || ""));
+    const botChatPhotos = Array.isArray(bot.chat_photo_urls) ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url)) : [];
     if (asksForBotPhoto && botChatPhotos.length) {
       const photoUrl = botChatPhotos[Math.floor(Math.random() * botChatPhotos.length)];
       const photoSave = await rest(supabaseUrl, secret, "zuno_bot_messages", {
