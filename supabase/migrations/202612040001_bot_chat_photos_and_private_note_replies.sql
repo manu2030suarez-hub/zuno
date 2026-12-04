@@ -56,6 +56,7 @@ declare
   v_tap boolean := false;
   v_note text := pg_catalog.lower(pg_catalog.btrim(coalesce(new.note_text, '')));
   v_conversation_id uuid;
+  v_message_id uuid;
 begin
   select b.id, b.display_name, coalesce(b.can_send_taps, false)
     into v_bot_id, v_bot_name, v_can_tap
@@ -110,6 +111,14 @@ begin
     'bot',
     'Respondió a tu nota: “' || coalesce(new.note_text, '') || '”' || E'\n' || v_body,
     'text'
+  ) returning id into v_message_id;
+
+  insert into public.notifications(recipient_id, actor_id, notification_type, entity_id, title, body, metadata)
+  values (
+    new.user_id, null, 'bot_message', v_message_id,
+    coalesce(v_bot_name, 'Un bot de ZUNO') || ' ha respondido a tu nota',
+    v_body,
+    jsonb_build_object('is_bot', true, 'bot_id', v_bot_id, 'note_created_at', new.created_at)
   );
 
   if v_tap and not exists (
