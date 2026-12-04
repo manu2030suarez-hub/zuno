@@ -31,10 +31,17 @@ Deno.serve(async (request: Request) => {
     const { data: authData, error: authError } = await userClient.auth.getUser(token);
     const user = authData?.user;
     if (authError || !user) return jsonResponse(401, { error: "La sesión no es válida." });
+    // zuno_is_admin() is the source of truth. It includes both the primary
+    // owner and accounts explicitly granted access in public.admin_users.
+    // Do not hard-code the primary owner's username here: delegated admins
+    // must also be able to pass the PIN gate.
     const { data: isAdmin, error: adminError } = await userClient.rpc("zuno_is_admin");
-    const { data: profile, error: profileError } = await userClient.from("profiles").select("username").eq("id", user.id).maybeSingle();
-    if (adminError || profileError || isAdmin !== true || String(profile?.username || "").trim().toLowerCase() !== "manu.german") {
-      return jsonResponse(403, { error: "Esta cuenta no tiene autorización de administrador principal." });
+    if (adminError) {
+      console.error("zuno_is_admin RPC failed:", adminError);
+      return jsonResponse(500, { error: "No se pudo comprobar tu permiso administrativo. Revisá la configuración de acceso." });
+    }
+    if (isAdmin !== true) {
+      return jsonResponse(403, { error: "Esta cuenta todavía no tiene autorización de administrador." });
     }
     let body: { pin?: unknown };
     try { body = await request.json(); } catch { return jsonResponse(400, { error: "Solicitud inválida." }); }
