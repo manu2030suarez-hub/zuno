@@ -3871,6 +3871,8 @@ export default function App() {
       } else if ((nearby || []).length) {
         const first = nearby[0]
         map.setView([Number(first.approximate_latitude), Number(first.approximate_longitude)], 10)
+      } else if ((bots || []).length) {
+        map.setView([Number(bots[0].latitude), Number(bots[0].longitude)], 10)
       }
       window.setTimeout(() => map.invalidateSize(), 100)
     }
