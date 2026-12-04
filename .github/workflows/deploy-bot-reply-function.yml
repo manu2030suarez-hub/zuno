@@ -25,6 +25,7 @@ jobs:
         with:
           version: latest
       - name: Deploy bot reply function
+        run: echo "Deploying ZUNO bot chat media support"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
