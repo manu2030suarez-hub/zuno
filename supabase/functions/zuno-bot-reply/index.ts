@@ -417,7 +417,7 @@ Deno.serve(async (req: Request) => {
       "Actualizá la memoria resumida con hechos estables y útiles de ESTA conversación: preferencias e información que el usuario compartió, temas pendientes, acuerdos y detalles ficticios propios establecidos. No incluyas conjeturas sobre el usuario ni datos sensibles innecesarios.",
       "Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares.",
       "Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, compartilas con share_location=true cuando sea pertinente. Si el usuario te comparte su ubicación, reconocé que la recibiste y usala como referencia contextual; nunca repitas ni divulgues sus coordenadas exactas. No compartas tu ubicación en cada conversación.",
-      "DETECCIÓN SEMÁNTICA DE PEDIDOS DE FOTOS PROPIAS: si el usuario pregunta o insinúa de cualquier manera si tenés fotos, si tenés alguna foto, si podés pasar/enviar/mandar/mostrar/compartir una foto, si quiere ver una foto tuya, o usa sinónimos, variantes regionales, errores de escritura o formulaciones indirectas, interpretá que está pidiendo una imagen de la galería visual de ESTE personaje. No exijas palabras exactas como 'tuya' ni una combinación fija de verbos. Ejemplos equivalentes: '¿tenés una foto?', '¿tienes alguna foto?', '¿me pasás una foto?', '¿mostrás cómo sos?', 'quiero verte', '¿hay fotos tuyas?', 'mandame una selfie'. Solo dejá false cuando claramente pida una imagen de otra cosa/persona o una búsqueda genérica que no sea una foto del personaje.",
+      "DETECCIÓN SEMÁNTICA DE PEDIDOS DE FOTOS PROPIAS: si el usuario pregunta o insinúa de cualquier manera si tenés fotos, si tenés alguna foto, si podés pasar/enviar/mandar/mostrar/compartir una foto, si quiere ver una foto tuya, o usa sinónimos, variantes regionales, errores de escritura o formulaciones indirectas, interpretá que está pidiendo una imagen de la galería visual de ESTE personaje. No exijas palabras exactas como 'tuya' ni una combinación fija de verbos. Ejemplos equivalentes: '¿tenés una foto?', '¿tienes alguna foto?', '¿me pasás una foto?', '¿mostrás cómo sos?', 'quiero verte', '¿hay fotos tuyas?', 'mandame una selfie'. Cuando el bot tenga una foto de perfil o de galería configurada, marcá send_bot_photo=true y no respondas que sos virtual, que no podés sacarte fotos o que no podés enviarlas: la aplicación adjuntará una imagen real de la galería del personaje. Solo dejá false cuando claramente pida una imagen de otra cosa/persona o una búsqueda genérica que no sea una foto del personaje.",
       "Devolvé exclusivamente JSON válido con cinco claves: reply, memory_summary (máximo 1800 caracteres), image_search_query, share_location (boolean) y send_bot_photo (boolean).",
     ].join("\n\n");
 
@@ -506,28 +506,39 @@ Deno.serve(async (req: Request) => {
       };
     }
     const lastUserText = String(lastMessage.body || "").toLowerCase();
-    // El modelo interpreta semánticamente el pedido; esta regla amplia sirve como respaldo para expresiones habituales.
-    const mentionsPhoto = /\b(foto|fotito|fotos|fotitos|selfie|selfies|imagen|imagenes|imágenes|retrato)\b/i.test(lastUserText);
-    const asksForPhoto = /\b(ten[eé]s|tienes|hay|tenes|pas[aá]s?|pasame|pasáme|mand[aá]s?|mandame|env[ií]as?|env[ií]ame|mostr[aá]s?|mostrame|mostrá|compart[ií]s?|compartime|quiero ver|puedo ver|me mostr[aá]s|me enseñas|enseñame|dame|pod[eé]s|puedes|podr[ií]as|quisiera ver)\b/i.test(lastUserText);
-    const asksToSeeBot = /\b(tuy[oa]s?|tu(?:ya|yo|s)|de vos|de ti|tu aspecto|cómo sos|como sos|cómo te ves|como te ves|verte|alguna|una|unas|un par|propia|propio)\b/i.test(lastUserText);
-    // Cualquier pedido directo de foto del personaje debe activar el envío.
-    // No exigir "tuya", "quiero verte" ni otras palabras adicionales.
+    const normalizedPhotoRequest = lastUserText.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+    const mentionsPhoto = /\\b(foto|fotito|fotos|fotitos|selfie|selfies|imagen|imagenes|retrato)\\b/i.test(normalizedPhotoRequest);
+    const asksForPhoto = /\\b(tenes|tienes|hay|pasas|pasame|manda|mandas|mandame|envias|enviame|mostras|mostrame|mostra|compartis|compartime|quiero ver|puedo ver|me mostras|me ensenas|ensename|dame|podes|puedes|podrias|quisiera ver)\\b/i.test(normalizedPhotoRequest);
+    const asksToSeeBot = /\\b(tuya|tuyo|tuyas|tuyos|tu|de vos|de ti|tu aspecto|como sos|como te ves|verte|alguna|una|unas|un par|propia|propio)\\b/i.test(normalizedPhotoRequest);
+    const explicitOwnPhotoRequest = /\\b(foto|fotito|selfie|imagen|retrato)\\b.{0,24}\\b(tuya|tuyo|tuyas|tuyos|de vos|de ti)\\b/i.test(normalizedPhotoRequest);
+    // Respaldo determinista: "mandame una foto tuya" no depende del criterio del modelo.
     const asksForBotPhoto = lastMessage.sender_type === "user" &&
-      (generated.send_bot_photo === true || (mentionsPhoto && asksForPhoto));
-    const validPhotoUrls = (value: unknown) => Array.isArray(value)
-      ? value.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url))
-      : [];
-    // Priorizar la galería del chat; usar también las fotos de identidad visual del perfil.
+      (generated.send_bot_photo === true || (mentionsPhoto && asksForPhoto && (asksToSeeBot || explicitOwnPhotoRequest)));
+    const validPhotoUrls = (value: unknown) => {
+      const candidates = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
+      return candidates.filter((url: unknown) => typeof url === "string" && /^https:\\/\\/[^/]/i.test(url));
+    };
+    const photoUrlFromPath = (value: unknown) => {
+      if (typeof value !== "string" || !value.trim()) return [];
+      if (/^https:\\/\\//i.test(value)) return [value];
+      const encodedPath = value.split("/").map((part) => encodeURIComponent(part)).join("/");
+      return [supabaseUrl + "/storage/v1/object/public/zuno-bot-avatars/" + encodedPath];
+    };
+    // Primero la galería dedicada al chat; después todas las fotos de identidad visual, incluso si solo quedó guardada la ruta.
     const botChatPhotos = [
       ...validPhotoUrls(bot.chat_photo_urls),
       ...validPhotoUrls(bot.avatar_urls),
-      ...(typeof bot.avatar_url === "string" ? validPhotoUrls([bot.avatar_url]) : []),
+      ...validPhotoUrls(bot.avatar_url),
+      ...photoUrlFromPath(bot.chat_photo_paths),
+      ...photoUrlFromPath(bot.avatar_paths),
+      ...photoUrlFromPath(bot.avatar_path),
     ].filter((url: string, index: number, all: string[]) => all.indexOf(url) === index);
     if (asksForBotPhoto && botChatPhotos.length) {
       generated.reply = "Obvio 😊 te paso una";
       generated.image_search_query = "";
+      generated.send_bot_photo = true;
     } else if (asksForBotPhoto) {
-      generated.reply = "Me encantaría pasarte una 😊 pero todavía no tengo fotos cargadas en mi galería de chat";
+      generated.reply = "Todavía no tengo una foto disponible en mi galería, pero no es que no pueda enviártela 😊";
       generated.image_search_query = "";
     }
 
