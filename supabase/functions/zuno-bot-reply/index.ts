@@ -545,21 +545,21 @@ Deno.serve(async (req: Request) => {
       generated.image_search_query = "";
     }
 
-    const normalizedVideoRequest = lastUserText.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
-    const mentionsVideo = /\\b(video|videos|videito|videitos|clip|clips)\\b/i.test(normalizedVideoRequest);
-    const asksForVideo = /\\b(tenes|tienes|hay|pasas|pasame|manda|mandas|mandame|envias|enviame|mostras|mostrame|mostra|compartis|compartime|quiero ver|puedo ver|me mostras|dame|podes|puedes|podrias|quisiera ver)\\b/i.test(normalizedVideoRequest);
-    const asksToSeeBotVideo = /\\b(tuyo|tuya|tuyos|tuyas|tu|de vos|de ti|propio|propia|alguno|alguna|uno|una)\\b/i.test(normalizedVideoRequest);
+    const normalizedVideoRequest = lastUserText.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const mentionsVideo = /\b(video|videos|videito|videitos|clip|clips)\b/i.test(normalizedVideoRequest);
+    const asksForVideo = /\b(tenes|tienes|hay|pasas|pasame|manda|mandas|mandame|envias|enviame|mostras|mostrame|mostra|compartis|compartime|quiero ver|puedo ver|me mostras|dame|podes|puedes|podrias|quisiera ver)\b/i.test(normalizedVideoRequest);
+    const asksToSeeBotVideo = /\b(tuyo|tuya|tuyos|tuyas|tu|de vos|de ti|propio|propia|alguno|alguna|uno|una)\b/i.test(normalizedVideoRequest);
     const asksForBotVideo = lastMessage.sender_type === "user" &&
       (generated.send_bot_video === true || (mentionsVideo && (asksForVideo || asksToSeeBotVideo)));
     const validVideoUrls = (value: unknown) => {
       const candidates = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
-      return candidates.filter((url: unknown) => typeof url === "string" && /^https:\\/\\/[^/]/i.test(url));
+      return candidates.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url));
     };
     const videoPathsToUrls = (value: unknown) => {
       const paths = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
       return paths.flatMap((path: unknown) => {
         if (typeof path !== "string" || !path.trim()) return [];
-        if (/^https:\\/\\//i.test(path)) return [path];
+        if (/^https:\/\//i.test(path)) return [path];
         const encodedPath = path.split("/").map((part) => encodeURIComponent(part)).join("/");
         return [supabaseUrl + "/storage/v1/object/public/zuno-bot-avatars/" + encodedPath];
       });
