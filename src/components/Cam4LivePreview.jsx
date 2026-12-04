@@ -15,8 +15,12 @@ function readList(key) {
 }
 
 
-function Cam4Thumbnail({ cam, alt = '' }) {
-  const candidates = [...new Set([cam.thumb, cam.thumb_big, cam.profile_thumb, cam.profile_thumb_sfw].filter(url => typeof url === 'string' && /^https:\/\//i.test(url)))]
+function Cam4Thumbnail({ cam, alt = '', sfwOnly = true }) {
+  // En modo SFW nunca se usa una miniatura general como fallback.
+  const sources = sfwOnly
+    ? [cam.profile_thumb_sfw]
+    : [cam.thumb, cam.thumb_big, cam.profile_thumb, cam.profile_thumb_sfw]
+  const candidates = [...new Set(sources.filter(url => typeof url === 'string' && /^https:\/\//i.test(url)))]
   const [index, setIndex] = useState(0)
   if (!candidates[index]) return <span className="cam4-thumb-fallback"><Video size={28}/><small>Imagen no disponible</small></span>
   return <img src={candidates[index]} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setIndex(current => current + 1)} />
@@ -132,7 +136,7 @@ export default function Cam4LivePreview() {
           </label>
         </div>
         <div className="cam4-moderation-counts"><span>{visibleCams.length} visibles de {cams.length}</span><span>{blocked.length} bloqueados</span><span>{reports.length} reportes locales</span></div>
-        <p className="cam4-filter-warning">La miniatura SFW y los filtros del feed no verifican el contenido del vídeo en directo. Los reportes y bloqueos de esta versión se guardan solo en este dispositivo de administración.</p>
+        <p className="cam4-filter-warning">CAM4 confirmó que autoriza mostrar estas miniaturas SFW en las tarjetas. Esto no convierte las salas en contenido moderado: el vídeo sigue siendo para adultos. Los reportes y bloqueos de esta versión se guardan solo en este dispositivo de administración.</p>
       </div>}
       {loading && <div className="lives-empty"><span className="lives-spinner"/><strong>Conectando con CAM4…</strong></div>}
       {!loading && configured && !error && cams.length === 0 && <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>No hay modelos en línea en este momento</strong><p>El feed respondió correctamente, pero no devolvió transmisiones públicas activas.</p></div>}
@@ -141,7 +145,7 @@ export default function Cam4LivePreview() {
         {visibleCams.map((cam, index) => <article className="cam4-model-card" key={cam.id || cam.nickname || index}>
           <button type="button" className="cam4-model-open" onClick={() => setSelectedCam(cam)} aria-label={'Abrir reproductor de ' + (cam.nickname || 'modelo CAM4')}>
             <div className="cam4-model-photo">
-              <Cam4Thumbnail cam={cam} />
+              <Cam4Thumbnail cam={cam} sfwOnly={sfwOnly} />
               <b><i/> EN VIVO</b>
               {Number.isFinite(Number(cam.viewers)) && <small>{Number(cam.viewers).toLocaleString('es-UY')} mirando</small>}
               <span className="cam4-model-play"><Play size={24} fill="currentColor"/></span>
@@ -171,10 +175,10 @@ export default function Cam4LivePreview() {
           </header>
           <div className="cam4-player-stage">
             <div className="cam4-player-poster">
-              <Cam4Thumbnail cam={selectedCam} alt="" />
+              <Cam4Thumbnail cam={selectedCam} alt="" sfwOnly={sfwOnly} />
               <div className="cam4-player-lock"><ShieldCheck size={22}/></div>
               <strong>Integración de reproductor pendiente</strong>
-              <p>La ficha y los controles de moderación ya están dentro de ZUNO.</p>
+              <p>La ficha y los filtros locales ya están dentro de ZUNO.</p>
               <span>Falta el endpoint oficial de embed por sala de CAM4Pays.</span>
             </div>
           </div>
@@ -186,7 +190,7 @@ export default function Cam4LivePreview() {
               {selectedCam.link && <a href={selectedCam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Sala oficial</a>}
             </div>
           </footer>
-          <p className="cam4-player-approval-note">No se carga una URL de vídeo supuesta. En cuanto tengamos el formato oficial del iframe por sala, se conecta aquí y esta misma pantalla funcionará en web y en el WebView de Android.</p>
+          <p className="cam4-player-approval-note">CAM4 autorizó las miniaturas, pero no confirmó todavía el formato exacto del iframe por sala. La reproducción integrada queda desactivada hasta verificarlo en su documentación oficial; el enlace abre la sala oficial.</p>
         </section>
       </div>}
     </section>
