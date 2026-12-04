@@ -545,7 +545,7 @@ Deno.serve(async (req: Request) => {
       // El modelo responde al resto del mensaje, con el contexto visual neutral que recibió.
     }
 
-    const lastUserText = String(lastMessage.body || "").toLowerCase();
+
     // Detectamos pedidos de fotos del propio personaje con conjugaciones habituales del español rioplatense.
     const mentionsPhoto = /\b(foto|fotito|selfie|imagen|fotos|selfies|imagenes)\b/i.test(lastUserText);
     const asksToSendPhoto = /\b(pas[aá]s?|pasame|pasáme|mand[aá]s?|mandame|env[ií]as?|env[ií]ame|mostr[aá]s?|mostrame|mostrá|compart[ií]s?|quiero ver|puedo ver)\b/i.test(lastUserText);
