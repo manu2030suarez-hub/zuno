@@ -545,6 +545,23 @@ Deno.serve(async (req: Request) => {
       // El modelo responde al resto del mensaje, con el contexto visual neutral que recibió.
     }
 
+    const lastUserText = String(lastMessage.body || "").toLowerCase();
+    // Detectamos pedidos de fotos del propio personaje con conjugaciones habituales del español rioplatense.
+    const mentionsPhoto = /\b(foto|fotito|selfie|imagen|fotos|selfies|imagenes)\b/i.test(lastUserText);
+    const asksToSendPhoto = /\b(pas[aá]s?|pasame|pasáme|mand[aá]s?|mandame|env[ií]as?|env[ií]ame|mostr[aá]s?|mostrame|mostrá|compart[ií]s?|quiero ver|puedo ver)\b/i.test(lastUserText);
+    const refersToBotItself = /\b(tu(?:ya|yo|s)|de vos|de ti|propia|propio|una tuya|tuyo)\b/i.test(lastUserText);
+    const asksForBotPhoto = lastMessage.sender_type === "user" && mentionsPhoto && asksToSendPhoto && refersToBotItself;
+    const botChatPhotos = Array.isArray(bot.chat_photo_urls)
+      ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url))
+      : [];
+    if (asksForBotPhoto && botChatPhotos.length) {
+      generated.reply = "Obvio 😊 te paso una";
+      generated.image_search_query = "";
+    } else if (asksForBotPhoto) {
+      generated.reply = "Me encantaría pasarte una 😊 pero todavía no tengo fotos cargadas en mi galería de chat";
+      generated.image_search_query = "";
+    }
+
     const rawReply = String(generated.reply || "").trim().slice(0, 4000);
     const reply = (botDifficulty === "novato" ? applyNoviceWritingStyle(rawReply) : rawReply).slice(0, 4000);
     const memorySummary = String(generated.memory_summary || conversation.context_summary || "").trim().slice(0, 1800);
@@ -602,11 +619,6 @@ Deno.serve(async (req: Request) => {
       const saved = await saveResponse.json();
       if (saved?.[0]) botMessages.push(saved[0]);
     }
-    // Si la persona pide una foto del propio personaje, enviar una imagen de la galería privada del bot.
-    const asksForBotPhoto = lastMessage.sender_type === "user" &&
-      /\b(foto|fotito|selfie|imagen)\b/i.test(String(lastMessage.body || "")) &&
-      /\b(mandame|manda|pasame|pasa|envia|envíame|mostrame|mostrá|mostrarme|quiero ver|puedo ver|tuya|tuyo|tus|de vos|de ti|propia|propio)\b/i.test(String(lastMessage.body || ""));
-    const botChatPhotos = Array.isArray(bot.chat_photo_urls) ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url)) : [];
     if (asksForBotPhoto && botChatPhotos.length) {
       const photoUrl = botChatPhotos[Math.floor(Math.random() * botChatPhotos.length)];
       const photoSave = await rest(supabaseUrl, secret, "zuno_bot_messages", {
