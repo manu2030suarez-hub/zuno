@@ -417,7 +417,8 @@ Deno.serve(async (req: Request) => {
       "Actualizá la memoria resumida con hechos estables y útiles de ESTA conversación: preferencias e información que el usuario compartió, temas pendientes, acuerdos y detalles ficticios propios establecidos. No incluyas conjeturas sobre el usuario ni datos sensibles innecesarios.",
       "Si el usuario pide una foto/imagen o compartir una referencia visual aporta claramente a la charla, podés completar también image_search_query con una búsqueda breve (máximo 100 caracteres) para el catálogo de escenas de Perverzija DB. Si no corresponde buscar imágenes, dejá image_search_query como cadena vacía. No inventes resultados ni enlaces. No busques datos privados ni imágenes de personas particulares.",
       "Si el usuario pregunta por tu ubicación, cómo llegar o compartir el lugar, y tenés coordenadas predeterminadas, compartilas con share_location=true cuando sea pertinente. Si el usuario te comparte su ubicación, reconocé que la recibiste y usala como referencia contextual; nunca repitas ni divulgues sus coordenadas exactas. No compartas tu ubicación en cada conversación.",
-      "Devolvé exclusivamente JSON válido con cuatro claves: reply, memory_summary (máximo 1800 caracteres), image_search_query y share_location (boolean).",
+      "DETECCIÓN SEMÁNTICA DE PEDIDOS DE FOTOS PROPIAS: si el usuario pregunta o insinúa de cualquier manera si tenés fotos, si tenés alguna foto, si podés pasar/enviar/mandar/mostrar/compartir una foto, si quiere ver una foto tuya, o usa sinónimos, variantes regionales, errores de escritura o formulaciones indirectas, interpretá que está pidiendo una imagen de la galería visual de ESTE personaje. No exijas palabras exactas como 'tuya' ni una combinación fija de verbos. Ejemplos equivalentes: '¿tenés una foto?', '¿tienes alguna foto?', '¿me pasás una foto?', '¿mostrás cómo sos?', 'quiero verte', '¿hay fotos tuyas?', 'mandame una selfie'. Solo dejá false cuando claramente pida una imagen de otra cosa/persona o una búsqueda genérica que no sea una foto del personaje.",
+      "Devolvé exclusivamente JSON válido con cinco claves: reply, memory_summary (máximo 1800 caracteres), image_search_query, share_location (boolean) y send_bot_photo (boolean).",
     ].join("\n\n");
 
     const chatMessages = [
@@ -489,7 +490,7 @@ Deno.serve(async (req: Request) => {
     }
     console.log("Respuesta generada con modelo:", selectedChatModel);
     const outputText = aiData?.choices?.[0]?.message?.content || "";
-    let generated: { reply?: string; memory_summary?: string; image_search_query?: string; share_location?: boolean };
+    let generated: { reply?: string; memory_summary?: string; image_search_query?: string; share_location?: boolean; send_bot_photo?: boolean };
     try {
       const cleanedOutput = outputText.trim().replace(/^`{3}(?:json)?\s*/i, "").replace(/\s*`{3}$/, "");
       const jsonStart = cleanedOutput.indexOf("{");
@@ -505,52 +506,12 @@ Deno.serve(async (req: Request) => {
       };
     }
     const lastUserText = String(lastMessage.body || "").toLowerCase();
-    const directAdultImageRequest = /(contenido\s+hot|algo\s+hot|fotos?\s+(hot|atrevidas|eroticas|adultas)|imagenes?\s+(hot|atrevidas|eroticas|adultas)|mostrame\s+(algo\s+)?(hot|atrevido)|pasame\s+(una\s+)?(foto|imagen)\s+(hot|atrevida|erotica|adulta)|pasame\s+(contenido\s+)?(hot|adulto)|manda(me)?\s+(una\s+)?(foto|imagen))/i.test(lastUserText);
-    if (adultIntimacyAllowed && directAdultImageRequest) {
-      generated.image_search_query = lastUserText.includes("hot") ? "hot adult scene" : "adult scene";
-      const refusal = /no puedo ayudar con eso|no puedo ayudar|no puedo proporcionar/i.test(String(generated.reply || ""));
-      if (refusal) generated.reply = "Dale, voy a buscar algunas referencias para mostrarte 😉";
-    }
-
-    if (lastMessage.message_type === "audio" && botAudioTranscript &&
-      /no puedo escuchar (audios?|notas? de voz)|no escucho (audios?|notas? de voz)|no puedo o[ií]r (audios?|notas? de voz)|no recib[ií] (el )?audio/i.test(String(generated.reply || ""))) {
-      const asksIfHeard = /me escuch[aá]s|me o[ií]s|se escucha/i.test(botAudioTranscript);
-      generated.reply = asksIfHeard
-        ? "¡Sí, te escucho perfecto! 😊"
-        : "Sí, pude escuchar tu nota de voz y entendí lo que me dijiste 😊";
-    }
-    if (lastMessage.message_type === "audio" && !botAudioTranscript) {
-      generated.reply = "Sí, te recibí 😊 pero esta vez no pude escuchar bien la nota de voz. ¿Me la reenviás o me escribís lo que dijiste?";
-      generated.image_search_query = "";
-      generated.share_location = false;
-    }
-    if (botImageAction === "warn") generated.reply = "Prefiero que no me mandes ese tipo de fotos, ¿dale? Podemos seguir charlando de otra cosa 😊";
-    if (botImageAction === "report") generated.reply = botImageClassification === "possible_minor"
-      ? "No puedo aceptar ni comentar esta imagen. La envié a revisión de seguridad de ZUNO."
-      : "Ya te había pedido que no me enviaras este tipo de imágenes. Voy a reportar esta foto a moderación de ZUNO.";
-    if (botImageAction === "analysis_unavailable") generated.reply = "No pude ver bien la foto 😅 ¿me la reenviás en JPG, PNG o WEBP?";
-    const asksIfImageIsLiked = /(te gusta|te gust[oó]|que te parece|qué te parece|te copa|te agrada).{0,35}(foto|imagen)|(foto|imagen).{0,35}(te gusta|te gust[oó]|te copa|te agrada)/i.test(lastUserText);
-    if (botImageAction === "react" && adultIntimacyAllowed &&
-      ["mucho", "demasiado"].includes(sexualIntensity) &&
-      ["suggestive", "explicit_adult", "uncertain"].includes(botImageClassification)) {
-      generated.reply = sexualIntensity === "demasiado"
-        ? (asksIfImageIsLiked
-          ? "Sí, me encanta… me dejaste con muchas ganas de seguir coqueteando con vos 😉"
-          : "Uy… no esperaba esa foto 😏 Me gusta esta confianza que tenemos.")
-        : (asksIfImageIsLiked
-          ? "Sí, me gusta; es una foto atrevida y me encanta que tengas esa confianza conmigo 😉"
-          : "Vaya, qué atrevido/a 😏 Me gusta que tengas esa confianza conmigo.");
-    }
-    if (botImageAction === "neutral" || botImageAction === "ignore") {
-      // El modelo responde al resto del mensaje, con el contexto visual neutral que recibió.
-    }
-
-
-    // Detectamos pedidos de fotos del propio personaje con conjugaciones habituales del español rioplatense.
-    const mentionsPhoto = /\b(foto|fotito|selfie|imagen|fotos|selfies|imagenes)\b/i.test(lastUserText);
-    const asksToSendPhoto = /\b(pas[aá]s?|pasame|pasáme|mand[aá]s?|mandame|env[ií]as?|env[ií]ame|mostr[aá]s?|mostrame|mostrá|compart[ií]s?|quiero ver|puedo ver)\b/i.test(lastUserText);
-    const refersToBotItself = /\b(tuy[oa]s?|tu(?:ya|yo|s)|de vos|de ti|propia|propio|una tuya|tuyo)\b/i.test(lastUserText);
-    const asksForBotPhoto = lastMessage.sender_type === "user" && mentionsPhoto && asksToSendPhoto && refersToBotItself;
+    // El modelo interpreta semánticamente el pedido; esta regla amplia sirve como respaldo para expresiones habituales.
+    const mentionsPhoto = /\b(foto|fotito|fotos|fotitos|selfie|selfies|imagen|imagenes|imágenes|retrato)\b/i.test(lastUserText);
+    const asksForPhoto = /\b(ten[eé]s|tienes|hay|tenes|pas[aá]s?|pasame|pasáme|mand[aá]s?|mandame|env[ií]as?|env[ií]ame|mostr[aá]s?|mostrame|mostrá|compart[ií]s?|compartime|quiero ver|puedo ver|me mostr[aá]s|me enseñas|enseñame|dame|pod[eé]s|puedes|podr[ií]as|quisiera ver)\b/i.test(lastUserText);
+    const asksToSeeBot = /\b(tuy[oa]s?|tu(?:ya|yo|s)|de vos|de ti|tu aspecto|cómo sos|como sos|cómo te ves|como te ves|verte|alguna|una|unas|un par|propia|propio)\b/i.test(lastUserText);
+    const asksForBotPhoto = lastMessage.sender_type === "user" &&
+      (generated.send_bot_photo === true || (mentionsPhoto && asksForPhoto && asksToSeeBot));
     const botChatPhotos = Array.isArray(bot.chat_photo_urls)
       ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url))
       : [];
