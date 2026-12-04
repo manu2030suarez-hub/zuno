@@ -14,6 +14,14 @@ function readList(key) {
   }
 }
 
+
+function Cam4Thumbnail({ cam, alt = '' }) {
+  const candidates = [...new Set([cam.thumb, cam.thumb_big, cam.profile_thumb, cam.profile_thumb_sfw].filter(url => typeof url === 'string' && /^https:\/\//i.test(url)))]
+  const [index, setIndex] = useState(0)
+  if (!candidates[index]) return <span className="cam4-thumb-fallback"><Video size={28}/><small>Imagen no disponible</small></span>
+  return <img src={candidates[index]} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setIndex(current => current + 1)} />
+}
+
 export default function Cam4LivePreview() {
   const [cams, setCams] = useState([])
   const [loading, setLoading] = useState(true)
@@ -113,14 +121,16 @@ export default function Cam4LivePreview() {
       {error && <div className="notice error" role="alert">{error}</div>}
       {!loading && configured && cams.length > 0 && <div className="cam4-moderation-tools">
         <div className="cam4-filter-title"><SlidersHorizontal size={17}/> Filtros y moderación de prueba</div>
-        <label className="cam4-search"><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar modelo…"/></label>
-        <label className="cam4-filter-check"><input type="checkbox" checked={sfwOnly} onChange={event => setSfwOnly(event.target.checked)}/> Mostrar solo perfiles con miniatura SFW</label>
-        <label className="cam4-filter-select">Idioma
-          <select value={language} onChange={event => setLanguage(event.target.value)}>
-            <option value="all">Todos</option>
-            {languages.map(item => <option key={item} value={item}>{item.toUpperCase()}</option>)}
-          </select>
-        </label>
+        <div className="cam4-filter-controls">
+          <label className="cam4-search"><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar modelo…"/></label>
+          <label className="cam4-filter-check"><input type="checkbox" checked={sfwOnly} onChange={event => setSfwOnly(event.target.checked)}/> Solo miniaturas SFW</label>
+          <label className="cam4-filter-select"><span>Idioma</span>
+            <select value={language} onChange={event => setLanguage(event.target.value)}>
+              <option value="all">Todos los idiomas</option>
+              {languages.map(item => <option key={item} value={item}>{item.toUpperCase()}</option>)}
+            </select>
+          </label>
+        </div>
         <div className="cam4-moderation-counts"><span>{visibleCams.length} visibles de {cams.length}</span><span>{blocked.length} bloqueados</span><span>{reports.length} reportes locales</span></div>
         <p className="cam4-filter-warning">La miniatura SFW y los filtros del feed no verifican el contenido del vídeo en directo. Los reportes y bloqueos de esta versión se guardan solo en este dispositivo de administración.</p>
       </div>}
@@ -131,7 +141,7 @@ export default function Cam4LivePreview() {
         {visibleCams.map((cam, index) => <article className="cam4-model-card" key={cam.id || cam.nickname || index}>
           <button type="button" className="cam4-model-open" onClick={() => setSelectedCam(cam)} aria-label={'Abrir reproductor de ' + (cam.nickname || 'modelo CAM4')}>
             <div className="cam4-model-photo">
-              {cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb ? <img src={cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb} alt="" loading="lazy"/> : <span><Video size={28}/></span>}
+              <Cam4Thumbnail cam={cam} />
               <b><i/> EN VIVO</b>
               {Number.isFinite(Number(cam.viewers)) && <small>{Number(cam.viewers).toLocaleString('es-UY')} mirando</small>}
               <span className="cam4-model-play"><Play size={24} fill="currentColor"/></span>
@@ -161,7 +171,7 @@ export default function Cam4LivePreview() {
           </header>
           <div className="cam4-player-stage">
             <div className="cam4-player-poster">
-              {selectedCam.profile_thumb_sfw || selectedCam.thumb_big || selectedCam.thumb ? <img src={selectedCam.profile_thumb_sfw || selectedCam.thumb_big || selectedCam.thumb} alt=""/> : <Video size={42}/>}
+              <Cam4Thumbnail cam={selectedCam} alt="" />
               <div className="cam4-player-lock"><ShieldCheck size={22}/></div>
               <strong>Integración de reproductor pendiente</strong>
               <p>La ficha y los controles de moderación ya están dentro de ZUNO.</p>
