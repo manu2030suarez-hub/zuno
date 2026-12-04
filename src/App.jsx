@@ -1481,6 +1481,7 @@ export default function App() {
   const [mapEncounterBusy, setMapEncounterBusy] = useState(false)
   const [mapBusy, setMapBusy] = useState(false)
   const [mapUsers, setMapUsers] = useState([])
+  const [mapBots, setMapBots] = useState([])
   const [mapCenter, setMapCenter] = useState(null)
   const [mapStatus, setMapStatus] = useState('')
   const [mapProfiles, setMapProfiles] = useState({})
@@ -3843,15 +3844,23 @@ export default function App() {
     }
     const loadMapData = async () => {
       setMapStatus('')
-      const [{ data: ownLocation, error: ownError }, { data: nearby, error: nearbyError }] = await Promise.all([
+      const [{ data: ownLocation, error: ownError }, { data: nearby, error: nearbyError }, { data: bots, error: botsError }] = await Promise.all([
         supabase.from('user_map_locations').select('latitude,longitude,map_visible,updated_at').eq('user_id', session.user.id).maybeSingle(),
-        supabase.rpc('get_nearby_map_users', { p_radius_km: 50 })
+        supabase.rpc('get_nearby_map_users', { p_radius_km: 50 }),
+        supabase.from('zuno_bots').select('id,slug,username,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,avatar_urls,latitude,longitude,location_label,country,city,neighborhood,is_active,online_frequency').eq('is_active', true).not('latitude', 'is', null).not('longitude', 'is', null)
       ])
       if (cancelled) return
       if (ownError) { setMapStatus('No pudimos consultar tu configuración del mapa: ' + ownError.message); return }
       if (nearbyError) { setMapStatus('No pudimos cargar los usuarios cercanos: ' + nearbyError.message); return }
+      if (botsError) console.warn('No se pudieron cargar los bots del mapa:', botsError.message)
+      const visibleBots = (bots || []).filter(bot => Number.isFinite(Number(bot.latitude)) && Number.isFinite(Number(bot.longitude))).map(bot => ({
+        ...bot, id: 'bot:' + bot.id, isBot: true, role: bot.bot_role,
+        username: bot.username || bot.slug || '',
+        photos: Array.isArray(bot.avatar_urls) ? bot.avatar_urls.map(url => ({ url })) : []
+      }))
       setMapVisible(Boolean(ownLocation?.map_visible))
       setMapUsers(nearby || [])
+      setMapBots(visibleBots)
       setMapOrigin(ownLocation?.latitude != null ? [Number(ownLocation.latitude),Number(ownLocation.longitude)] : null)
       const profilesById = await loadStoryPeople((nearby || []).map(person => person.user_id))
       if (!cancelled) setMapProfiles(profilesById)
@@ -3867,9 +3876,17 @@ export default function App() {
     }
     loadMapData()
     const nearbyTimer = window.setInterval(async () => {
-      const { data: nearby, error } = await supabase.rpc('get_nearby_map_users', { p_radius_km: 50 })
+      const [{ data: nearby, error }, { data: bots }] = await Promise.all([
+        supabase.rpc('get_nearby_map_users', { p_radius_km: 50 }),
+        supabase.from('zuno_bots').select('id,slug,username,display_name,age,gender,bot_role,bio,interests,looking_for,avatar_url,avatar_urls,latitude,longitude,location_label,country,city,neighborhood,is_active,online_frequency').eq('is_active', true).not('latitude', 'is', null).not('longitude', 'is', null)
+      ])
       if (cancelled || error) return
       setMapUsers(nearby || [])
+      setMapBots((bots || []).filter(bot => Number.isFinite(Number(bot.latitude)) && Number.isFinite(Number(bot.longitude))).map(bot => ({
+        ...bot, id: 'bot:' + bot.id, isBot: true, role: bot.bot_role,
+        username: bot.username || bot.slug || '',
+        photos: Array.isArray(bot.avatar_urls) ? bot.avatar_urls.map(url => ({ url })) : []
+      })))
       const profilesById = await loadStoryPeople((nearby || []).map(person => person.user_id))
       if (!cancelled) setMapProfiles(profilesById)
     }, 30000)
@@ -3926,8 +3943,19 @@ export default function App() {
       marker.on('click',()=>setSelectedMapPerson({...person,profile:mapProfiles[person.user_id]||null}))
       marker.addTo(map);markers.push(marker)
     })
+    mapBots.forEach(bot=>{
+      const avatar = bot.avatar_url || (Array.isArray(bot.avatar_urls) ? bot.avatar_urls[0] : '')
+      const mapLabel = bot.display_name || bot.username || 'Bot'
+      const mapInitial = String(mapLabel).trim().slice(0,1).toLocaleUpperCase('es-UY') || 'B'
+      const safeAvatar = avatar ? String(avatar).replace(/&/g,'&amp;').replace(/"/g,'&quot;') : ''
+      const html = safeAvatar ? '<div class="zuno-map-avatar zuno-map-bot-avatar"><img src="'+safeAvatar+'" alt=""/></div>' : '<div class="zuno-map-avatar zuno-map-avatar-fallback zuno-map-bot-avatar">'+mapInitial+'</div>'
+      const icon = L.divIcon({className:'zuno-map-marker-shell',html,iconSize:[50,50],iconAnchor:[25,25]})
+      const marker = L.marker([Number(bot.latitude),Number(bot.longitude)],{icon})
+      marker.on('click',()=>setSelectedMapPerson({...bot,profile:bot}))
+      marker.addTo(map);markers.push(marker)
+    })
     mapMarkersRef.current = markers
-  }, [mapUsers,mapProfiles,mapOrigin,mapVisible,profile,session?.user?.id,view])
+  }, [mapUsers,mapBots,mapProfiles,mapOrigin,mapVisible,profile,session?.user?.id,view])
 
   useEffect(() => {
     if (view !== 'map' || !session?.user) return
@@ -5734,7 +5762,7 @@ export default function App() {
       <div ref={mapContainerRef} className="zuno-map-canvas zuno-map-canvas-full" aria-label="Mapa de personas cercanas"/>
       <div className="zuno-map-floating-actions"><button type="button" onClick={()=>setMyMapVisibility(!mapVisible)} disabled={mapBusy}><MapPin size={16}/>{mapVisible?'Aparecés en el mapa':'Estás oculto'}</button><button type="button" onClick={refreshMyMapLocation} disabled={mapBusy}><LocateFixed size={17}/></button></div>
       {mapStatus && <div className="zuno-map-toast">{mapStatus}</div>}
-      {selectedMapPerson && <div className="zuno-map-person-card"><button type="button" className="zuno-map-card-close" onClick={()=>setSelectedMapPerson(null)}><X size={18}/></button><div className="zuno-map-card-person"><span className="zuno-map-card-avatar">{selectedMapPerson.profile?.avatar_url?<img src={selectedMapPerson.profile.avatar_url} alt=""/>:<UserRound/>}</span><div><strong>{selectedMapPerson.isMe?'Eres tú':selectedMapPerson.display_name||selectedMapPerson.profile?.display_name||'Persona cercana'}</strong><small>{selectedMapPerson.isMe?'Tu perfil':(selectedMapPerson.approximate_distance_km??'—')+' km aproximadamente'}</small></div></div>{!selectedMapPerson.isMe && <><button type="button" className="zuno-map-meet-button" onClick={()=>inviteMapMeetup(selectedMapPerson)} disabled={mapInviteBusy}><Navigation size={17}/>{mapInviteBusy?'Enviando…':'Cómo llegar · Invitar a encontrarse'}</button><p>La ruta solo se activa si la otra persona acepta. Se muestra una ubicación aproximada.</p></>}</div>}
+      {selectedMapPerson && <div className="zuno-map-person-card"><button type="button" className="zuno-map-card-close" onClick={()=>setSelectedMapPerson(null)}><X size={18}/></button><div className="zuno-map-card-person"><span className="zuno-map-card-avatar">{(selectedMapPerson.profile?.avatar_url||selectedMapPerson.avatar_url)?<img src={selectedMapPerson.profile?.avatar_url||selectedMapPerson.avatar_url} alt=""/>:<UserRound/>}</span><div><strong>{selectedMapPerson.isMe?'Eres tú':selectedMapPerson.display_name||selectedMapPerson.profile?.display_name||'Persona cercana'}</strong><small>{selectedMapPerson.isMe?'Tu perfil':selectedMapPerson.isBot?'Bot de ZUNO · ubicación ficticia':(selectedMapPerson.approximate_distance_km??'—')+' km aproximadamente'}</small>{selectedMapPerson.isBot && selectedMapPerson.location_label && <small>{selectedMapPerson.location_label}</small>}</div></div>{selectedMapPerson.isBot ? <button type="button" className="zuno-map-meet-button" onClick={()=>openMemberProfile(selectedMapPerson)}><UserRound size={17}/>Ver perfil del bot</button> : !selectedMapPerson.isMe && <><button type="button" className="zuno-map-meet-button" onClick={()=>inviteMapMeetup(selectedMapPerson)} disabled={mapInviteBusy}><Navigation size={17}/>{mapInviteBusy?'Enviando…':'Cómo llegar · Invitar a encontrarse'}</button><p>La ruta solo se activa si la otra persona acepta. Se muestra una ubicación aproximada.</p></>}</div>}
       {mapInvites.filter(item=>item.receiver_id===session.user.id&&item.status==='pending').slice(0,1).map(item=><div className="zuno-map-invite-card" key={item.id}><strong>Te invitaron a encontrarse</strong><p>¿Aceptás que ZUNO muestre una ruta aproximada para llegar?</p><div><button type="button" onClick={()=>respondMapMeetup(item,'accepted')} disabled={mapInviteBusy}>Aceptar</button><button type="button" onClick={()=>respondMapMeetup(item,'rejected')} disabled={mapInviteBusy}>Ahora no</button></div></div>)}
       {activeMapRoute && <div className="zuno-map-route-pill"><Route size={17}/><span>Ruta aproximada · {(activeMapRoute.distance/1000).toFixed(1)} km · {Math.max(1,Math.round(activeMapRoute.duration/60))} min</span><button type="button" disabled={mapInviteBusy} onClick={()=>finishMapMeetup(activeMapRoute.request)}>Finalizar</button></div>}
       {!selectedMapPerson && !mapInvites.some(item=>item.receiver_id===session.user.id&&item.status==='pending') && !activeMapRoute && <div className="zuno-map-bottom-hint"><strong>Personas cerca de vos</strong><span>Tocá una foto para invitarla a encontrarse.</span><small>Solo aparecen quienes activaron su visibilidad. Las ubicaciones son aproximadas.</small></div>}
