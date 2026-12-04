@@ -2727,6 +2727,13 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .note-delete-button{align-self:flex-start;padding:5px 0;border:0;background:none;color:#f39ab8;font-size:12px}
 
 
+
+.public-note-reply-hint{display:block;width:100%;margin-top:1px;color:#f0a5d6;font-size:9px;font-weight:800;letter-spacing:.2px}
+.note-reply-original{display:flex;flex-direction:column;gap:6px;padding:13px;border:1px solid #a66bc455;border-radius:14px;background:#100b18;color:#f7eaf8}
+.note-reply-original>span{color:#c8afd8;font-size:10px;text-transform:uppercase;letter-spacing:.7px;font-weight:800}
+.note-reply-original>strong{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.note-reply-original>small{color:#f0a5d6;font-size:11px}
+
 /* Public note music search */
 .note-music-open-button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:12px;border:1px solid #a66bc477;border-radius:13px;background:#ffffff0b;color:#f6d7ef;font:700 13px 'DM Sans',sans-serif;cursor:pointer}
 .note-music-open-button>span{font-size:20px;color:#f28bc8}
