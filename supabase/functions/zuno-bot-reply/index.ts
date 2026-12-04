@@ -634,12 +634,30 @@ Deno.serve(async (req: Request) => {
     }
     if (asksForBotPhoto && botChatPhotos.length) {
       const photoUrl = botChatPhotos[Math.floor(Math.random() * botChatPhotos.length)];
+      // Evitamos repetir el mismo texto en los envíos recientes de fotos de este bot.
+      const photoCaptions = [
+        "Acá va una 😊",
+        "Mirá, te comparto una 📸",
+        "Esta es de mi galería ✨",
+        "Te paso otra para que me veas 💛",
+        "Elegí esta para vos 😊",
+        "Una fotito más 📷",
+        "A ver qué te parece esta 😉",
+        "Te comparto una de mis fotos 🌷",
+      ];
+      const recentPhotoCaptions = messages
+        .filter((message: any) => message.sender_type === "bot" && message.message_type === "image")
+        .slice(-5)
+        .map((message: any) => String(message.body || "").trim());
+      const availableCaptions = photoCaptions.filter((caption) => !recentPhotoCaptions.includes(caption));
+      const photoCaptionPool = availableCaptions.length ? availableCaptions : photoCaptions;
+      const photoCaption = photoCaptionPool[Math.floor(Math.random() * photoCaptionPool.length)];
       const photoSave = await rest(supabaseUrl, secret, "zuno_bot_messages", {
         method: "POST", headers: { Prefer: "return=representation" },
         body: JSON.stringify({
           conversation_id: conversation.id,
           sender_type: "bot",
-          body: "Te mando una foto mía 😊",
+          body: photoCaption,
           message_type: "image",
           external_media_url: photoUrl,
         }),
