@@ -510,11 +510,19 @@ Deno.serve(async (req: Request) => {
     const mentionsPhoto = /\b(foto|fotito|fotos|fotitos|selfie|selfies|imagen|imagenes|imágenes|retrato)\b/i.test(lastUserText);
     const asksForPhoto = /\b(ten[eé]s|tienes|hay|tenes|pas[aá]s?|pasame|pasáme|mand[aá]s?|mandame|env[ií]as?|env[ií]ame|mostr[aá]s?|mostrame|mostrá|compart[ií]s?|compartime|quiero ver|puedo ver|me mostr[aá]s|me enseñas|enseñame|dame|pod[eé]s|puedes|podr[ií]as|quisiera ver)\b/i.test(lastUserText);
     const asksToSeeBot = /\b(tuy[oa]s?|tu(?:ya|yo|s)|de vos|de ti|tu aspecto|cómo sos|como sos|cómo te ves|como te ves|verte|alguna|una|unas|un par|propia|propio)\b/i.test(lastUserText);
+    // Cualquier pedido directo de foto del personaje debe activar el envío.
+    // No exigir "tuya", "quiero verte" ni otras palabras adicionales.
     const asksForBotPhoto = lastMessage.sender_type === "user" &&
-      (generated.send_bot_photo === true || (mentionsPhoto && asksForPhoto && asksToSeeBot));
-    const botChatPhotos = Array.isArray(bot.chat_photo_urls)
-      ? bot.chat_photo_urls.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url))
+      (generated.send_bot_photo === true || (mentionsPhoto && asksForPhoto));
+    const validPhotoUrls = (value: unknown) => Array.isArray(value)
+      ? value.filter((url: unknown) => typeof url === "string" && /^https:\/\/[^/]/i.test(url))
       : [];
+    // Priorizar la galería del chat; usar también las fotos de identidad visual del perfil.
+    const botChatPhotos = [
+      ...validPhotoUrls(bot.chat_photo_urls),
+      ...validPhotoUrls(bot.avatar_urls),
+      ...(typeof bot.avatar_url === "string" ? validPhotoUrls([bot.avatar_url]) : []),
+    ].filter((url: string, index: number, all: string[]) => all.indexOf(url) === index);
     if (asksForBotPhoto && botChatPhotos.length) {
       generated.reply = "Obvio 😊 te paso una";
       generated.image_search_query = "";
