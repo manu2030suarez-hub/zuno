@@ -1,6 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { RefreshCw, Video, ExternalLink, ShieldCheck, Radio, X, Maximize2, Play, LockKeyhole } from 'lucide-react'
+import { RefreshCw, Video, ExternalLink, ShieldCheck, Radio, X, Play, Ban, Flag, Search, SlidersHorizontal } from 'lucide-react'
+
+const BLOCKED_KEY = 'zuno_cam4_blocked_profiles_v1'
+const REPORTS_KEY = 'zuno_cam4_review_queue_v1'
+
+function readList(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(value) ? value : []
+  } catch {
+    return []
+  }
+}
 
 export default function Cam4LivePreview() {
   const [cams, setCams] = useState([])
@@ -9,6 +21,11 @@ export default function Cam4LivePreview() {
   const [configured, setConfigured] = useState(true)
   const [updatedAt, setUpdatedAt] = useState(null)
   const [selectedCam, setSelectedCam] = useState(null)
+  const [blocked, setBlocked] = useState(() => readList(BLOCKED_KEY))
+  const [reports, setReports] = useState(() => readList(REPORTS_KEY))
+  const [search, setSearch] = useState('')
+  const [sfwOnly, setSfwOnly] = useState(true)
+  const [language, setLanguage] = useState('all')
 
   const loadFeed = useCallback(async () => {
     setLoading(true)
@@ -37,6 +54,12 @@ export default function Cam4LivePreview() {
 
   useEffect(() => { loadFeed() }, [loadFeed])
   useEffect(() => {
+    localStorage.setItem(BLOCKED_KEY, JSON.stringify(blocked))
+  }, [blocked])
+  useEffect(() => {
+    localStorage.setItem(REPORTS_KEY, JSON.stringify(reports))
+  }, [reports])
+  useEffect(() => {
     if (!selectedCam) return
     const onKeyDown = event => { if (event.key === 'Escape') setSelectedCam(null) }
     document.addEventListener('keydown', onKeyDown)
@@ -46,6 +69,29 @@ export default function Cam4LivePreview() {
       document.body.classList.remove('cam4-player-open')
     }
   }, [selectedCam])
+
+  const languages = useMemo(() => [...new Set(cams.flatMap(cam => cam.languages || []).filter(Boolean))].sort(), [cams])
+  const visibleCams = useMemo(() => cams.filter(cam => {
+    const nickname = String(cam.nickname || '').toLowerCase()
+    if (blocked.includes(nickname)) return false
+    if (search && !nickname.includes(search.toLowerCase())) return false
+    if (sfwOnly && !cam.profile_thumb_sfw) return false
+    if (language !== 'all' && !(cam.languages || []).includes(language)) return false
+    return true
+  }), [cams, blocked, search, sfwOnly, language])
+
+  const blockCam = cam => {
+    const nickname = String(cam.nickname || '').toLowerCase()
+    if (!nickname) return
+    setBlocked(current => current.includes(nickname) ? current : [...current, nickname])
+    if (selectedCam?.nickname === cam.nickname) setSelectedCam(null)
+  }
+
+  const reportCam = cam => {
+    const report = { nickname: cam.nickname || 'Modelo CAM4', id: cam.id || null, created_at: new Date().toISOString(), status: 'pendiente_revision' }
+    setReports(current => [report, ...current].slice(0, 100))
+    window.alert('Reporte guardado en la cola local de revisión de esta sesión de administración.')
+  }
 
   return (
     <section className="cam4-preview">
@@ -61,14 +107,28 @@ export default function Cam4LivePreview() {
       </div>
 
       {!configured && <div className="cam4-setup-note">
-        <strong>La API oficial ya está identificada; falta guardar la dirección del feed.</strong>
-        <p>El enlace de CAM4Pays debe guardarse como secreto CAM4_FEED_URL en Supabase. No se incluye en el código web ni en el APK.</p>
+        <strong>Falta configurar la dirección del feed oficial.</strong>
+        <p>Guardá la URL de CAM4Pays como secreto CAM4_FEED_URL en Supabase. No se incluye en el código web ni en el APK.</p>
       </div>}
       {error && <div className="notice error" role="alert">{error}</div>}
+      {!loading && configured && cams.length > 0 && <div className="cam4-moderation-tools">
+        <div className="cam4-filter-title"><SlidersHorizontal size={17}/> Filtros y moderación de prueba</div>
+        <label className="cam4-search"><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar modelo…"/></label>
+        <label className="cam4-filter-check"><input type="checkbox" checked={sfwOnly} onChange={event => setSfwOnly(event.target.checked)}/> Mostrar solo perfiles con miniatura SFW</label>
+        <label className="cam4-filter-select">Idioma
+          <select value={language} onChange={event => setLanguage(event.target.value)}>
+            <option value="all">Todos</option>
+            {languages.map(item => <option key={item} value={item}>{item.toUpperCase()}</option>)}
+          </select>
+        </label>
+        <div className="cam4-moderation-counts"><span>{visibleCams.length} visibles de {cams.length}</span><span>{blocked.length} bloqueados</span><span>{reports.length} reportes locales</span></div>
+        <p className="cam4-filter-warning">La miniatura SFW y los filtros del feed no verifican el contenido del vídeo en directo. Los reportes y bloqueos de esta versión se guardan solo en este dispositivo de administración.</p>
+      </div>}
       {loading && <div className="lives-empty"><span className="lives-spinner"/><strong>Conectando con CAM4…</strong></div>}
       {!loading && configured && !error && cams.length === 0 && <div className="lives-empty"><span className="lives-empty-icon"><Video size={30}/></span><strong>No hay modelos en línea en este momento</strong><p>El feed respondió correctamente, pero no devolvió transmisiones públicas activas.</p></div>}
-      {!loading && cams.length > 0 && <div className="cam4-model-grid">
-        {cams.map((cam, index) => <article className="cam4-model-card" key={cam.id || cam.nickname || index}>
+      {!loading && cams.length > 0 && visibleCams.length === 0 && <div className="lives-empty"><strong>No hay resultados con estos filtros</strong><p>Probá cambiar el idioma, la búsqueda o el filtro de miniaturas.</p></div>}
+      {!loading && visibleCams.length > 0 && <div className="cam4-model-grid">
+        {visibleCams.map((cam, index) => <article className="cam4-model-card" key={cam.id || cam.nickname || index}>
           <button type="button" className="cam4-model-open" onClick={() => setSelectedCam(cam)} aria-label={'Abrir reproductor de ' + (cam.nickname || 'modelo CAM4')}>
             <div className="cam4-model-photo">
               {cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb ? <img src={cam.profile_thumb_sfw || cam.thumb || cam.thumb_big || cam.profile_thumb} alt="" loading="lazy"/> : <span><Video size={28}/></span>}
@@ -81,14 +141,17 @@ export default function Cam4LivePreview() {
             <strong>{cam.nickname || 'Modelo CAM4'}</strong>
             <span>{[cam.country?.toUpperCase(), cam.age ? cam.age + ' años' : null, cam.gender].filter(Boolean).join(' · ') || 'CAM4'}</span>
             {cam.languages?.length > 0 && <small>Idiomas: {cam.languages.join(', ').toUpperCase()}</small>}
-            {cam.new_performer && <small>Nuevo perfil</small>}
             <button type="button" className="cam4-model-watch" onClick={() => setSelectedCam(cam)}><Play size={14}/> Ver LIVE en ZUNO</button>
-            {cam.link ? <a href={cam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir sala oficial CAM4</a> : <small>Enlace de sala no disponible</small>}
+            <div className="cam4-model-moderation">
+              <button type="button" onClick={() => blockCam(cam)}><Ban size={14}/> Bloquear</button>
+              <button type="button" onClick={() => reportCam(cam)}><Flag size={14}/> Reportar</button>
+            </div>
+            {cam.link && <a href={cam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir sala oficial CAM4</a>}
           </div>
         </article>)}
       </div>}
       {updatedAt && <p className="cam4-preview-updated">Última actualización: {updatedAt.toLocaleTimeString('es-UY')}</p>}
-      <p className="cam4-preview-footnote">Listado obtenido del feed oficial de CAM4Pays. El reproductor integrado está preparado visualmente, pero la reproducción de vídeo permanece bloqueada hasta que CAM4 confirme por escrito el método autorizado para web y Android.</p>
+      <p className="cam4-preview-footnote">Listado obtenido del feed oficial de CAM4Pays. La reproducción integrada requiere la URL exacta del reproductor oficial por sala; no se sustituye por una URL inventada ni se extrae/retransmite la señal.</p>
 
       {selectedCam && <div className="cam4-player-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedCam(null) }}>
         <section className="cam4-player-dialog" role="dialog" aria-modal="true" aria-label={'LIVE de ' + (selectedCam.nickname || 'CAM4')}>
@@ -99,17 +162,21 @@ export default function Cam4LivePreview() {
           <div className="cam4-player-stage">
             <div className="cam4-player-poster">
               {selectedCam.profile_thumb_sfw || selectedCam.thumb_big || selectedCam.thumb ? <img src={selectedCam.profile_thumb_sfw || selectedCam.thumb_big || selectedCam.thumb} alt=""/> : <Video size={42}/>}
-              <div className="cam4-player-lock"><LockKeyhole size={22}/></div>
-              <strong>Reproductor ZUNO</strong>
-              <p>Estamos preparando la reproducción integrada.</p>
-              <span>Esperando confirmación técnica de CAM4</span>
+              <div className="cam4-player-lock"><ShieldCheck size={22}/></div>
+              <strong>Integración de reproductor pendiente</strong>
+              <p>La ficha y los controles de moderación ya están dentro de ZUNO.</p>
+              <span>Falta el endpoint oficial de embed por sala de CAM4Pays.</span>
             </div>
           </div>
           <footer className="cam4-player-footer">
             <div><strong>{selectedCam.nickname || 'Modelo CAM4'}</strong><small>{[selectedCam.country?.toUpperCase(), selectedCam.age ? selectedCam.age + ' años' : null].filter(Boolean).join(' · ')}</small></div>
-            {selectedCam.link && <a href={selectedCam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Abrir en CAM4</a>}
+            <div className="cam4-player-actions">
+              <button type="button" onClick={() => reportCam(selectedCam)}><Flag size={14}/> Reportar</button>
+              <button type="button" onClick={() => blockCam(selectedCam)}><Ban size={14}/> Bloquear</button>
+              {selectedCam.link && <a href={selectedCam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Sala oficial</a>}
+            </div>
           </footer>
-          <p className="cam4-player-approval-note">La señal de vídeo no se carga hasta recibir autorización expresa y el método oficial de reproducción. La vista está integrada en ZUNO y se habilitará sin rediseñar esta pantalla.</p>
+          <p className="cam4-player-approval-note">No se carga una URL de vídeo supuesta. En cuanto tengamos el formato oficial del iframe por sala, se conecta aquí y esta misma pantalla funcionará en web y en el WebView de Android.</p>
         </section>
       </div>}
     </section>
