@@ -207,8 +207,7 @@ export default function ReelsScreen({ supabase, user, profile, onBack, onNavigat
         if(e)throw e
         target=data
       }
-      const url=location.origin+location.pathname+'#reel-'+shareFor.id
-      const {error:e}=await supabase.from('messages').insert({conversation_id:target.id,sender_id:user.id,body:'🎬 Te compartió un Reel de ZUNO'+(shareFor.caption?'\\n'+shareFor.caption:'')+'\\n'+url,message_type:'text'})
+      const {error:e}=await supabase.from('messages').insert({conversation_id:target.id,sender_id:user.id,body:'🎬 #reel-'+shareFor.id,message_type:'text'})
       if(e)throw e
       track(shareFor.id,'share');setShareFor(null)
     }catch(e){setError(e?.message||'No se pudo enviar el Reel por chat.')}
