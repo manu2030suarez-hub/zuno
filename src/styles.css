@@ -3311,3 +3311,32 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .bot-note-preview-modal>p{padding:18px;margin:12px 0 18px;border:1px solid #ffffff20;border-radius:14px;background:linear-gradient(135deg,#29152e,#171125);font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere}
 .bot-note-preview-mark{font-size:10px;letter-spacing:.14em;font-weight:800;color:#e58ed8}
 @media(max-width:520px){.chat-shared-reel{width:min(100%,250px)}.chat-shared-reel>video,.chat-shared-reel>img{max-height:250px}}
+
+
+/* CAM4 preview responsive moderation controls and image recovery */
+.cam4-moderation-tools{display:grid;gap:12px;margin:18px 0 20px;padding:16px;border:1px solid #ffffff1c;border-radius:16px;background:linear-gradient(145deg,#211327cc,#100d18dd)}
+.cam4-filter-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;color:#f7d9ec}
+.cam4-filter-controls{display:grid;grid-template-columns:minmax(180px,1.2fr) minmax(180px,1fr) minmax(150px,.8fr);align-items:center;gap:10px}
+.cam4-search,.cam4-filter-check,.cam4-filter-select{display:flex;align-items:center;gap:9px;min-width:0;color:#e9ddea;font-size:12px}
+.cam4-search{min-height:42px;padding:0 11px;border:1px solid #ffffff26;border-radius:11px;background:#09070dbb}
+.cam4-search input{width:100%;min-width:0;border:0!important;outline:0!important;background:transparent!important;color:#fff!important;font-size:13px}
+.cam4-filter-check{line-height:1.35}
+.cam4-filter-check input{width:18px;height:18px;flex:0 0 18px;accent-color:#d83c86}
+.cam4-filter-select{display:grid;gap:5px}
+.cam4-filter-select select{width:100%;min-width:0;min-height:40px;padding:0 10px;border:1px solid #ffffff26;border-radius:10px;background:#17111f;color:#fff}
+.cam4-moderation-counts{display:flex;flex-wrap:wrap;gap:8px}
+.cam4-moderation-counts span{padding:7px 10px;border:1px solid #ffffff1c;border-radius:20px;background:#ffffff0a;color:#e9dbea;font-size:11px;font-weight:700}
+.cam4-filter-warning{margin:0;padding:10px 12px;border-left:3px solid #bd83d8;border-radius:7px;background:#ffffff08;color:#bfb3c6;font-size:11px;line-height:1.5}
+.cam4-thumb-fallback{position:absolute!important;inset:0;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#c3a9cc!important;background:radial-gradient(ellipse,#392541,#17121d)!important}
+.cam4-thumb-fallback small{font-size:10px;color:#b7a9bd}
+.cam4-model-photo>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam4-player-poster>.cam4-thumb-fallback{opacity:.5}
+.cam4-model-photo{isolation:isolate}
+.cam4-model-info{min-width:0}
+.cam4-model-info strong,.cam4-model-info>span,.cam4-model-info>small{overflow-wrap:anywhere}
+.cam4-model-moderation{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.cam4-model-moderation button,.cam4-player-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:7px 10px;border:1px solid #ffffff20;border-radius:9px;background:#ffffff0a;color:#e9dbea;font-size:11px;font-weight:700}
+.cam4-model-moderation button:hover,.cam4-player-actions button:hover{background:#d83c8622;border-color:#d83c8677}
+.cam4-player-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:700px){.cam4-filter-controls{grid-template-columns:1fr 1fr}.cam4-search{grid-column:1/-1}.cam4-filter-select{grid-column:1/-1}.cam4-filter-check{min-height:40px}}
+@media(max-width:420px){.cam4-moderation-tools{padding:12px}.cam4-filter-controls{grid-template-columns:1fr}.cam4-search,.cam4-filter-select{grid-column:auto}.cam4-moderation-counts{gap:6px}.cam4-moderation-counts span{font-size:10px;padding:6px 8px}.cam4-model-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cam4-model-photo{aspect-ratio:3/4}.cam4-model-moderation button{flex:1 1 auto}}
