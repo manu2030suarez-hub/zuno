@@ -490,7 +490,7 @@ Deno.serve(async (req: Request) => {
     }
     console.log("Respuesta generada con modelo:", selectedChatModel);
     const outputText = aiData?.choices?.[0]?.message?.content || "";
-    let generated: { reply?: string; memory_summary?: string; image_search_query?: string; share_location?: boolean; send_bot_photo?: boolean };
+    let generated: { reply?: string; memory_summary?: string; image_search_query?: string; share_location?: boolean; send_bot_photo?: boolean; send_bot_video?: boolean };
     try {
       const cleanedOutput = outputText.trim().replace(/^`{3}(?:json)?\s*/i, "").replace(/\s*`{3}$/, "");
       const jsonStart = cleanedOutput.indexOf("{");
@@ -543,6 +543,36 @@ Deno.serve(async (req: Request) => {
     } else if (asksForBotPhoto) {
       generated.reply = "Todavía no tengo una foto disponible en mi galería, pero no es que no pueda enviártela 😊";
       generated.image_search_query = "";
+    }
+
+    const normalizedVideoRequest = lastUserText.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+    const mentionsVideo = /\\b(video|videos|videito|videitos|clip|clips)\\b/i.test(normalizedVideoRequest);
+    const asksForVideo = /\\b(tenes|tienes|hay|pasas|pasame|manda|mandas|mandame|envias|enviame|mostras|mostrame|mostra|compartis|compartime|quiero ver|puedo ver|me mostras|dame|podes|puedes|podrias|quisiera ver)\\b/i.test(normalizedVideoRequest);
+    const asksToSeeBotVideo = /\\b(tuyo|tuya|tuyos|tuyas|tu|de vos|de ti|propio|propia|alguno|alguna|uno|una)\\b/i.test(normalizedVideoRequest);
+    const asksForBotVideo = lastMessage.sender_type === "user" &&
+      (generated.send_bot_video === true || (mentionsVideo && (asksForVideo || asksToSeeBotVideo)));
+    const validVideoUrls = (value: unknown) => {
+      const candidates = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
+      return candidates.filter((url: unknown) => typeof url === "string" && /^https:\\/\\/[^/]/i.test(url));
+    };
+    const videoPathsToUrls = (value: unknown) => {
+      const paths = Array.isArray(value) ? value : (typeof value === "string" ? [value] : []);
+      return paths.flatMap((path: unknown) => {
+        if (typeof path !== "string" || !path.trim()) return [];
+        if (/^https:\\/\\//i.test(path)) return [path];
+        const encodedPath = path.split("/").map((part) => encodeURIComponent(part)).join("/");
+        return [supabaseUrl + "/storage/v1/object/public/zuno-bot-avatars/" + encodedPath];
+      });
+    };
+    const botChatVideos = [
+      ...validVideoUrls(bot.chat_video_urls),
+      ...videoPathsToUrls(bot.chat_video_paths),
+    ].filter((url: string, index: number, all: string[]) => all.indexOf(url) === index);
+    if (asksForBotVideo && botChatVideos.length) {
+      generated.reply = "¡Sí! Te paso uno de los videos que tengo 😊";
+      generated.send_bot_video = true;
+    } else if (asksForBotVideo) {
+      generated.reply = "Todavía no tengo videos cargados en mi galería para pasarte 😊";
     }
 
     const rawReply = String(generated.reply || "").trim().slice(0, 4000);
@@ -618,6 +648,25 @@ Deno.serve(async (req: Request) => {
       else {
         const photoRows = await photoSave.json();
         if (photoRows?.[0]) botMessages.push(photoRows[0]);
+      }
+    }
+
+    if (asksForBotVideo && botChatVideos.length) {
+      const videoUrl = botChatVideos[Math.floor(Math.random() * botChatVideos.length)];
+      const videoSave = await rest(supabaseUrl, secret, "zuno_bot_messages", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          conversation_id: conversation.id,
+          sender_type: "bot",
+          body: "Te comparto un video 😊",
+          message_type: "video",
+          external_media_url: videoUrl,
+        }),
+      });
+      if (!videoSave.ok) console.warn("No se pudo enviar un video propio del bot:", videoSave.status, (await videoSave.text()).slice(0, 300));
+      else {
+        const videoRows = await videoSave.json();
+        if (videoRows?.[0]) botMessages.push(videoRows[0]);
       }
     }
 
