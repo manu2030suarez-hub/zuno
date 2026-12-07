@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, Instagram, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { Capacitor } from '@capacitor/core'
+import { Share as NativeShare } from '@capacitor/share'
+import { Directory, Filesystem } from '@capacitor/filesystem'
 
 export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', onBack }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
@@ -45,6 +48,136 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       setError('')
     } catch {
       setError('No se pudo copiar automáticamente. Copiá este enlace: ' + shareUrl)
+    }
+  }
+
+  async function shareQuestionLinkToInstagram() {
+    if (!shareUrl || !profile?.username) return
+    setBusy('instagram')
+    setError('')
+    setFeedback('')
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1080
+      canvas.height = 1920
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('No se pudo preparar la historia.')
+      const background = ctx.createLinearGradient(0, 0, 1080, 1920)
+      background.addColorStop(0, '#29152f')
+      background.addColorStop(.48, '#100d18')
+      background.addColorStop(1, '#171020')
+      ctx.fillStyle = background
+      ctx.fillRect(0, 0, 1080, 1920)
+      const glow = ctx.createRadialGradient(880, 300, 10, 880, 300, 700)
+      glow.addColorStop(0, '#ed4f9d66')
+      glow.addColorStop(1, '#ed4f9d00')
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, 1080, 1100)
+      const violet = ctx.createRadialGradient(120, 1650, 10, 120, 1650, 620)
+      violet.addColorStop(0, '#8d50ed66')
+      violet.addColorStop(1, '#8d50ed00')
+      ctx.fillStyle = violet
+      ctx.fillRect(0, 1000, 1080, 920)
+      const rounded = (x, y, w, h, r) => {
+        ctx.beginPath()
+        ctx.roundRect(x, y, w, h, r)
+      }
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 76px Manrope, Arial, sans-serif'
+      ctx.fillText('zuno', 88, 170)
+      ctx.fillStyle = '#e69acb'
+      ctx.font = '700 25px Arial, sans-serif'
+      ctx.fillText('PREGUNTAS QUE CONECTAN', 92, 222)
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 78px Manrope, Arial, sans-serif'
+      ctx.fillText('Preguntame', 88, 590)
+      ctx.fillText('lo que quieras.', 88, 690)
+      rounded(72, 790, 936, 420, 38)
+      ctx.fillStyle = '#211a2b'
+      ctx.fill()
+      ctx.strokeStyle = '#ffffff35'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = '#f18ac2'
+      ctx.font = '700 27px Arial, sans-serif'
+      ctx.fillText('DE FORMA ANÓNIMA O CON TU PERFIL', 120, 885)
+      ctx.fillStyle = '#fff'
+      ctx.font = '600 49px Manrope, Arial, sans-serif'
+      ctx.fillText('@' + profile.username, 120, 1010)
+      ctx.fillStyle = '#c9bdcf'
+      ctx.font = '400 30px Arial, sans-serif'
+      ctx.fillText('Estoy esperando tu pregunta en ZUNO.', 120, 1090)
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 38px Manrope, Arial, sans-serif'
+      ctx.fillText('ESCANEÁ / ABRÍ MI ENLACE', 540, 1400)
+      ctx.fillStyle = '#f2b0d7'
+      ctx.font = '600 26px Arial, sans-serif'
+      ctx.fillText('zunoapp · Preguntas anónimas', 540, 1460)
+      rounded(110, 1540, 860, 104, 28)
+      const cta = ctx.createLinearGradient(110, 0, 970, 0)
+      cta.addColorStop(0, '#df579f')
+      cta.addColorStop(1, '#9258dc')
+      ctx.fillStyle = cta
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 34px Manrope, Arial, sans-serif'
+      ctx.fillText('HACÉ TU PREGUNTA', 540, 1605)
+      ctx.fillStyle = '#d9cddd'
+      ctx.font = '500 22px Arial, sans-serif'
+      ctx.fillText('Agregá el sticker de enlace de Instagram', 540, 1720)
+      ctx.fillText('con el link que copiaste desde ZUNO', 540, 1758)
+      const rule = ctx.createLinearGradient(90, 0, 990, 0)
+      rule.addColorStop(0, '#ed4f9d')
+      rule.addColorStop(1, '#8d50ed')
+      ctx.fillStyle = rule
+      rounded(90, 1810, 900, 8, 4)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 25px Manrope, Arial, sans-serif'
+      ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 540, 1870)
+      const blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('No se pudo generar la imagen.')), 'image/png'))
+      const file = new File([blob], 'zuno-preguntas-instagram.png', { type: 'image/png' })
+      const caption = '¡Mandame una pregunta en ZUNO! Podés hacerlo de forma anónima o con tu perfil. @' + profile.username
+      if (Capacitor.isNativePlatform()) {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+          reader.onerror = () => reject(new Error('No se pudo preparar la imagen para compartir.'))
+          reader.readAsDataURL(blob)
+        })
+        const saved = await Filesystem.writeFile({
+          path: 'zuno-preguntas-instagram.png',
+          data: base64,
+          directory: Directory.Cache,
+          recursive: true
+        })
+        await NativeShare.share({
+          title: 'Preguntas anónimas en ZUNO',
+          text: caption,
+          files: [saved.uri],
+          dialogTitle: 'Compartir historia de ZUNO'
+        })
+        setFeedback('Elegí Instagram en la ventana de compartir. Después agregá el sticker con tu enlace para que puedan enviarte preguntas.')
+      } else if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Preguntas anónimas en ZUNO', text: caption })
+        setFeedback('Elegí Instagram para publicar la historia y agregá el sticker con tu enlace.')
+      } else {
+        const objectUrl = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = objectUrl
+        link.download = file.name
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        URL.revokeObjectURL(objectUrl)
+        setFeedback('Plantilla descargada. Subila a tu historia de Instagram y agregá el sticker de enlace con el link de ZUNO.')
+      }
+    } catch (shareError) {
+      if (shareError?.name !== 'AbortError') setError(shareError?.message || 'No se pudo compartir la historia.')
+    } finally {
+      setBusy('')
     }
   }
 
@@ -248,7 +381,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
           <>
             <section className="zuno-anon-share-card">
               <div><span className="zuno-anon-share-kicker"><Share2 size={14}/> TU ENLACE PERSONAL</span><h2>Que empiecen las preguntas.</h2><p>Compartí tu enlace en Instagram y recibí preguntas de la comunidad ZUNO.</p></div>
-              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" onClick={copyShareLink} disabled={!shareUrl}><Copy size={16}/> Copiar</button></div>
+              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" onClick={copyShareLink} disabled={!shareUrl}><Copy size={16}/> Copiar</button><button type="button" className="zuno-anon-instagram-button" onClick={shareQuestionLinkToInstagram} disabled={!shareUrl||busy==='instagram'}><Instagram size={16}/>{busy==='instagram'?'Preparando…':'Instagram'}</button></div>
             </section>
             <div className="zuno-anon-tabs" role="tablist" aria-label="Preguntas"><button type="button" className={tab==='inbox'?'active':''} onClick={()=>setTab('inbox')}><Inbox size={16}/> Mi bandeja <span>{pendingCount}</span></button><button type="button" className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={16}/> Configuración</button></div>
             {tab==='settings' ? <section className="zuno-anon-card zuno-anon-settings-card"><div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><Settings size={21}/></span><div><h2>Recepción de preguntas</h2><p>Vos decidís cuándo querés recibir preguntas.</p></div></div><label className="zuno-anon-toggle"><span><strong>{enabled?'Recibiendo preguntas':'Preguntas pausadas'}</strong><small>{enabled?'Tu enlace está activo y otras personas pueden enviarte preguntas.':'Tu enlace no permitirá nuevos envíos.'}</small></span><input type="checkbox" checked={enabled} disabled={busy==='settings'} onChange={event=>toggleReceiving(event.target.checked)}/></label></section> :
