@@ -111,10 +111,10 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.textAlign = 'center'
       ctx.fillStyle = '#fff'
       ctx.font = '800 38px Manrope, Arial, sans-serif'
-      ctx.fillText('ESCANEÁ / ABRÍ MI ENLACE', 540, 1400)
+      ctx.fillText('ENCONTRAME EN ZUNO', 540, 1400)
       ctx.fillStyle = '#f2b0d7'
       ctx.font = '600 26px Arial, sans-serif'
-      ctx.fillText('zunoapp · Preguntas anónimas', 540, 1460)
+      ctx.fillText('@' + profile.username + ' · Preguntas anónimas', 540, 1460)
       rounded(110, 1540, 860, 104, 28)
       const cta = ctx.createLinearGradient(110, 0, 970, 0)
       cta.addColorStop(0, '#df579f')
