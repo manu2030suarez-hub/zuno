@@ -75,6 +75,9 @@ begin
   if v_recipient = v_sender then
     raise exception 'No podés enviarte preguntas a tu propio perfil.';
   end if;
+  if public.zuno_is_blocked_between(v_sender, v_recipient) then
+    raise exception 'No podés enviar preguntas a este perfil.';
+  end if;
 
   select count(*) into v_count
     from public.zuno_question_senders s
