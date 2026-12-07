@@ -5003,6 +5003,19 @@ export default function App() {
     }
   }
 
+  async function openAnonymousAskProfile(username) {
+    const cleanUsername = String(username || '').replace(/^@/, '').trim()
+    if (!cleanUsername) return
+    if (profile?.username?.toLowerCase() === cleanUsername.toLowerCase()) {
+      await openMemberProfile({ ...profile, id: session?.user?.id }, true)
+      return
+    }
+    const { data: person } = await supabase.from('profiles').select('id,username,display_name,avatar_url,bio,zuno_verified').ilike('username', cleanUsername).maybeSingle()
+    if (person) { await openMemberProfile(person, false); return }
+    const { data: bot } = await supabase.from('zuno_bots').select('id,slug,username,display_name,avatar_url,avatar_urls,bio').or('username.ilike.' + cleanUsername + ',slug.ilike.' + cleanUsername).maybeSingle()
+    if (bot) await openMemberProfile({ ...bot, isBot: true, photos: (bot.avatar_urls || []).map(url => ({ url })) }, false)
+  }
+
   async function openMemberProfile(person,isOwn=false) {
     const selected={...person,isOwn}
     if (!person.isBot && session?.user && !isOwn && person.id !== session.user.id) {
@@ -6162,7 +6175,7 @@ export default function App() {
     )
   }
 
-  if (session?.user && (anonymousAskUsername || view === 'anonymous')) return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousProfileTarget?.username || anonymousAskUsername} targetIsBot={Boolean(anonymousProfileTarget?.isBot)} onBack={()=>{setAnonymousProfileTarget(null);setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('home')}}/>
+  if (session?.user && (anonymousAskUsername || view === 'anonymous')) return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousProfileTarget?.username || anonymousAskUsername} targetIsBot={Boolean(anonymousProfileTarget?.isBot)} onOpenProfile={openAnonymousAskProfile} onBack={()=>{setAnonymousProfileTarget(null);setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('home')}}/>
 
   if (session?.user && view === 'account-settings') return (
     <main className="app-shell">{callOverlay}
