@@ -114,7 +114,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.fillRect(0, 1000, 1080, 920)
       const rounded = (x,y,w,h,r) => { ctx.beginPath(); ctx.roundRect(x,y,w,h,r) }
       const drawWrapped = (text, x, y, maxWidth, lineHeight, maxLines = 8) => {
-        const words = String(text || '').split(/\\s+/)
+        const words = String(text || '').split(/\s+/)
         let line = ''
         let lines = []
         for (const word of words) {
