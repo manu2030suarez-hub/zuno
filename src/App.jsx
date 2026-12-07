@@ -261,7 +261,7 @@ export default function App() {
   const [policyError, setPolicyError] = useState('')
   const [view, setView] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ask') ? 'anonymous' : 'profile')
   const [anonymousProfileTarget, setAnonymousProfileTarget] = useState(null)
-  const [anonymousAskUsername] = useState(() => typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('ask') || '') : '')
+  const [anonymousAskUsername, setAnonymousAskUsername] = useState(() => typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('ask') || '') : '')
   const [adminSection, setAdminSection] = useState('overview')
   const [adminAuthorized, setAdminAuthorized] = useState(false)
   const [adminPinVerified, setAdminPinVerified] = useState(false)
@@ -6162,7 +6162,7 @@ export default function App() {
     )
   }
 
-  if (session?.user && view === 'anonymous') return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousProfileTarget?.username || anonymousAskUsername} targetIsBot={Boolean(anonymousProfileTarget?.isBot)} onBack={()=>{setAnonymousProfileTarget(null);setView('home')}}/>
+  if (session?.user && (anonymousAskUsername || view === 'anonymous')) return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousProfileTarget?.username || anonymousAskUsername} targetIsBot={Boolean(anonymousProfileTarget?.isBot)} onBack={()=>{setAnonymousProfileTarget(null);setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('home')}}/>
 
   if (session?.user && view === 'account-settings') return (
     <main className="app-shell">{callOverlay}
