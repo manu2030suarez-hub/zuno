@@ -87,6 +87,108 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     setBusy('')
   }
 
+  async function createStoryCard(item) {
+    setBusy('story-' + item.id)
+    setError('')
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1080
+      canvas.height = 1920
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('No se pudo preparar la tarjeta.')
+      const bg = ctx.createLinearGradient(0, 0, 1080, 1920)
+      bg.addColorStop(0, '#25162f')
+      bg.addColorStop(0.48, '#0c0b10')
+      bg.addColorStop(1, '#171020')
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, 1080, 1920)
+      const glow = ctx.createRadialGradient(850, 260, 20, 850, 260, 620)
+      glow.addColorStop(0, '#ed4f9d55')
+      glow.addColorStop(1, '#ed4f9d00')
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, 1080, 1100)
+      const purple = ctx.createRadialGradient(80, 1700, 20, 80, 1700, 560)
+      purple.addColorStop(0, '#8d50ed55')
+      purple.addColorStop(1, '#8d50ed00')
+      ctx.fillStyle = purple
+      ctx.fillRect(0, 1000, 1080, 920)
+      const rounded = (x,y,w,h,r) => { ctx.beginPath(); ctx.roundRect(x,y,w,h,r) }
+      const drawWrapped = (text, x, y, maxWidth, lineHeight, maxLines = 8) => {
+        const words = String(text || '').split(/\\s+/)
+        let line = ''
+        let lines = []
+        for (const word of words) {
+          const test = line ? line + ' ' + word : word
+          if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word }
+          else line = test
+        }
+        if (line) lines.push(line)
+        if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/[.,;:!?]?$/, '…') }
+        lines.forEach((value,index)=>ctx.fillText(value,x,y+index*lineHeight))
+        return y + lines.length * lineHeight
+      }
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '800 64px Manrope, Arial, sans-serif'
+      ctx.fillText('zuno', 92, 150)
+      ctx.fillStyle = '#d98ac3'
+      ctx.font = '700 22px Arial, sans-serif'
+      ctx.fillText('PREGUNTAS QUE CONECTAN', 94, 205)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '800 76px Manrope, Arial, sans-serif'
+      ctx.fillText('Me preguntaron…', 92, 475)
+      rounded(76, 545, 928, 480, 34)
+      ctx.fillStyle = '#211a2b'
+      ctx.fill()
+      ctx.strokeStyle = '#ffffff2b'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = '#f18ac2'
+      ctx.font = '700 24px Arial, sans-serif'
+      ctx.fillText('PREGUNTA ANÓNIMA', 124, 625)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '500 43px Manrope, Arial, sans-serif'
+      drawWrapped(item.body, 124, 710, 820, 66, 5)
+      ctx.fillStyle = '#d98ac3'
+      ctx.font = '700 24px Arial, sans-serif'
+      ctx.fillText('MI RESPUESTA', 94, 1150)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '600 44px Manrope, Arial, sans-serif'
+      drawWrapped(item.answer, 94, 1230, 880, 68, 7)
+      ctx.fillStyle = '#a99ead'
+      ctx.font = '500 22px Arial, sans-serif'
+      ctx.fillText('También podés recibir preguntas en ZUNO', 94, 1740)
+      const line = ctx.createLinearGradient(94, 0, 986, 0)
+      line.addColorStop(0, '#ed4f9d')
+      line.addColorStop(1, '#8d50ed')
+      ctx.fillStyle = line
+      rounded(94, 1780, 892, 8, 4)
+      ctx.fill()
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '800 30px Manrope, Arial, sans-serif'
+      ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 94, 1850)
+      const blob = await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('No se pudo generar la imagen.')),'image/png'))
+      const file = new File([blob], 'zuno-respuesta.png', { type: 'image/png' })
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
+      } else {
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = 'zuno-respuesta.png'
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        URL.revokeObjectURL(url)
+        setFeedback('Tarjeta creada. Ya podés subirla a tu historia de Instagram.')
+      }
+    } catch (shareError) {
+      if (shareError?.name !== 'AbortError') setError(shareError?.message || 'No se pudo crear la tarjeta.')
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function deleteQuestion(questionId) {
     if (!window.confirm('¿Eliminar esta pregunta? No se puede deshacer.')) return
     setBusy(questionId)
@@ -146,7 +248,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 {loading ? <div className="zuno-anon-empty">Cargando tu bandeja…</div> : questions.length ? questions.map(item=><article className="zuno-anon-question" key={item.id}>
                   <div className="zuno-anon-question-meta"><span>{item.is_anonymous?<><EyeOff size={14}/> Pregunta anónima</>:<><AtSign size={14}/> {item.sender?.display_name||item.sender?.username||'Miembro de ZUNO'}</>}</span><time>{new Date(item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
                   <p className="zuno-anon-question-body">{item.body}</p>
-                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><small>Podés preparar una tarjeta para compartirla en historias en la próxima etapa.</small></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
+                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Creando tarjeta…':'Crear tarjeta para historia'}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
                   <button type="button" className="zuno-anon-delete" onClick={()=>deleteQuestion(item.id)} disabled={busy===item.id} aria-label="Eliminar pregunta"><Trash2 size={15}/></button>
                 </article>) : <div className="zuno-anon-empty"><span className="zuno-anon-empty-icon"><MessageCircle size={27}/></span><h2>Tu bandeja está esperando.</h2><p>Compartí tu enlace para recibir las primeras preguntas.</p><button type="button" onClick={copyShareLink}><Copy size={16}/> Copiar mi enlace</button></div>}
               </div>}
