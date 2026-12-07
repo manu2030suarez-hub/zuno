@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, Instagram, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
 import { Capacitor } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
@@ -381,7 +381,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
           <>
             <section className="zuno-anon-share-card">
               <div><span className="zuno-anon-share-kicker"><Share2 size={14}/> TU ENLACE PERSONAL</span><h2>Que empiecen las preguntas.</h2><p>Compartí tu enlace en Instagram y recibí preguntas de la comunidad ZUNO.</p></div>
-              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" onClick={copyShareLink} disabled={!shareUrl}><Copy size={16}/> Copiar</button><button type="button" className="zuno-anon-instagram-button" onClick={shareQuestionLinkToInstagram} disabled={!shareUrl||busy==='instagram'}><Instagram size={16}/>{busy==='instagram'?'Preparando…':'Instagram'}</button></div>
+              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" onClick={copyShareLink} disabled={!shareUrl}><Copy size={16}/> Copiar</button><button type="button" className="zuno-anon-instagram-button" onClick={shareQuestionLinkToInstagram} disabled={!shareUrl||busy==='instagram'}><Share2 size={16}/>{busy==='instagram'?'Preparando…':'Instagram'}</button></div>
             </section>
             <div className="zuno-anon-tabs" role="tablist" aria-label="Preguntas"><button type="button" className={tab==='inbox'?'active':''} onClick={()=>setTab('inbox')}><Inbox size={16}/> Mi bandeja <span>{pendingCount}</span></button><button type="button" className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={16}/> Configuración</button></div>
             {tab==='settings' ? <section className="zuno-anon-card zuno-anon-settings-card"><div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><Settings size={21}/></span><div><h2>Recepción de preguntas</h2><p>Vos decidís cuándo querés recibir preguntas.</p></div></div><label className="zuno-anon-toggle"><span><strong>{enabled?'Recibiendo preguntas':'Preguntas pausadas'}</strong><small>{enabled?'Tu enlace está activo y otras personas pueden enviarte preguntas.':'Tu enlace no permitirá nuevos envíos.'}</small></span><input type="checkbox" checked={enabled} disabled={busy==='settings'} onChange={event=>toggleReceiving(event.target.checked)}/></label></section> :
