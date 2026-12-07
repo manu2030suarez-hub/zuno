@@ -1,0 +1,30 @@
+name: Deploy ZUNO Tigris connectivity test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy isolated Tigris test function
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Deploy test function only
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "Falta configurar SUPABASE_ACCESS_TOKEN en GitHub."
+            exit 1
+          fi
+          supabase functions deploy zuno-tigris-test --project-ref tlmrzzcbbogddqkjfjzc --yes
