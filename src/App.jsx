@@ -6160,7 +6160,9 @@ export default function App() {
     )
   }
 
-  if (session?.user && view === 'anonymous') return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousAskUsername} onBack={()=>setView('home')}/>\n\n  if (session?.user && view === 'account-settings') return (
+  if (session?.user && view === 'anonymous') return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousAskUsername} onBack={()=>setView('home')}/>
+
+  if (session?.user && view === 'account-settings') return (
     <main className="app-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Volver a ZUNO</button></div></header>
       <section className="account-layout"><div className="auth-card profile-card"><div className="card-icon"><Settings size={21}/></div><h2>Ajustes de cuenta</h2><p className="card-sub">Administrá tu nombre de usuario.</p>
