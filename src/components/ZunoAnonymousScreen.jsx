@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
-export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', onBack }) {
+export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, onBack }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
   const [question, setQuestion] = useState('')
@@ -365,8 +365,8 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
 
         {askUsername ? (
           <section className="zuno-anon-card zuno-anon-ask-card">
-            <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a @{targetUsername}</h2><p>Tu pregunta llegará a su bandeja de ZUNO.</p></div></div>
-            <form onSubmit={sendQuestion}>
+            <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a @{targetUsername}</h2><p>{targetIsBot ? "Este perfil es un bot de ZUNO y todavía no recibe preguntas por esta función." : "Tu pregunta llegará a su bandeja de ZUNO."}</p></div></div>
+            {!targetIsBot && <form onSubmit={sendQuestion}>
               <label htmlFor="zuno-anon-question">Tu pregunta</label>
               <textarea id="zuno-anon-question" rows={5} maxLength={500} value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Escribí lo que siempre quisiste preguntar…" required/>
               <div className="zuno-anon-char-count">{question.length}/500</div>
@@ -375,7 +375,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 <button type="button" className={!anonymous?'active':''} onClick={()=>setAnonymous(false)}><Eye size={17}/><span><strong>Con mi identidad</strong><small>Verá tu perfil de ZUNO</small></span>{!anonymous&&<Check size={17}/>}</button>
               </div>
               <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':'Enviar pregunta'}</button>
-            </form>
+            </form>}
           </section>
         ) : (
           <>

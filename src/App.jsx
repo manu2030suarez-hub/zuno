@@ -259,7 +259,8 @@ export default function App() {
   const [policyStatus, setPolicyStatus] = useState('loading')
   const [policyBusy, setPolicyBusy] = useState(false)
   const [policyError, setPolicyError] = useState('')
-  const [view, setView] = useState('profile')
+  const [view, setView] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ask') ? 'anonymous' : 'profile')
+  const [anonymousProfileTarget, setAnonymousProfileTarget] = useState(null)
   const [anonymousAskUsername] = useState(() => typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('ask') || '') : '')
   const [adminSection, setAdminSection] = useState('overview')
   const [adminAuthorized, setAdminAuthorized] = useState(false)
@@ -437,7 +438,7 @@ export default function App() {
     return () => { active = false; supabase.removeChannel(channel) }
   }, [session?.user?.id, view])
 
-  useEffect(() => { if (session?.user?.id && anonymousAskUsername) setView('anonymous') }, [session?.user?.id, anonymousAskUsername])
+  useEffect(() => { if (session?.user?.id && anonymousAskUsername) setView('anonymous') }, [session?.user?.id, profile?.id, anonymousAskUsername])
 
   const [selectedProfile, setSelectedProfile] = useState(null)
 
@@ -5449,6 +5450,7 @@ export default function App() {
               </div>
               <p>Se cuenta una visita por persona cada 24 horas.</p>
             </section>}
+            {selectedProfile.username && <section className="detail-section profile-anonymous-entry"><button type="button" className="profile-anonymous-entry-button" style={{width:"100%",display:"flex",alignItems:"center",gap:12,padding:"14px 16px",border:"1px solid #ffffff20",borderRadius:14,background:"linear-gradient(110deg,#321b3d,#211a2b)",color:"inherit",textAlign:"left",cursor:"pointer"}} onClick={()=>{setAnonymousProfileTarget(selectedProfile.isOwn?null:{username:selectedProfile.username,isBot:Boolean(selectedProfile.isBot)});setView('anonymous')}}><MessageCircle size={19}/><span><strong>Preguntas y respuestas</strong><small>{selectedProfile.isOwn?'Ver las preguntas que recibiste':'Preguntale a '+(selectedProfile.display_name || '@'+selectedProfile.username)}</small></span><ChevronRight size={18}/></button></section>}
             <section className="detail-section profile-stats-section"><h2>ESTADÍSTICAS</h2>
               <div className="profile-stat-row"><Ruler size={18}/><span>{selectedProfile.height_cm ? selectedProfile.height_cm+' cm' : 'Altura no especificada'}</span>{selectedProfile.weight_kg ? <><i/> <span>{selectedProfile.weight_kg+' kg'}</span></> : null}{selectedProfile.body_type ? <><i/> <span>{selectedProfile.body_type}</span></> : null}</div>
               {selectedProfile.gender && <div className="profile-stat-row"><Users size={18}/><span>{selectedProfile.gender}</span></div>}
@@ -6160,7 +6162,7 @@ export default function App() {
     )
   }
 
-  if (session?.user && view === 'anonymous') return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousAskUsername} onBack={()=>setView('home')}/>
+  if (session?.user && view === 'anonymous') return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousProfileTarget?.username || anonymousAskUsername} targetIsBot={Boolean(anonymousProfileTarget?.isBot)} onBack={()=>{setAnonymousProfileTarget(null);setView('home')}}/>
 
   if (session?.user && view === 'account-settings') return (
     <main className="app-shell">{callOverlay}
