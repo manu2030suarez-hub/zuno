@@ -11,6 +11,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [anonymous, setAnonymous] = useState(true)
   const [answerDrafts, setAnswerDrafts] = useState({})
   const [questions, setQuestions] = useState([])
+  const [publicAnswers, setPublicAnswers] = useState([])
   const [enabled, setEnabled] = useState(true)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -31,6 +32,17 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   }, [supabase, session?.user?.id])
 
   useEffect(() => { loadInbox() }, [loadInbox])
+
+  useEffect(() => {
+    let active = true
+    if (!askUsername) return () => { active = false }
+    supabase.rpc('zuno_get_public_answers', { p_username: askUsername.replace(/^@/, '') }).then(({ data, error: publicError }) => {
+      if (!active) return
+      if (publicError) setError(publicError.message)
+      else setPublicAnswers(Array.isArray(data?.answers) ? data.answers : [])
+    })
+    return () => { active = false }
+  }, [supabase, askUsername])
 
   const pendingCount = useMemo(() => questions.filter(item => item.status === 'pending').length, [questions])
   const shareUrl = useMemo(() => {
@@ -244,6 +256,16 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.fillStyle = purple
       ctx.fillRect(0, 1000, 1080, 920)
       const rounded = (x,y,w,h,r) => { ctx.beginPath(); ctx.roundRect(x,y,w,h,r) }
+      let senderAvatar = null
+      if (!item.is_anonymous && item.sender?.avatar_url) {
+        senderAvatar = await new Promise(resolve => {
+          const avatar = new Image()
+          avatar.crossOrigin = 'anonymous'
+          avatar.onload = () => resolve(avatar)
+          avatar.onerror = () => resolve(null)
+          avatar.src = item.sender.avatar_url
+        })
+      }
       const drawWrapped = (text, x, y, maxWidth, lineHeight, maxLines = 8) => {
         const words = String(text || '').split(/\s+/)
         let line = ''
@@ -277,9 +299,29 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.fillStyle = '#f18ac2'
       ctx.font = '700 24px Arial, sans-serif'
       ctx.fillText(item.is_anonymous ? 'PREGUNTA ANÓNIMA' : 'PREGUNTA DE LA COMUNIDAD', 124, 625)
+      let questionStartY = 710
+      if (!item.is_anonymous && item.sender) {
+        if (senderAvatar) {
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(151, 682, 24, 0, Math.PI * 2)
+          ctx.clip()
+          ctx.drawImage(senderAvatar, 127, 658, 48, 48)
+          ctx.restore()
+        } else {
+          ctx.beginPath()
+          ctx.arc(151, 682, 24, 0, Math.PI * 2)
+          ctx.fillStyle = '#8d50ed'
+          ctx.fill()
+        }
+        ctx.fillStyle = '#ffffff'
+        ctx.font = '700 28px Manrope, Arial, sans-serif'
+        ctx.fillText('@' + (item.sender.username || 'miembro'), 192, 692)
+        questionStartY = 770
+      }
       ctx.fillStyle = '#ffffff'
       ctx.font = '500 43px Manrope, Arial, sans-serif'
-      drawWrapped(item.body, 124, 710, 820, 66, 5)
+      drawWrapped(item.body, 124, questionStartY, 820, 66, 5)
       ctx.fillStyle = '#d98ac3'
       ctx.font = '700 24px Arial, sans-serif'
       ctx.fillText('MI RESPUESTA', 94, 1150)
@@ -330,6 +372,21 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     }
   }
 
+  async function setQuestionPublic(questionId, nextValue) {
+    setBusy('public-' + questionId)
+    setError('')
+    const { error: visibilityError } = await supabase.rpc('zuno_set_question_public', {
+      p_question_id: questionId,
+      p_is_public: nextValue
+    })
+    if (visibilityError) setError(visibilityError.message)
+    else {
+      setQuestions(current => current.map(item => item.id === questionId ? { ...item, is_public: nextValue } : item))
+      setFeedback(nextValue ? 'La respuesta ahora aparece en tu perfil público.' : 'La respuesta quedó privada.')
+    }
+    setBusy('')
+  }
+
   async function deleteQuestion(questionId) {
     if (!window.confirm('¿Eliminar esta pregunta? No se puede deshacer.')) return
     setBusy(questionId)
@@ -376,6 +433,14 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
               </div>
               <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':'Enviar pregunta'}</button>
             </form>}
+            <section className="zuno-anon-public-answers">
+              <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntas y respuestas públicas</h2><p>Respuestas que @{targetUsername} decidió compartir en su perfil.</p></div></div>
+              {publicAnswers.length ? publicAnswers.map(item => <article className="zuno-anon-question" key={item.id}>
+                <div className="zuno-anon-question-meta"><span>{item.is_anonymous ? 'Pregunta anónima' : '@' + (item.sender?.username || 'miembro')}</span><time>{new Date(item.answered_at || item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
+                <p className="zuno-anon-question-body">{item.body}</p>
+                <div className="zuno-anon-answer"><span>Respuesta de @{targetUsername}</span><p>{item.answer}</p></div>
+              </article>) : <div className="zuno-anon-empty">Todavía no hay respuestas públicas.</div>}
+            </section>
           </section>
         ) : (
           <>
@@ -389,7 +454,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 {loading ? <div className="zuno-anon-empty">Cargando tu bandeja…</div> : questions.length ? questions.map(item=><article className="zuno-anon-question" key={item.id}>
                   <div className="zuno-anon-question-meta"><span>{item.is_anonymous?<><EyeOff size={14}/> Pregunta anónima</>:<><AtSign size={14}/> {item.sender?.display_name||item.sender?.username||'Miembro de ZUNO'}</>}</span><time>{new Date(item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
                   <p className="zuno-anon-question-body">{item.body}</p>
-                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Creando tarjeta…':'Crear tarjeta para historia'}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
+                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><label className="zuno-anon-public-toggle"><input type="checkbox" checked={item.is_public === true} disabled={busy==='public-'+item.id} onChange={event=>setQuestionPublic(item.id,event.target.checked)}/><span>Mostrar esta respuesta en mi perfil público</span></label><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Creando tarjeta…':'Crear tarjeta para historia'}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
                   <button type="button" className="zuno-anon-delete" onClick={()=>deleteQuestion(item.id)} disabled={busy===item.id} aria-label="Eliminar pregunta"><Trash2 size={15}/></button>
                 </article>) : <div className="zuno-anon-empty"><span className="zuno-anon-empty-icon"><MessageCircle size={27}/></span><h2>Tu bandeja está esperando.</h2><p>Compartí tu enlace para recibir las primeras preguntas.</p><button type="button" onClick={copyShareLink}><Copy size={16}/> Copiar mi enlace</button></div>}
               </div>}
