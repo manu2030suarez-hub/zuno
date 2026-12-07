@@ -32,9 +32,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const pendingCount = useMemo(() => questions.filter(item => item.status === 'pending').length, [questions])
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
-    const url = new URL(window.location.href)
-    url.search = ''
-    url.hash = ''
+    const url = new URL('https://manu2030suarez-hub.github.io/zuno/')
     url.searchParams.set('ask', profile.username)
     return url.toString()
   }, [profile?.username])
@@ -169,9 +167,16 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 94, 1850)
       const blob = await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('No se pudo generar la imagen.')),'image/png'))
       const file = new File([blob], 'zuno-respuesta.png', { type: 'image/png' })
+      let shared = false
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
-      } else {
+        try {
+          await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
+          shared = true
+        } catch (shareError) {
+          if (shareError?.name === 'AbortError') return
+        }
+      }
+      if (!shared) {
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
