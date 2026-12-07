@@ -10,6 +10,7 @@ on:
       - feature/lives-start-button-spacing
       - feature/lives-livekit-token
       - feature/livekit-host-broadcast
+      - feature/zuno-instagram-story-share
     paths:
       - 'package.json'
       - 'src/**'
