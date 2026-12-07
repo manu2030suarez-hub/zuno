@@ -1032,7 +1032,7 @@ button{touch-action:manipulation}
 .home-shortcuts{flex-wrap:wrap}
 .detail-gallery{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 .detail-gallery img{max-width:100%;height:auto;object-fit:cover}
-.zuno-bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(620px,calc(100vw - 16px));max-width:calc(100vw - 16px);box-sizing:border-box;grid-template-columns:repeat(5,minmax(0,1fr));padding-left:5px;padding-right:5px}
+.zuno-bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(620px,calc(100vw - 16px));max-width:calc(100vw - 16px);box-sizing:border-box;grid-template-columns:repeat(6,minmax(0,1fr));padding-left:5px;padding-right:5px}
 .zuno-bottom-nav button,.zuno-bottom-nav .zuno-profile-nav-wrap{min-width:0;width:100%;flex:initial}
 .zuno-bottom-nav button{padding-left:1px;padding-right:1px}
 .zuno-bottom-nav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
