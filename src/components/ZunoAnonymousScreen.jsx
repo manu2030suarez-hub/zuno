@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
-export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, onBack }) {
+export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, onBack, onOpenProfile }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
   const [question, setQuestion] = useState('')
@@ -26,7 +26,26 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       supabase.from('profiles').select('anonymous_questions_enabled').eq('id', session.user.id).maybeSingle()
     ])
     if (inboxError) setError(inboxError.message)
-    else setQuestions(Array.isArray(data) ? data : [])
+    else {
+      const rows = Array.isArray(data) ? data : []
+      const senderIds = [...new Set(rows.filter(item => !item.is_anonymous && item.sender?.id).map(item => item.sender.id))]
+      let photosBySender = {}
+      if (senderIds.length) {
+        const { data: photoRows, error: photoError } = await supabase.from('profile_photos').select('user_id,storage_path,sort_order').in('user_id', senderIds).order('sort_order')
+        if (!photoError) {
+          const firstPhoto = {}
+          for (const photo of photoRows || []) if (!firstPhoto[photo.user_id]) firstPhoto[photo.user_id] = photo
+          photosBySender = Object.fromEntries(await Promise.all(Object.entries(firstPhoto).map(async ([userId, photo]) => {
+            const { data: signed, error: signedError } = await supabase.storage.from('zuno-profile-photos').createSignedUrl(photo.storage_path, 3600)
+            return [userId, signedError ? '' : (signed?.signedUrl || '')]
+          })))
+        }
+      }
+      setQuestions(rows.map(item => item.is_anonymous || !item.sender ? item : ({
+        ...item,
+        sender: { ...item.sender, avatar_url: photosBySender[item.sender.id] || item.sender.avatar_url || '' }
+      })))
+    }
     if (!profileError && profileData) setEnabled(profileData.anonymous_questions_enabled !== false)
     setLoading(false)
   }, [supabase, session?.user?.id])
@@ -45,6 +64,9 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   }, [supabase, askUsername])
 
   const pendingCount = useMemo(() => questions.filter(item => item.status === 'pending').length, [questions])
+  const linkedUsername = (username, label) => username
+    ? <button type="button" className="zuno-anon-profile-link" onClick={() => onOpenProfile?.(username)}>@{label || username}</button>
+    : <span>{label || 'miembro'}</span>
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
     const url = new URL('https://manu2030suarez-hub.github.io/zuno/')
@@ -422,7 +444,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
 
         {askUsername ? (
           <section className="zuno-anon-card zuno-anon-ask-card">
-            <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a @{targetUsername}</h2><p>{targetIsBot ? "Este perfil es un bot de ZUNO y todavía no recibe preguntas por esta función." : "Tu pregunta llegará a su bandeja de ZUNO."}</p></div></div>
+            <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a {linkedUsername(targetUsername)}</h2><p>{targetIsBot ? "Este perfil es un bot de ZUNO y todavía no recibe preguntas por esta función." : "Tu pregunta llegará a su bandeja de ZUNO."}</p></div></div>
             {!targetIsBot && <form onSubmit={sendQuestion}>
               <label htmlFor="zuno-anon-question">Tu pregunta</label>
               <textarea id="zuno-anon-question" rows={5} maxLength={500} value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Escribí lo que siempre quisiste preguntar…" required/>
@@ -434,11 +456,11 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
               <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':'Enviar pregunta'}</button>
             </form>}
             <section className="zuno-anon-public-answers">
-              <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntas y respuestas públicas</h2><p>Respuestas que @{targetUsername} decidió compartir en su perfil.</p></div></div>
+              <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntas y respuestas públicas</h2><p>Respuestas que {linkedUsername(targetUsername)} decidió compartir en su perfil.</p></div></div>
               {publicAnswers.length ? publicAnswers.map(item => <article className="zuno-anon-question" key={item.id}>
-                <div className="zuno-anon-question-meta"><span>{item.is_anonymous ? 'Pregunta anónima' : '@' + (item.sender?.username || 'miembro')}</span><time>{new Date(item.answered_at || item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
+                <div className="zuno-anon-question-meta"><span>{item.is_anonymous ? 'Pregunta anónima' : linkedUsername(item.sender?.username)}</span><time>{new Date(item.answered_at || item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
                 <p className="zuno-anon-question-body">{item.body}</p>
-                <div className="zuno-anon-answer"><span>Respuesta de @{targetUsername}</span><p>{item.answer}</p></div>
+                <div className="zuno-anon-answer"><span>Respuesta de {linkedUsername(targetUsername)}</span><p>{item.answer}</p></div>
               </article>) : <div className="zuno-anon-empty">Todavía no hay respuestas públicas.</div>}
             </section>
           </section>
@@ -452,7 +474,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
             {tab==='settings' ? <section className="zuno-anon-card zuno-anon-settings-card"><div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><Settings size={21}/></span><div><h2>Recepción de preguntas</h2><p>Vos decidís cuándo querés recibir preguntas.</p></div></div><label className="zuno-anon-toggle"><span><strong>{enabled?'Recibiendo preguntas':'Preguntas pausadas'}</strong><small>{enabled?'Tu enlace está activo y otras personas pueden enviarte preguntas.':'Tu enlace no permitirá nuevos envíos.'}</small></span><input type="checkbox" checked={enabled} disabled={busy==='settings'} onChange={event=>toggleReceiving(event.target.checked)}/></label></section> :
               <div className="zuno-anon-inbox">
                 {loading ? <div className="zuno-anon-empty">Cargando tu bandeja…</div> : questions.length ? questions.map(item=><article className="zuno-anon-question" key={item.id}>
-                  <div className="zuno-anon-question-meta"><span>{item.is_anonymous?<><EyeOff size={14}/> Pregunta anónima</>:<><AtSign size={14}/> {item.sender?.display_name||item.sender?.username||'Miembro de ZUNO'}</>}</span><time>{new Date(item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
+                  <div className="zuno-anon-question-meta"><span>{item.is_anonymous?<><EyeOff size={14}/> Pregunta anónima</>:<><AtSign size={14}/> {linkedUsername(item.sender?.username, item.sender?.username || item.sender?.display_name || 'miembro')}</>}</span><time>{new Date(item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
                   <p className="zuno-anon-question-body">{item.body}</p>
                   {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><label className="zuno-anon-public-toggle"><input type="checkbox" checked={item.is_public === true} disabled={busy==='public-'+item.id} onChange={event=>setQuestionPublic(item.id,event.target.checked)}/><span>Mostrar esta respuesta en mi perfil público</span></label><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Creando tarjeta…':'Crear tarjeta para historia'}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
                   <button type="button" className="zuno-anon-delete" onClick={()=>deleteQuestion(item.id)} disabled={busy===item.id} aria-label="Eliminar pregunta"><Trash2 size={15}/></button>
