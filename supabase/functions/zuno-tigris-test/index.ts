@@ -19,7 +19,7 @@ function jsonResponse(status: number, body: Record<string, unknown>) {
 
 // A tiny, transparent 1x1 PNG used only for this connectivity check.
 const TEST_PNG_BASE64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWioAAAAASUVORK5CYII=";
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") {
