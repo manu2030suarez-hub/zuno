@@ -3422,3 +3422,6 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 .zuno-anon-error{border:1px solid #d55a692e;background:#9e3e4a22;color:#ff9eaa;overflow-wrap:anywhere}
 .zuno-anon-footnote{text-align:center;color:#817989;font-size:10px;line-height:1.6;max-width:600px;margin:22px auto 0}
 @media(max-width:600px){.zuno-anon-page{padding:30px 0 50px}.zuno-anon-hero{margin-bottom:24px}.zuno-anon-hero h1{font-size:47px;letter-spacing:-2.5px}.zuno-anon-hero>p{font-size:12px;padding:0 8px}.zuno-anon-card,.zuno-anon-share-card{padding:18px;border-radius:17px}.zuno-anon-privacy-choice{grid-template-columns:1fr}.zuno-anon-share-link{align-items:stretch;flex-direction:column}.zuno-anon-share-link button{width:100%}.zuno-anon-tabs button{padding:11px 9px;font-size:11px}.zuno-anon-question{padding:15px 43px 15px 14px}.zuno-anon-question-body{font-size:14px}.zuno-anon-top-label{font-size:8px}.zuno-anon-topbar>.logout-btn{padding:8px;font-size:10px}.zuno-anon-topbar .brand{font-size:22px}}
+
+.zuno-anon-story-button{display:inline-flex;align-items:center;justify-content:center;margin-top:8px;border:1px solid #c46aa955;border-radius:9px;background:#bd68a91a;color:#f3b5d9;padding:9px 13px;font:700 11px 'DM Sans';cursor:pointer}
+.zuno-anon-story-button:disabled{opacity:.55;cursor:wait}
