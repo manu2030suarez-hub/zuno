@@ -145,7 +145,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.stroke()
       ctx.fillStyle = '#f18ac2'
       ctx.font = '700 24px Arial, sans-serif'
-      ctx.fillText('PREGUNTA ANÓNIMA', 124, 625)
+      ctx.fillText(item.is_anonymous ? 'PREGUNTA ANÓNIMA' : 'PREGUNTA DE LA COMUNIDAD', 124, 625)
       ctx.fillStyle = '#ffffff'
       ctx.font = '500 43px Manrope, Arial, sans-serif'
       drawWrapped(item.body, 124, 710, 820, 66, 5)
@@ -157,7 +157,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       drawWrapped(item.answer, 94, 1230, 880, 68, 7)
       ctx.fillStyle = '#a99ead'
       ctx.font = '500 22px Arial, sans-serif'
-      ctx.fillText('También podés recibir preguntas en ZUNO', 94, 1740)
+      ctx.fillText('Respuesta de @' + (profile?.username || 'zuno'), 94, 1740)
       const line = ctx.createLinearGradient(94, 0, 986, 0)
       line.addColorStop(0, '#ed4f9d')
       line.addColorStop(1, '#8d50ed')
