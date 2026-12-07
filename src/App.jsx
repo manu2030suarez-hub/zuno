@@ -5025,6 +5025,11 @@ export default function App() {
       if (!touch) return
       const dx = touch.clientX - start.x, dy = touch.clientY - start.y
       if (Math.abs(dx) < 76 || Math.abs(dx) < Math.abs(dy) * 1.25) return
+      if (view === 'home' && start.x <= 36 && dx >= 88) {
+        setStoryOpenCameraOnStart(true)
+        setStoryComposerOpen(true)
+        return
+      }
       const next = tabs[tabs.indexOf(view) + (dx < 0 ? 1 : -1)]
       if (next) setView(next)
     }
