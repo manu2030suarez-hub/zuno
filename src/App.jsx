@@ -12,6 +12,7 @@ import StoryComposer from './components/StoryComposer'
 import ReelsScreen from './components/ReelsScreen'
 import LiveViewerOverlay from './components/LiveViewerOverlay'
 import Cam4LivePreview from './components/Cam4LivePreview'
+import ZunoAnonymousScreen from './components/ZunoAnonymousScreen'
 
 
 const chatMediaObjectUrls = new Map()
@@ -259,6 +260,7 @@ export default function App() {
   const [policyBusy, setPolicyBusy] = useState(false)
   const [policyError, setPolicyError] = useState('')
   const [view, setView] = useState('profile')
+  const [anonymousAskUsername] = useState(() => typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('ask') || '') : '')
   const [adminSection, setAdminSection] = useState('overview')
   const [adminAuthorized, setAdminAuthorized] = useState(false)
   const [adminPinVerified, setAdminPinVerified] = useState(false)
@@ -434,6 +436,8 @@ export default function App() {
       .subscribe()
     return () => { active = false; supabase.removeChannel(channel) }
   }, [session?.user?.id, view])
+
+  useEffect(() => { if (session?.user?.id && anonymousAskUsername) setView('anonymous') }, [session?.user?.id, anonymousAskUsername])
 
   const [selectedProfile, setSelectedProfile] = useState(null)
 
@@ -6156,7 +6160,7 @@ export default function App() {
     )
   }
 
-  if (session?.user && view === 'account-settings') return (
+  if (session?.user && view === 'anonymous') return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousAskUsername} onBack={()=>setView('home')}/>\n\n  if (session?.user && view === 'account-settings') return (
     <main className="app-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Volver a ZUNO</button></div></header>
       <section className="account-layout"><div className="auth-card profile-card"><div className="card-icon"><Settings size={21}/></div><h2>Ajustes de cuenta</h2><p className="card-sub">Administrá tu nombre de usuario.</p>
@@ -6177,6 +6181,7 @@ export default function App() {
 <button type="button" className="discovery-top-notifications discovery-top-profile" onClick={()=>setShowProfileMenu(value=>!value)} aria-label="Abrir opciones de cuenta" aria-expanded={showProfileMenu}><UserRound size={18}/></button>
 {showProfileMenu && <div className="discovery-profile-menu" style={{position:'absolute',right:0,top:'calc(100% + 9px)',zIndex:120,display:'flex',flexDirection:'column',gap:5,minWidth:174,padding:8,border:'1px solid #ffffff24',borderRadius:13,background:'#17131f',boxShadow:'0 12px 32px #0009'}}>
 <button type="button" className="logout-btn" style={{justifyContent:'flex-start',width:'100%'}} onClick={()=>{setShowProfileMenu(false);setView('profile')}}><Pencil size={15}/> Editar perfil</button>
+<button type="button" className="logout-btn" style={{justifyContent:'flex-start',width:'100%'}} onClick={()=>{setShowProfileMenu(false);setView('anonymous')}}><MessageCircle size={15}/> Preguntas anónimas</button>
 {adminAuthorized && <button type="button" className="logout-btn" style={{justifyContent:'flex-start',width:'100%'}} onClick={()=>{setShowProfileMenu(false);setView('admin')}}><ShieldCheck size={15}/> Administración</button>}
 <button type="button" className="logout-btn" style={{justifyContent:'flex-start',width:'100%'}} onClick={()=>{setShowProfileMenu(false);logout()}}><LogOut size={15}/> Cerrar sesión</button>
 </div>}
