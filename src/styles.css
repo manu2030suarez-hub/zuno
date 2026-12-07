@@ -3350,3 +3350,78 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 
 
 .zuno-update-required{min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at top,#281044 0%,#080315 58%);color:#fff}.zuno-update-card{width:min(100%,440px);padding:32px 26px;border:1px solid rgba(255,255,255,.14);border-radius:28px;background:rgba(20,12,36,.96);box-shadow:0 24px 80px rgba(0,0,0,.42);text-align:center}.zuno-update-mark{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 20px;border-radius:20px;background:linear-gradient(135deg,#a855f7,#ec4899);font-size:34px;font-weight:900}.zuno-update-card h1{margin:12px 0;font-size:28px}.zuno-update-card p{color:#c9bfd8;line-height:1.55}.zuno-update-version{display:inline-flex;margin:10px 0;padding:8px 14px;border-radius:999px;background:rgba(168,85,247,.18);color:#e9d5ff;font-weight:700}.zuno-update-notes{font-size:14px}.zuno-update-card .submit-btn{width:100%;margin:20px 0 14px}.zuno-update-card small{display:block;color:#9c91aa;font-size:11px}
+
+/* ZUNO Anónimo — visual identity shared with the main platform */
+.zuno-anon-shell{min-height:100vh;background:radial-gradient(ellipse at 18% 8%,#392044 0,transparent 36%),#0c0b10}
+.zuno-anon-topbar{gap:16px}
+.zuno-anon-topbar>.logout-btn{flex:0 0 auto}
+.zuno-anon-top-label{font-size:9px;letter-spacing:2px;color:#bba9c4}
+.zuno-anon-page{max-width:820px;margin:0 auto;padding:42px 0 70px}
+.zuno-anon-hero{text-align:center;margin:0 auto 32px}
+.zuno-anon-hero .eyebrow{justify-content:center}
+.zuno-anon-hero h1{font:800 clamp(42px,7vw,66px)/1.05 Manrope,sans-serif;letter-spacing:-3.5px;margin:17px 0 12px}
+.zuno-anon-hero h1 span{background:linear-gradient(90deg,#f078b8,#a77af5);-webkit-background-clip:text;background-clip:text;color:transparent}
+.zuno-anon-hero>p{max-width:520px;margin:0 auto;color:#aaa2b2;font-size:14px;line-height:1.7}
+.zuno-anon-card,.zuno-anon-share-card{border:1px solid #ffffff17;border-radius:20px;background:linear-gradient(145deg,#1c1922,#15131a);padding:24px;box-shadow:0 16px 50px #0003}
+.zuno-anon-card-heading{display:flex;align-items:center;gap:13px;margin-bottom:22px}
+.zuno-anon-icon{width:45px;height:45px;display:grid;place-items:center;flex:0 0 45px;border-radius:14px;color:#f18ac2;background:#ed5da51b}
+.zuno-anon-card-heading h2,.zuno-anon-share-card h2{font:700 19px Manrope,sans-serif;color:#fff;margin:0 0 5px}
+.zuno-anon-card-heading p,.zuno-anon-share-card p{font-size:12px;color:#aaa2b2;line-height:1.6;margin:0}
+.zuno-anon-card form>label{display:block;color:#e4dce9;font-size:12px;font-weight:700;margin:0 0 9px}
+.zuno-anon-card textarea,.zuno-anon-answer-form textarea{width:100%;resize:vertical;min-height:118px;border:1px solid #ffffff20;border-radius:12px;background:#100f14;color:#fff;padding:13px;font:14px/1.6 'DM Sans',sans-serif;outline:none}
+.zuno-anon-card textarea:focus,.zuno-anon-answer-form textarea:focus{border-color:#c46aa9;box-shadow:0 0 0 3px #c46aa91c}
+.zuno-anon-card textarea::placeholder,.zuno-anon-answer-form textarea::placeholder{color:#716a77}
+.zuno-anon-char-count{text-align:right;color:#817989;font-size:10px;margin:5px 0 13px}
+.zuno-anon-privacy-choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:17px 0}
+.zuno-anon-privacy-choice button{display:flex;align-items:center;gap:10px;min-width:0;text-align:left;border:1px solid #ffffff18;border-radius:12px;background:#100f14;color:#aaa2b2;padding:12px;cursor:pointer}
+.zuno-anon-privacy-choice button.active{border-color:#bd68a9;background:#bd68a914;color:#f2c1df}
+.zuno-anon-privacy-choice button>span{display:flex;flex:1;flex-direction:column;gap:3px}
+.zuno-anon-privacy-choice strong{font-size:12px;color:#fff}
+.zuno-anon-privacy-choice small{font-size:10px;color:#9c93a3}
+.zuno-anon-primary,.zuno-anon-share-link button,.zuno-anon-empty button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;background:linear-gradient(100deg,#df579f,#9258dc);color:white;font:700 13px 'DM Sans';padding:12px 17px;cursor:pointer}
+.zuno-anon-primary{width:100%;min-height:48px;margin-top:5px}
+.zuno-anon-primary:disabled,.zuno-anon-share-link button:disabled{opacity:.55;cursor:not-allowed}
+.zuno-anon-share-card{display:flex;flex-direction:column;gap:18px;margin-bottom:22px;background:radial-gradient(circle at 100% 0%,#8d50ed26,transparent 40%),linear-gradient(145deg,#211a2b,#15131a)}
+.zuno-anon-share-kicker{display:flex;align-items:center;gap:7px;color:#e4a6d0;font-size:10px;font-weight:700;letter-spacing:1.5px;margin-bottom:10px}
+.zuno-anon-share-link{display:flex;align-items:center;gap:10px;padding:8px 9px 8px 13px;border:1px solid #ffffff1b;border-radius:12px;background:#100f14}
+.zuno-anon-share-link>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aaa2b2;font-size:11px}
+.zuno-anon-share-link button{flex:0 0 auto;padding:10px 12px;font-size:11px}
+.zuno-anon-tabs{display:flex;gap:9px;border-bottom:1px solid #ffffff18;margin-bottom:17px}
+.zuno-anon-tabs button{display:flex;align-items:center;gap:8px;border:0;border-bottom:2px solid transparent;background:transparent;color:#928a9a;padding:12px 14px;font:600 12px 'DM Sans';cursor:pointer}
+.zuno-anon-tabs button.active{border-bottom-color:#d66eae;color:#fff}
+.zuno-anon-tabs button span{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#ed5da51b;color:#f2a6d1;font-size:10px}
+.zuno-anon-inbox{display:grid;gap:13px}
+.zuno-anon-question{position:relative;border:1px solid #ffffff17;border-radius:16px;background:linear-gradient(145deg,#1c1922,#15131a);padding:18px 48px 18px 18px}
+.zuno-anon-question-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#d99ac7;font-size:10px}
+.zuno-anon-question-meta>span{display:flex;align-items:center;gap:6px}
+.zuno-anon-question-meta time{color:#817989}
+.zuno-anon-question-body{font:600 16px/1.55 Manrope,sans-serif;color:#fff;white-space:pre-wrap;overflow-wrap:anywhere;margin:15px 0}
+.zuno-anon-answer{border-left:2px solid #a77af5;padding:9px 0 9px 13px;margin-top:13px}
+.zuno-anon-answer>span{color:#c49ae8;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.zuno-anon-answer p{font-size:13px;line-height:1.65;color:#e5dce9;white-space:pre-wrap;margin:7px 0}
+.zuno-anon-answer small{font-size:10px;color:#817989}
+.zuno-anon-answer-form{display:grid;gap:9px}
+.zuno-anon-answer-form textarea{min-height:76px;font-size:13px}
+.zuno-anon-answer-form button{justify-self:end;border:1px solid #ffffff20;border-radius:9px;background:#302337;color:#fff;padding:9px 14px;font:600 11px 'DM Sans';cursor:pointer}
+.zuno-anon-answer-form button:disabled{opacity:.5;cursor:not-allowed}
+.zuno-anon-delete{position:absolute;right:13px;top:48px;display:grid;place-items:center;width:30px;height:30px;border:1px solid #ffffff16;border-radius:9px;background:#100f14;color:#a99ead;cursor:pointer}
+.zuno-anon-delete:hover{color:#ff9eaa;border-color:#d55a694d}
+.zuno-anon-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px dashed #ffffff24;border-radius:16px;padding:28px;color:#aaa2b2}
+.zuno-anon-empty-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:17px;background:#ed5da51b;color:#f18ac2}
+.zuno-anon-empty h2{font:700 18px Manrope;color:#fff;margin:15px 0 6px}
+.zuno-anon-empty p{font-size:12px;line-height:1.6;margin:0 0 15px}
+.zuno-anon-empty button{font-size:11px}
+.zuno-anon-settings-card{margin-top:10px}
+.zuno-anon-toggle{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:15px;border:1px solid #ffffff18;border-radius:12px;background:#100f14}
+.zuno-anon-toggle>span{display:flex;flex-direction:column;gap:5px}
+.zuno-anon-toggle strong{font-size:13px;color:#fff}
+.zuno-anon-toggle small{font-size:11px;line-height:1.5;color:#9c93a3}
+.zuno-anon-toggle input{width:19px;height:19px;accent-color:#d65da7}
+.zuno-anon-feedback,.zuno-anon-error{border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.5}
+.zuno-anon-feedback{border:1px solid #4ab78035;background:#348b6322;color:#9be0bb}
+.zuno-anon-error{border:1px solid #d55a692e;background:#9e3e4a22;color:#ff9eaa;overflow-wrap:anywhere}
+.zuno-anon-footnote{text-align:center;color:#817989;font-size:10px;line-height:1.6;max-width:600px;margin:22px auto 0}
+@media(max-width:600px){.zuno-anon-page{padding:30px 0 50px}.zuno-anon-hero{margin-bottom:24px}.zuno-anon-hero h1{font-size:47px;letter-spacing:-2.5px}.zuno-anon-hero>p{font-size:12px;padding:0 8px}.zuno-anon-card,.zuno-anon-share-card{padding:18px;border-radius:17px}.zuno-anon-privacy-choice{grid-template-columns:1fr}.zuno-anon-share-link{align-items:stretch;flex-direction:column}.zuno-anon-share-link button{width:100%}.zuno-anon-tabs button{padding:11px 9px;font-size:11px}.zuno-anon-question{padding:15px 43px 15px 14px}.zuno-anon-question-body{font-size:14px}.zuno-anon-top-label{font-size:8px}.zuno-anon-topbar>.logout-btn{padding:8px;font-size:10px}.zuno-anon-topbar .brand{font-size:22px}}
+
+.zuno-anon-story-button{display:inline-flex;align-items:center;justify-content:center;margin-top:8px;border:1px solid #c46aa955;border-radius:9px;background:#bd68a91a;color:#f3b5d9;padding:9px 13px;font:700 11px 'DM Sans';cursor:pointer}
+.zuno-anon-story-button:disabled{opacity:.55;cursor:wait}
