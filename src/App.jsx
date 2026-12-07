@@ -1944,7 +1944,7 @@ export default function App() {
           if (!privateResult.error) setBirthDate(privateResult.data?.birth_date || '')
           if (!photoResult.error) { const signed = await Promise.all((photoResult.data || []).map(async p => ({...p,url:await getCachedProfilePhotoUrl(p.storage_path,session.user.id)}))); const publicPhotos=signed.filter(p=>p.url); setPhotos(publicPhotos); setProfile(current => ({ ...(current || data), photos: publicPhotos })) }
           // A saved profile must never send the user through first-time setup again.
-          setView('home')
+          setView(anonymousAskUsername ? 'anonymous' : 'home')
         } else {
           setProfile({})
           setLocationTermsAccepted(Boolean(session.user.user_metadata?.location_terms_accepted))
