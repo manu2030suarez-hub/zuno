@@ -155,16 +155,19 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       drawWrapped(item.answer, 94, 1230, 880, 68, 7)
       ctx.fillStyle = '#a99ead'
       ctx.font = '500 22px Arial, sans-serif'
-      ctx.fillText('Respuesta de @' + (profile?.username || 'zuno'), 94, 1740)
+      ctx.fillText('Respuesta de @' + (profile?.username || 'zuno'), 94, 1715)
+      ctx.fillStyle = '#f1b0d7'
+      ctx.font = '700 25px Manrope, Arial, sans-serif'
+      ctx.fillText('Hacé tu pregunta en ZUNO · link en mi bio', 94, 1770)
       const line = ctx.createLinearGradient(94, 0, 986, 0)
       line.addColorStop(0, '#ed4f9d')
       line.addColorStop(1, '#8d50ed')
       ctx.fillStyle = line
-      rounded(94, 1780, 892, 8, 4)
+      rounded(94, 1800, 892, 8, 4)
       ctx.fill()
       ctx.fillStyle = '#ffffff'
-      ctx.font = '800 30px Manrope, Arial, sans-serif'
-      ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 94, 1850)
+      ctx.font = '800 27px Manrope, Arial, sans-serif'
+      ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 94, 1860)
       const blob = await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('No se pudo generar la imagen.')),'image/png'))
       const file = new File([blob], 'zuno-respuesta.png', { type: 'image/png' })
       let shared = false
