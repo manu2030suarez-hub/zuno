@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
-export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, onBack, onOpenProfile }) {
+export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, onBack, onOpenProfile, bottomNav = null }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
   const [question, setQuestion] = useState('')
@@ -486,6 +486,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
         {error&&<p className="zuno-anon-error" role="alert">{error}</p>}
         <p className="zuno-anon-footnote">Las preguntas anónimas ocultan la identidad al destinatario. ZUNO conserva controles internos para prevenir spam y abusos.</p>
       </section>
+      {bottomNav}
     </main>
   )
 }
