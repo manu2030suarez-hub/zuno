@@ -3,3 +3,4 @@ dist
 .env
 .env.*
 !.env.example
+# Actualizacion para activar nuevo despliegue en Cloudflare
