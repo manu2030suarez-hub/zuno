@@ -4821,7 +4821,7 @@ export default function App() {
     const identifier = email.trim()
     if (!identifier) { setError('Ingresá primero el correo electrónico de tu cuenta.'); return }
     setBusy(true)
-    const redirectTo = import.meta.env.VITE_PASSWORD_RESET_REDIRECT_URL || 'https://manu2030suarez-hub.github.io/zuno/'
+    const redirectTo = import.meta.env.VITE_PASSWORD_RESET_REDIRECT_URL || 'https://www.zuno.qd.je/'
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(identifier, { redirectTo })
     setBusy(false)
     if (resetError) setError('No pudimos enviar el enlace de recuperación. ' + resetError.message)
@@ -5362,6 +5362,8 @@ export default function App() {
   if (authLoading) return (
     <main className="app-shell zuno-startup-screen"><div className="zuno-startup-content"><span className="zuno-startup-mark">Z</span><h1>ZUNO</h1><p>Conectando personas, creando conexiones.</p><span className="zuno-startup-spinner" aria-label="Cargando"/></div></main>
   )
+
+  if (anonymousAskUsername && !session?.user) return <ZunoAnonymousScreen supabase={supabase} profile={null} session={null} askUsername={anonymousAskUsername} guestMode onGetProfile={nextMode=>{setMode(nextMode);setError('');setMessage('')}} onBack={()=>{setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('profile')}}/>
 
   if (recoveryMode) return (
     <main className="app-shell">
