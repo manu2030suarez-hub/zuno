@@ -7,6 +7,13 @@ import { App as CapacitorApp } from '@capacitor/app';
 
 if (Capacitor.isNativePlatform()) document.documentElement.dataset.zunoNative = 'true';
 
+// Canonicalizar todas las visitas públicas en el dominio HTTPS seguro con www.
+if (typeof window !== 'undefined' && window.location.hostname === 'zuno.qd.je') {
+  const canonicalUrl = new URL(window.location.href);
+  canonicalUrl.hostname = 'www.zuno.qd.je';
+  window.location.replace(canonicalUrl.toString());
+}
+
 if (Capacitor.isNativePlatform()) {
   CapacitorApp.addListener('appUrlOpen', ({ url }) => {
     try {
