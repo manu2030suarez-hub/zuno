@@ -4088,3 +4088,48 @@ html.zuno-native-app .zuno-map-topbar>button{
   max-height:40px!important;
   padding:0!important;
 }
+
+
+/* Android: controles del mapa siempre visibles por encima del mapa y del navegador inferior. */
+html.zuno-native-app .zuno-map-floating-actions{
+  position:absolute!important;
+  z-index:1600!important;
+  top:calc(env(safe-area-inset-top) + 78px)!important;
+  right:max(12px,env(safe-area-inset-right))!important;
+  bottom:auto!important;
+  left:auto!important;
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  width:auto!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  gap:8px!important;
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+}
+html.zuno-native-app .zuno-map-floating-actions>button{
+  position:relative!important;
+  display:inline-flex!important;
+  flex:0 0 auto!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:7px!important;
+  width:auto!important;
+  height:42px!important;
+  min-width:42px!important;
+  min-height:42px!important;
+  max-height:42px!important;
+  padding:0 12px!important;
+  border:1px solid #ffffff30!important;
+  border-radius:13px!important;
+  background:#15151bf2!important;
+  color:#fff!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  white-space:nowrap!important;
+}
+html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!important}
