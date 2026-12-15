@@ -197,7 +197,10 @@
 
 
 /* Voice messages */
-.chat-mic-button{touch-action:none;user-select:none;-webkit-user-select:none}
+.chat-compose,.bot-chat-composer{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.chat-compose input,.bot-chat-composer input{user-select:text;-webkit-user-select:text}
+.chat-mic-button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:contain}
+.chat-mic-button *{pointer-events:none;user-select:none;-webkit-user-select:none}
 .chat-mic-button.recording{background:#d93662!important;box-shadow:0 0 0 6px #d9366230;transform:scale(1.06)}
 .chat-recording-hint{padding:0 16px 12px;color:#ff9bb8;font-size:12px;text-align:center}
 .chat-audio-draft{margin:12px 14px;padding:13px;border:1px solid #ffffff20;border-radius:14px;background:#241e2b;display:grid;gap:10px}
@@ -4154,3 +4157,7 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
 .zuno-anon-access-cta>strong{display:block;color:#fff;font:700 15px Manrope,sans-serif}
 .zuno-anon-access-cta>p{margin:7px 0 12px;color:#c0b4c7;font-size:12px;line-height:1.55}
 .zuno-anon-access-cta .logout-btn{width:100%;justify-content:center;margin-top:8px}
+
+/* Confirmación visual al copiar el enlace Ask */
+.zuno-anon-share-link button.is-copied,.zuno-anon-empty button.is-copied{animation:zuno-copy-pop .32s ease both;background:linear-gradient(120deg,#278b68,#36b88b)!important;color:#fff!important;border-color:transparent!important}
+@keyframes zuno-copy-pop{0%{transform:scale(.94)}55%{transform:scale(1.06)}100%{transform:scale(1)}}
