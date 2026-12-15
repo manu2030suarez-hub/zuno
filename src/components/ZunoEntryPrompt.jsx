@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { ArrowUpRight, Download, Globe, Smartphone, X } from 'lucide-react'
 
-const APK_URL = 'https://github.com/manu2030suarez-hub/zuno/releases/download/zuno-android-latest/ZUNO.apk'
+const APK_URL = 'https://www.zuno.qd.je/downloads/ZUNO.apk'
 const SITE_URL = 'https://www.zuno.qd.je/'
 
 export default function ZunoEntryPrompt() {
