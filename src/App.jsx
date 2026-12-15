@@ -5879,7 +5879,11 @@ export default function App() {
   ].sort((a, b) => b.time - a.time)
   const visibleChatKeys = new Set(orderedChatKeys.slice(0, chatListLimit).map(item => item.key))
   if (session?.user && view === 'reels') return (
-    <main className="app-shell">{callOverlay}<ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)} onOpenProfile={person => openMemberProfile(person, person?.id === session.user.id)}/></main>
+    <main className="app-shell zuno-reels-app-shell">{callOverlay}
+      <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={() => setView('home')}><Compass size={15}/> Descubrir</button></div></header>
+      <ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)} onOpenProfile={person => openMemberProfile(person, person?.id === session.user.id)}/>
+      <ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
+    </main>
   )
 
   if (session?.user && view === 'chats') return (
