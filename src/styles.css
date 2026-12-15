@@ -3891,3 +3891,133 @@ html.zuno-native-app .people-grid{grid-template-columns:repeat(2,minmax(0,1fr))!
 html.zuno-native-app .people-grid>.person-card{min-height:275px;aspect-ratio:3/4.2;padding:0;overflow:hidden}
 html.zuno-native-app .person-card-gallery{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
 html.zuno-native-app .person-card-gallery>img{width:100%;height:100%;object-fit:cover;border-radius:0}
+
+
+/* Android parity pass: respetar el layout web y reparar el scroll táctil de Reels. */
+html.zuno-native-app .app-shell{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+}
+html.zuno-native-app .topbar{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  flex-wrap:nowrap;
+}
+html.zuno-native-app .zuno-map-fullscreen{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  max-width:100%;
+  height:100dvh;
+  min-height:100dvh;
+  padding:0 0 calc(66px + env(safe-area-inset-bottom));
+  overflow:hidden;
+  box-sizing:border-box;
+}
+html.zuno-native-app .zuno-map-topbar{
+  flex:0 0 auto;
+  width:100%;
+  box-sizing:border-box;
+  padding-left:max(12px,env(safe-area-inset-left));
+  padding-right:max(12px,env(safe-area-inset-right));
+}
+html.zuno-native-app .zuno-map-fullscreen button{
+  box-sizing:border-box;
+  min-width:0;
+  min-height:40px;
+  max-width:100%;
+  font-size:13px;
+  line-height:1.2;
+  padding:8px 11px;
+  touch-action:manipulation;
+}
+html.zuno-native-app .zuno-map-topbar>button{
+  width:40px;
+  min-width:40px;
+  height:40px;
+  min-height:40px;
+  padding:0;
+  display:grid;
+  place-items:center;
+}
+html.zuno-native-app .zuno-map-floating-actions{
+  right:max(12px,env(safe-area-inset-right));
+  bottom:calc(78px + env(safe-area-inset-bottom));
+  gap:8px;
+}
+html.zuno-native-app .zuno-map-floating-actions>button{
+  min-height:40px;
+  padding:8px 12px;
+  font-size:12px;
+}
+html.zuno-native-app .zuno-map-canvas-full{
+  flex:1 1 auto;
+  min-height:0;
+  height:auto;
+  width:100%;
+  max-width:100%;
+}
+html.zuno-native-app .zuno-reels-app-shell{
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  max-width:100%;
+  height:100dvh;
+  min-height:100dvh;
+  max-height:100dvh;
+  padding:0 0 calc(66px + env(safe-area-inset-bottom));
+  overflow:hidden;
+  box-sizing:border-box;
+}
+html.zuno-native-app .zuno-reels-app-shell>.topbar{
+  flex:0 0 auto;
+  width:100%;
+}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reels-screen{
+  display:flex;
+  flex:1 1 0;
+  flex-direction:column;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  height:0;
+  max-height:none;
+  overflow:hidden;
+}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reels-header{
+  flex:0 0 auto;
+}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reels-feed{
+  display:block;
+  flex:1 1 0;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  height:0;
+  max-height:none;
+  overflow-x:hidden;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y;
+  scroll-snap-type:y mandatory;
+}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reel{
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-height:none;
+  margin:0;
+  scroll-snap-align:start;
+  scroll-snap-stop:always;
+  touch-action:pan-y;
+}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reel>video{
+  touch-action:pan-y;
+}
+@media(max-width:380px){
+  html.zuno-native-app .zuno-map-floating-actions>button{font-size:11px;padding:7px 9px}
+}
