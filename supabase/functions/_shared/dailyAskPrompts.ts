@@ -100,5 +100,6 @@ export const DAILY_ASK_PROMPTS = [
   "¿Qué te gustaría preguntarle a alguien sin conocerlo todavía?",
   "¿Qué plan recomendarías para conocer mejor a una persona?",
   "¿Qué te gustaría que la gente recordara de una charla con vos?",
-  "¿Qué cosa simple te gustaría compartir hoy con alguien?"
+  "¿Qué cosa simple te gustaría compartir hoy con alguien?",
+  "¿Qué te gustaría preguntarle hoy a alguien de la comunidad?"
 ]
