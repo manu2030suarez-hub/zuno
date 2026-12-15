@@ -16,6 +16,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [linkCopied, setLinkCopied] = useState(false)
   const [error, setError] = useState('')
   const [showAccessCta, setShowAccessCta] = useState(false)
 
@@ -70,7 +71,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     : <span>{label || 'miembro'}</span>
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
-    const url = new URL('/', window.location.origin)
+    const url = new URL('https://www.zuno.qd.je/')
     url.searchParams.set('ask', profile.username)
     return url.toString()
   }, [profile?.username])
@@ -79,7 +80,9 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     if (!shareUrl) return
     try {
       await navigator.clipboard.writeText(shareUrl)
-      setFeedback('¡Enlace copiado! Compartilo en tu biografía o en tus historias.')
+      setLinkCopied(true)
+      window.setTimeout(() => setLinkCopied(false), 1800)
+      setFeedback('¡URL copiada! Ya podés compartir tu enlace.')
       setError('')
     } catch {
       setError('No se pudo copiar automáticamente. Copiá este enlace: ' + shareUrl)
@@ -471,7 +474,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
           <>
             <section className="zuno-anon-share-card">
               <div><span className="zuno-anon-share-kicker"><Share2 size={14}/> TU ENLACE PERSONAL</span><h2>Que empiecen las preguntas.</h2><p>Compartí tu enlace en Instagram y recibí preguntas de la comunidad ZUNO.</p></div>
-              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" onClick={copyShareLink} disabled={!shareUrl}><Copy size={16}/> Copiar</button><button type="button" className="zuno-anon-instagram-button" onClick={shareQuestionLinkToInstagram} disabled={!shareUrl||busy==='instagram'}><Share2 size={16}/>{busy==='instagram'?'Preparando…':'Instagram'}</button></div>
+              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" className={linkCopied?'is-copied':''} onClick={copyShareLink} disabled={!shareUrl}>{linkCopied?<Check size={16}/>:<Copy size={16}/>} {linkCopied?'¡URL copiada!':'Copiar'}</button><button type="button" className="zuno-anon-instagram-button" onClick={shareQuestionLinkToInstagram} disabled={!shareUrl||busy==='instagram'}><Share2 size={16}/>{busy==='instagram'?'Preparando…':'Instagram'}</button></div>
             </section>
             <div className="zuno-anon-tabs" role="tablist" aria-label="Preguntas"><button type="button" className={tab==='inbox'?'active':''} onClick={()=>setTab('inbox')}><Inbox size={16}/> Mi bandeja <span>{pendingCount}</span></button><button type="button" className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={16}/> Configuración</button></div>
             {tab==='settings' ? <section className="zuno-anon-card zuno-anon-settings-card"><div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><Settings size={21}/></span><div><h2>Recepción de preguntas</h2><p>Vos decidís cuándo querés recibir preguntas.</p></div></div><label className="zuno-anon-toggle"><span><strong>{enabled?'Recibiendo preguntas':'Preguntas pausadas'}</strong><small>{enabled?'Tu enlace está activo y otras personas pueden enviarte preguntas.':'Tu enlace no permitirá nuevos envíos.'}</small></span><input type="checkbox" checked={enabled} disabled={busy==='settings'} onChange={event=>toggleReceiving(event.target.checked)}/></label></section> :
@@ -481,7 +484,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                   <p className="zuno-anon-question-body">{item.body}</p>
                   {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><label className="zuno-anon-public-toggle"><input type="checkbox" checked={item.is_public === true} disabled={busy==='public-'+item.id} onChange={event=>setQuestionPublic(item.id,event.target.checked)}/><span>Mostrar esta respuesta en mi perfil público</span></label><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Creando tarjeta…':'Crear tarjeta para historia'}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
                   <button type="button" className="zuno-anon-delete" onClick={()=>deleteQuestion(item.id)} disabled={busy===item.id} aria-label="Eliminar pregunta"><Trash2 size={15}/></button>
-                </article>) : <div className="zuno-anon-empty"><span className="zuno-anon-empty-icon"><MessageCircle size={27}/></span><h2>Tu bandeja está esperando.</h2><p>Compartí tu enlace para recibir las primeras preguntas.</p><button type="button" onClick={copyShareLink}><Copy size={16}/> Copiar mi enlace</button></div>}
+                </article>) : <div className="zuno-anon-empty"><span className="zuno-anon-empty-icon"><MessageCircle size={27}/></span><h2>Tu bandeja está esperando.</h2><p>Compartí tu enlace para recibir las primeras preguntas.</p><button type="button" className={linkCopied?'is-copied':''} onClick={copyShareLink}>{linkCopied?<Check size={16}/>:<Copy size={16}/>} {linkCopied?'¡URL copiada!':'Copiar mi enlace'}</button></div>}
               </div>}
           </>
         )}
