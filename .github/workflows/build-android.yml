@@ -16,6 +16,7 @@ on:
       - feature/livekit-host-broadcast
       - feature/zuno-instagram-story-share
       - fix/responsive-layout-all-tabs-v2
+      - feat/zuno-custom-domain-guest-ask-daily-prompts
       - fix/responsive-layout-all-tabs
     paths:
       - 'package.json'
