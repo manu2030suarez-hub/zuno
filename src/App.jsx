@@ -1,6 +1,6 @@
 // Build refresh: admin verification no longer waits for client profile hydration.
 // Build refresh: admin navigation and video story thumbnail fixes.
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import { registerPushNotifications, unregisterPushNotifications } from './lib/pushNotifications'
 import { AtSign, Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, Film, LockKeyhole, Menu } from 'lucide-react'
@@ -9,7 +9,7 @@ import { Capacitor } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { Room, RoomEvent } from 'livekit-client'
 import StoryComposer from './components/StoryComposer'
-import ReelsScreen from './components/ReelsScreen'
+const ReelsScreen = lazy(() => import('./components/ReelsScreen'))
 import LiveViewerOverlay from './components/LiveViewerOverlay'
 import Cam4LivePreview from './components/Cam4LivePreview'
 import ZunoAnonymousScreen from './components/ZunoAnonymousScreen'
@@ -5888,7 +5888,7 @@ export default function App() {
   if (session?.user && view === 'reels') return (
     <main className="app-shell zuno-reels-app-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={() => setView('home')}><Compass size={15}/> Descubrir</button></div></header>
-      <ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)} onOpenProfile={person => openMemberProfile(person, person?.id === session.user.id)}/>
+      <Suspense fallback={<div className="zuno-reels-empty"><LoaderCircle/> Preparando Reels…</div>}><ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)} onOpenProfile={person => openMemberProfile(person, person?.id === session.user.id)}/></Suspense>
       <ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
     </main>
   )
