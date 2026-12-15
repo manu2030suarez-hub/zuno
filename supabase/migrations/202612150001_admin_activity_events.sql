@@ -44,6 +44,7 @@ begin
     into v_platform
     from auth.users
     where id = new.id;
+  v_platform := coalesce(v_platform, 'web');
   if v_platform not in ('web', 'android_app') then v_platform := 'web'; end if;
 
   insert into public.notifications (
