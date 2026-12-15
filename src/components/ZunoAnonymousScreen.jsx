@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
-export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, onBack, onOpenProfile, bottomNav = null }) {
+export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, guestMode = false, onGetProfile, onBack, onOpenProfile, bottomNav = null }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
   const [question, setQuestion] = useState('')
@@ -17,6 +17,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [busy, setBusy] = useState('')
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
+  const [showAccessCta, setShowAccessCta] = useState(false)
 
   const loadInbox = useCallback(async () => {
     if (!session?.user?.id) return
@@ -69,7 +70,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     : <span>{label || 'miembro'}</span>
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
-    const url = new URL('https://manu2030suarez-hub.github.io/zuno/')
+    const url = new URL('/', window.location.origin)
     url.searchParams.set('ask', profile.username)
     return url.toString()
   }, [profile?.username])
@@ -218,6 +219,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   async function sendQuestion(event) {
     event.preventDefault()
     if (!targetUsername.trim() || !question.trim()) return
+    if (!session?.user?.id) { setShowAccessCta(true); return }
     setBusy('send')
     setError('')
     setFeedback('')
@@ -453,7 +455,8 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 <button type="button" className={anonymous?'active':''} onClick={()=>setAnonymous(true)}><EyeOff size={17}/><span><strong>Anónima</strong><small>No verá tu identidad</small></span>{anonymous&&<Check size={17}/>}</button>
                 <button type="button" className={!anonymous?'active':''} onClick={()=>setAnonymous(false)}><Eye size={17}/><span><strong>Con mi identidad</strong><small>Verá tu perfil de ZUNO</small></span>{!anonymous&&<Check size={17}/>}</button>
               </div>
-              <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':'Enviar pregunta'}</button>
+              <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':guestMode?'Continuar para enviar':'Enviar pregunta'}</button>
+              {guestMode && showAccessCta && <div className="zuno-anon-access-cta"><strong>¡Tu pregunta ya está lista!</strong><p>Creá tu perfil gratis para enviarla y seguir participando en ZUNO.</p><button className="zuno-anon-primary" type="button" onClick={()=>onGetProfile?.('signup')}>Conseguir mi perfil</button><button className="logout-btn" type="button" onClick={()=>onGetProfile?.('login')}>Ya tengo cuenta · Iniciar sesión</button></div>}
             </form>}
             <section className="zuno-anon-public-answers">
               <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntas y respuestas públicas</h2><p>Respuestas que {linkedUsername(targetUsername)} decidió compartir en su perfil.</p></div></div>
