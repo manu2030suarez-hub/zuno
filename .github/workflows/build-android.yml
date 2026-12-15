@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - fix/responsive-layout-all-tabs-v2
+      - feat/zuno-custom-domain-guest-ask-daily-prompts
   push:
     branches:
       - main
@@ -465,7 +466,7 @@ jobs:
           fi
 
       - name: Publish stable Android APK download
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/responsive-layout-all-tabs-v2'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: zuno-android-latest
