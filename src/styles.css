@@ -3743,3 +3743,75 @@ pre,code{overflow-wrap:anywhere;white-space:pre-wrap}
   .zuno-reels-screen{max-width:100vw}
   .zuno-reel{max-width: min(100%, 900px);margin-inline:auto}
 }
+
+
+/* Reels integrado al mismo marco de navegación de ZUNO */
+.zuno-reels-app-shell{
+  min-height:100dvh;
+  min-height:100svh;
+  display:flex;
+  flex-direction:column;
+  padding-bottom:calc(70px + var(--zuno-safe-bottom));
+}
+.zuno-reels-app-shell>.topbar{
+  position:relative;
+  z-index:5;
+  flex:0 0 auto;
+}
+.zuno-reels-app-shell .zuno-reels-screen{
+  position:relative;
+  inset:auto;
+  width:100%;
+  max-width:100%;
+  height:auto;
+  min-height:0;
+  flex:1 1 auto;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  padding:0;
+  margin:0;
+}
+.zuno-reels-app-shell .zuno-reels-header{
+  flex:0 0 auto;
+  min-height:48px;
+  background:var(--surface, #17131f);
+  border-top:1px solid #ffffff12;
+  border-bottom:1px solid #ffffff16;
+}
+.zuno-reels-app-shell .zuno-reels-feed{
+  flex:1 1 auto;
+  min-height:240px;
+  max-height:none;
+  padding-bottom:10px;
+}
+.zuno-reels-app-shell .zuno-reel{
+  height:calc(100svh - 190px - var(--zuno-safe-top) - var(--zuno-safe-bottom));
+  min-height:360px;
+  max-height:760px;
+}
+.zuno-reels-app-shell>.zuno-bottom-nav{
+  position:fixed;
+  z-index:950;
+  left:0;
+  right:0;
+  bottom:0;
+}
+.zuno-reels-app-shell .zuno-reels-modal{
+  z-index:1200;
+}
+@media(max-width:600px){
+  .zuno-reels-app-shell{padding-bottom:calc(68px + var(--zuno-safe-bottom))}
+  .zuno-reels-app-shell .zuno-reels-header{gap:6px}
+  .zuno-reels-app-shell .zuno-reels-header strong{font-size:13px}
+  .zuno-reels-app-shell .zuno-reels-header button{font-size:10px;padding:6px}
+  .zuno-reels-app-shell .zuno-reel{
+    height:calc(100svh - 178px - var(--zuno-safe-top) - var(--zuno-safe-bottom));
+    min-height:300px;
+    max-height:none;
+  }
+}
+@media(max-width:380px){
+  .zuno-reels-app-shell .zuno-reels-header{gap:4px}
+  .zuno-reels-app-shell .zuno-reels-header button{font-size:9px;padding:5px}
+}
