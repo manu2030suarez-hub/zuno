@@ -3815,3 +3815,71 @@ pre,code{overflow-wrap:anywhere;white-space:pre-wrap}
   .zuno-reels-app-shell .zuno-reels-header{gap:4px}
   .zuno-reels-app-shell .zuno-reels-header button{font-size:9px;padding:5px}
 }
+
+
+/* =========================================================
+   ZUNO ANDROID — ajuste nativo para móviles compactos
+   Se activa únicamente desde el WebView de Capacitor.
+   Referencia: Galaxy A10s (720 × 1520, formato 19:9).
+   ========================================================= */
+html.zuno-native-app,
+html.zuno-native-app body,
+html.zuno-native-app #root{width:100%;min-width:0;min-height:100%;margin:0;overflow-x:hidden}
+html.zuno-native-app{height:100%;overscroll-behavior:none}
+html.zuno-native-app body{height:100%;min-height:100dvh;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:contain}
+html.zuno-native-app #root{min-height:100dvh}
+html.zuno-native-app *{min-width:0}
+html.zuno-native-app img,html.zuno-native-app video,html.zuno-native-app canvas{max-width:100%}
+html.zuno-native-app button,html.zuno-native-app a,html.zuno-native-app input,html.zuno-native-app select,html.zuno-native-app textarea{-webkit-tap-highlight-color:transparent}
+html.zuno-native-app .app-shell{width:100%;max-width:none;min-width:0;min-height:100dvh;margin:0;padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));padding-bottom:calc(88px + env(safe-area-inset-bottom));overflow-x:clip}
+html.zuno-native-app .app-shell:has(.zuno-bottom-nav){padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+html.zuno-native-app .topbar{width:100%;min-height:60px;height:auto;gap:8px;padding:9px 0}
+html.zuno-native-app .brand{font-size:clamp(20px,5.8vw,24px);white-space:nowrap}
+html.zuno-native-app .account-actions{min-width:0;gap:6px;flex-wrap:nowrap}
+html.zuno-native-app .account-actions button{max-width:48vw;white-space:nowrap}
+html.zuno-native-app .home-content,html.zuno-native-app .member-detail,html.zuno-native-app .notifications-page,html.zuno-native-app .chat-page,html.zuno-native-app .account-layout,html.zuno-native-app .connections-page,html.zuno-native-app .favorites-page{width:100%;max-width:100%;min-width:0;margin-left:auto;margin-right:auto;padding-left:0;padding-right:0;overflow-wrap:anywhere}
+html.zuno-native-app .home-content{padding-top:14px;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+html.zuno-native-app .home-heading{gap:12px;margin-bottom:18px}
+html.zuno-native-app .home-heading h1{font-size:clamp(29px,8vw,40px);letter-spacing:-1.8px}
+html.zuno-native-app .people-grid,html.zuno-native-app .lives-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+html.zuno-native-app .person-card,html.zuno-native-app .live-card,html.zuno-native-app .auth-card,html.zuno-native-app .profile-card,html.zuno-native-app .zuno-modal,html.zuno-native-app .zuno-reels-editor,html.zuno-native-app .zuno-reels-comments{min-width:0;max-width:100%}
+html.zuno-native-app .person-card-gallery{width:100%;height:auto;aspect-ratio:4/3}
+html.zuno-native-app .zuno-bottom-nav{position:fixed!important;z-index:1500!important;left:0!important;right:0!important;bottom:0!important;transform:none!important;width:100%!important;max-width:none!important;min-height:66px;height:auto;margin:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px max(5px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));border-left:0;border-right:0;border-bottom:0;border-radius:16px 16px 0 0;box-sizing:border-box}
+html.zuno-native-app .zuno-bottom-nav.has-admin{grid-template-columns:repeat(7,minmax(0,1fr))}
+html.zuno-native-app .zuno-bottom-nav button{width:100%;min-width:0;min-height:52px;padding:4px 1px;gap:3px;border-radius:10px;white-space:normal;font-size:clamp(8px,2.35vw,10px);line-height:1.1}
+html.zuno-native-app .zuno-bottom-nav button svg{width:20px;height:20px;flex:0 0 auto}
+html.zuno-native-app .zuno-bottom-nav button span:not(.zuno-nav-icon){display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.zuno-native-app footer{display:none}
+html.zuno-native-app .zuno-modal-backdrop,html.zuno-native-app .zuno-reels-modal{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+html.zuno-native-app .zuno-modal,html.zuno-native-app .zuno-reels-editor,html.zuno-native-app .zuno-reels-comments{width:min(100%,520px);max-width:100%;max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-x:hidden;overflow-y:auto}
+html.zuno-native-app .zuno-reels-app-shell{width:100%;max-width:none;min-height:100dvh;padding:0 0 calc(68px + env(safe-area-inset-bottom))}
+html.zuno-native-app .zuno-reels-app-shell>.topbar{min-height:56px;padding:8px 12px}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reels-screen{width:100%;max-width:100%;min-height:0;flex:1 1 auto}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reels-header{min-height:46px;max-width:100%;padding:6px 8px;gap:5px}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reels-header button{min-height:36px;padding:5px 6px;font-size:clamp(9px,2.6vw,11px)}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reels-feed{min-height:0;padding:0}
+html.zuno-native-app .zuno-reels-app-shell .zuno-reel{width:100%;height:calc(100dvh - 176px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;max-height:none;margin:0 auto}
+html.zuno-native-app .zuno-reels-app-shell>.zuno-bottom-nav{left:0!important;right:0!important;bottom:0!important;transform:none!important;width:100%!important}
+html.zuno-native-app .zuno-map-fullscreen{width:100%;max-width:100%;height:100dvh;min-height:0}
+html.zuno-native-app .zuno-map-floating-actions{bottom:calc(82px + env(safe-area-inset-bottom))}
+html.zuno-native-app input,html.zuno-native-app textarea,html.zuno-native-app select{max-width:100%;font-size:16px}
+html.zuno-native-app .chat-page{padding-top:16px;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+html.zuno-native-app .chat-messages{min-width:0;overflow-wrap:anywhere}
+html.zuno-native-app .chat-bubble{max-width:88%;overflow-wrap:anywhere}
+@media(max-width:380px){
+ html.zuno-native-app .app-shell{padding-left:10px;padding-right:10px}
+ html.zuno-native-app .zuno-bottom-nav{gap:0;padding-left:3px;padding-right:3px}
+ html.zuno-native-app .zuno-bottom-nav button{font-size:8px;min-height:50px}
+ html.zuno-native-app .zuno-bottom-nav button svg{width:18px;height:18px}
+ html.zuno-native-app .zuno-reels-app-shell .zuno-reel{height:calc(100dvh - 166px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+}
+@media(max-height:680px){
+ html.zuno-native-app .home-content{padding-top:8px}
+ html.zuno-native-app .zuno-reels-app-shell .zuno-reel{height:calc(100dvh - 154px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+}
+@media(orientation:landscape) and (max-height:520px){
+ html.zuno-native-app .zuno-bottom-nav{min-height:54px}
+ html.zuno-native-app .zuno-bottom-nav button{min-height:42px}
+ html.zuno-native-app .zuno-bottom-nav button span:not(.zuno-nav-icon){display:none}
+ html.zuno-native-app .zuno-reels-app-shell .zuno-reel{height:calc(100dvh - 110px)}
+}
