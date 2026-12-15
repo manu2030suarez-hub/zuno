@@ -4149,3 +4149,8 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
 .zuno-entry-download{min-height:46px;margin-top:9px;display:flex;align-items:center;justify-content:center;gap:9px;color:#e8b5dc;font:700 12px 'DM Sans',sans-serif;text-decoration:none}
 .zuno-entry-card small{display:block;margin-top:12px;color:#817989;font-size:10px;line-height:1.5}
 @media(min-width:700px){.zuno-entry-card{padding:38px 34px 29px}}
+
+.zuno-anon-access-cta{margin-top:16px;padding:16px;border:1px solid #d56bb34a;border-radius:14px;background:linear-gradient(145deg,#4a244333,#21152a)}
+.zuno-anon-access-cta>strong{display:block;color:#fff;font:700 15px Manrope,sans-serif}
+.zuno-anon-access-cta>p{margin:7px 0 12px;color:#c0b4c7;font-size:12px;line-height:1.55}
+.zuno-anon-access-cta .logout-btn{width:100%;justify-content:center;margin-top:8px}
