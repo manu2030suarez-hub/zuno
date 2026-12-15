@@ -4133,3 +4133,19 @@ html.zuno-native-app .zuno-map-floating-actions>button{
   white-space:nowrap!important;
 }
 html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!important}
+
+
+/* Selector de entrada web/app ZUNO */
+.zuno-entry-overlay{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:20px;background:#08050dcc;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.zuno-entry-card{position:relative;width:min(100%,430px);padding:32px 27px 25px;border:1px solid #ffffff20;border-radius:25px;background:radial-gradient(ellipse at 50% 0,#6c326b55,transparent 58%),linear-gradient(145deg,#201827,#100e16 72%);box-shadow:0 28px 100px #000b;text-align:center}
+.zuno-entry-close{position:absolute;right:13px;top:13px;width:34px;height:34px;display:grid;place-items:center;border:1px solid #ffffff20;border-radius:50%;background:#ffffff0b;color:#d9cfdf}
+.zuno-entry-logo{width:54px;height:54px;margin:0 auto 17px;display:grid;place-items:center;border-radius:17px;background:linear-gradient(135deg,#ed4f9d,#8d50ed);font:800 38px Manrope,sans-serif;color:white;box-shadow:0 10px 30px #d34b8b44}
+.zuno-entry-kicker{font-size:9px;font-weight:800;letter-spacing:2px;color:#e6a3d3}
+.zuno-entry-card h2{margin:12px 0 9px;color:#fff;font:800 25px/1.2 Manrope,sans-serif;letter-spacing:-.8px}
+.zuno-entry-card p{margin:0 auto 22px;max-width:330px;color:#aaa1b2;font-size:13px;line-height:1.65}
+.zuno-entry-primary,.zuno-entry-secondary{width:100%;min-height:49px;margin-top:9px;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:12px;font:700 13px 'DM Sans',sans-serif;text-decoration:none;cursor:pointer}
+.zuno-entry-primary{border:0;background:linear-gradient(100deg,#df579f,#9258dc);color:white;box-shadow:0 8px 25px #b3479133}
+.zuno-entry-secondary{border:1px solid #ffffff22;background:#ffffff08;color:#eee8f2}
+.zuno-entry-download{min-height:46px;margin-top:9px;display:flex;align-items:center;justify-content:center;gap:9px;color:#e8b5dc;font:700 12px 'DM Sans',sans-serif;text-decoration:none}
+.zuno-entry-card small{display:block;margin-top:12px;color:#817989;font-size:10px;line-height:1.5}
+@media(min-width:700px){.zuno-entry-card{padding:38px 34px 29px}}
