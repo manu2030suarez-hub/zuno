@@ -16,6 +16,7 @@ on:
     paths:
       - 'package.json'
       - 'src/**'
+      - 'index.html'
       - 'assets/**'
       - 'supabase/**'
       - '.github/workflows/build-android.yml'
