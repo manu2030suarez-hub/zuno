@@ -446,6 +446,17 @@ export default function App() {
   }, [session?.user?.id, view])
 
   useEffect(() => { if (session?.user?.id && anonymousAskUsername) setView('anonymous') }, [session?.user?.id, profile?.id, anonymousAskUsername])
+  useEffect(() => {
+    if (!session?.user?.id) return
+    try {
+      const pendingAsk = window.sessionStorage.getItem('zuno-pending-ask')
+      if (pendingAsk) {
+        window.sessionStorage.removeItem('zuno-pending-ask')
+        setAnonymousAskUsername(pendingAsk)
+        setView('anonymous')
+      }
+    } catch {}
+  }, [session?.user?.id])
 
   const [selectedProfile, setSelectedProfile] = useState(null)
 
@@ -5363,7 +5374,7 @@ export default function App() {
     <main className="app-shell zuno-startup-screen"><div className="zuno-startup-content"><span className="zuno-startup-mark">Z</span><h1>ZUNO</h1><p>Conectando personas, creando conexiones.</p><span className="zuno-startup-spinner" aria-label="Cargando"/></div></main>
   )
 
-  if (anonymousAskUsername && !session?.user) return <ZunoAnonymousScreen supabase={supabase} profile={null} session={null} askUsername={anonymousAskUsername} guestMode onGetProfile={nextMode=>{setMode(nextMode);setError('');setMessage('')}} onBack={()=>{setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('profile')}}/>
+  if (anonymousAskUsername && !session?.user) return <ZunoAnonymousScreen supabase={supabase} profile={null} session={null} askUsername={anonymousAskUsername} guestMode onGetProfile={nextMode=>{try{window.sessionStorage.setItem('zuno-pending-ask',anonymousAskUsername)}catch{}setAnonymousAskUsername('');setMode(nextMode);setError('');setMessage('');setView('profile')}} onBack={()=>{setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('profile')}}/>
 
   if (recoveryMode) return (
     <main className="app-shell">
