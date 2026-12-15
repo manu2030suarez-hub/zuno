@@ -3883,3 +3883,11 @@ html.zuno-native-app .chat-bubble{max-width:88%;overflow-wrap:anywhere}
  html.zuno-native-app .zuno-bottom-nav button span:not(.zuno-nav-icon){display:none}
  html.zuno-native-app .zuno-reels-app-shell .zuno-reel{height:calc(100dvh - 110px)}
 }
+
+
+/* Android: mantener exactamente la grilla de Descubrir de la web.
+   El override anterior de una columna y la galería en flujo rompían la tarjeta. */
+html.zuno-native-app .people-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:11px!important}
+html.zuno-native-app .people-grid>.person-card{min-height:275px;aspect-ratio:3/4.2;padding:0;overflow:hidden}
+html.zuno-native-app .person-card-gallery{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
+html.zuno-native-app .person-card-gallery>img{width:100%;height:100%;object-fit:cover;border-radius:0}
