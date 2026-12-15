@@ -4021,3 +4021,70 @@ html.zuno-native-app .zuno-reels-app-shell .zuno-reel>video{
 @media(max-width:380px){
   html.zuno-native-app .zuno-map-floating-actions>button{font-size:11px;padding:7px 9px}
 }
+
+
+/* Android final layout correction:
+   1) Full-bleed app header while keeping safe-area padding inside it.
+   2) Floating map actions must not be stretched between top and bottom.
+   3) Give map action buttons a fixed, content-sized tap target.
+   Keep Reels layout untouched. */
+html.zuno-native-app .app-shell:not(.zuno-reels-app-shell):not(.zuno-map-fullscreen)> .topbar{
+  box-sizing:border-box;
+  width:calc(100% + max(12px,env(safe-area-inset-left)) + max(12px,env(safe-area-inset-right)));
+  max-width:none;
+  margin-left:calc(-1 * max(12px,env(safe-area-inset-left)));
+  margin-right:calc(-1 * max(12px,env(safe-area-inset-right)));
+  padding-left:max(12px,env(safe-area-inset-left));
+  padding-right:max(12px,env(safe-area-inset-right));
+}
+html.zuno-native-app .zuno-map-floating-actions{
+  top:auto!important;
+  right:max(12px,env(safe-area-inset-right))!important;
+  bottom:calc(78px + env(safe-area-inset-bottom))!important;
+  left:auto!important;
+  width:max-content;
+  max-width:calc(100% - 24px);
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+}
+html.zuno-native-app .zuno-map-floating-actions>button{
+  box-sizing:border-box;
+  display:inline-flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:center;
+  align-self:center;
+  width:auto;
+  height:42px!important;
+  min-width:42px;
+  min-height:42px!important;
+  max-height:42px!important;
+  padding:0 13px!important;
+  line-height:1.2;
+  white-space:nowrap;
+}
+html.zuno-native-app .zuno-map-floating-actions>button:has(svg:only-child){
+  width:42px;
+  padding:0!important;
+}
+html.zuno-native-app .zuno-map-topbar{
+  height:auto!important;
+  min-height:0;
+  align-items:center;
+}
+html.zuno-native-app .zuno-map-topbar>button{
+  box-sizing:border-box;
+  flex:0 0 40px;
+  width:40px!important;
+  height:40px!important;
+  min-width:40px;
+  min-height:40px!important;
+  max-height:40px!important;
+  padding:0!important;
+}
