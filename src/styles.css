@@ -3463,3 +3463,283 @@ html:has(.bot-chat-shell),body:has(.bot-chat-shell){width:100%;height:100%;min-h
 /* Navegación por gestos entre pestañas principales. */
 .app-shell{overscroll-behavior-x:contain}
 @media(max-width:760px){.zuno-bottom-nav button{font-size:clamp(8px,2.35vw,10px)}.zuno-bottom-nav button span{letter-spacing:-.02em}}
+
+/* =========================================================
+   ZUNO · Responsive foundation v1.1
+   Unifica medidas y evita desbordes en móviles, tablets y
+   pantallas con áreas seguras. No modifica lógica de negocio.
+   ========================================================= */
+:root{
+  --zuno-safe-top:env(safe-area-inset-top,0px);
+  --zuno-safe-right:env(safe-area-inset-right,0px);
+  --zuno-safe-bottom:env(safe-area-inset-bottom,0px);
+  --zuno-safe-left:env(safe-area-inset-left,0px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body,#root{width:100%;min-width:0;min-height:100%;margin:0}
+html{overflow-x:clip}
+body{overflow-x:clip;overscroll-behavior-x:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#root{min-height:100dvh}
+img,video,canvas,svg{max-width:100%}
+button,input,textarea,select{font:inherit}
+button{max-width:100%;touch-action:manipulation}
+.app-shell{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin-inline:auto;
+  padding-left:max(clamp(10px,2.2vw,24px),var(--zuno-safe-left));
+  padding-right:max(clamp(10px,2.2vw,24px),var(--zuno-safe-right));
+  overflow-x:clip;
+}
+.app-shell>*{min-width:0}
+.app-shell main,.app-shell section,.app-shell article,.app-shell header,
+.app-shell nav,.app-shell footer{min-width:0;max-width:100%}
+.topbar,.discovery-topbar{
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  flex-wrap:nowrap;
+  gap:clamp(6px,1.6vw,14px);
+}
+.brand{flex:0 1 auto;min-width:0;white-space:nowrap}
+.discovery-topbar-actions,.account-actions{
+  min-width:0;
+  max-width:100%;
+  flex:1 1 auto;
+}
+.home-content,.lives-page,.chat-page,.member-detail,.notifications-page,
+.account-layout,.admin-page,.profile-page{
+  width:100%;
+  min-width:0;
+  max-width:100%;
+}
+.home-heading,.lives-heading,.notifications-heading{
+  min-width:0;
+  flex-wrap:wrap;
+}
+.home-heading>*,.lives-heading>*{min-width:0;max-width:100%}
+.people-grid,.lives-grid,.zuno-admin-stats,.zuno-admin-module-grid,
+.admin-user-media-grid,.admin-user-detail-grid{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));
+}
+.person-card,.live-stream-card,.notification-card,.admin-user-row,
+.admin-report-card,.zuno-admin-module{min-width:0;max-width:100%}
+.person-info,.person-title-row,.person-card-actions,.notification-copy,
+.admin-user-row-copy{min-width:0;overflow-wrap:anywhere}
+.person-card img,.person-card video,.live-stream-card img{
+  display:block;max-width:100%;
+}
+.person-card-gallery{width:100%;max-width:100%;overflow:hidden}
+.person-card-gallery img{width:100%;height:100%;object-fit:cover}
+.connections-panel,.direct-chat,.auth-card,.profile-card,
+.discovery-filter-modal,.zuno-modal,.zuno-admin-panel{
+  width:min(100%,var(--zuno-panel-max,900px));
+  min-width:0;
+}
+input,textarea,select{max-width:100%;min-width:0}
+table{display:block;max-width:100%;overflow-x:auto}
+pre,code{overflow-wrap:anywhere;white-space:pre-wrap}
+.zuno-bottom-nav{
+  max-width:100vw;
+  padding-left:max(6px,var(--zuno-safe-left));
+  padding-right:max(6px,var(--zuno-safe-right));
+  padding-bottom:var(--zuno-safe-bottom);
+}
+.zuno-bottom-nav button{min-width:0;flex:1 1 0;max-width:none}
+.zuno-bottom-nav button span,.zuno-bottom-nav button small{
+  min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+}
+.zuno-map-fullscreen{
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  height:100dvh;
+  height:100svh;
+  min-height:0;
+  padding:0;
+  overflow:hidden;
+}
+.zuno-map-topbar{
+  padding-top:max(8px,var(--zuno-safe-top));
+  padding-left:max(12px,var(--zuno-safe-left));
+  padding-right:max(12px,var(--zuno-safe-right));
+}
+.zuno-map-canvas-full{min-width:0;max-width:100%;width:100%}
+.zuno-map-floating-actions{
+  right:max(12px,var(--zuno-safe-right));
+  bottom:calc(92px + var(--zuno-safe-bottom));
+}
+.zuno-map-bottom-hint,.zuno-map-person-card,.zuno-map-invite-card{
+  max-width:calc(100vw - 24px);
+  left:12px;
+  right:12px;
+  overflow-wrap:anywhere;
+}
+.zuno-reels-screen{
+  inset:0;
+  width:100vw;
+  max-width:100vw;
+  height:100dvh;
+  height:100svh;
+  min-height:0;
+  overflow:hidden;
+  padding-top:var(--zuno-safe-top);
+  padding-bottom:var(--zuno-safe-bottom);
+  box-sizing:border-box;
+}
+.zuno-reels-header{
+  width:100%;
+  min-width:0;
+  height:auto;
+  min-height:52px;
+  flex:0 0 auto;
+  justify-content:flex-start;
+  gap:clamp(8px,2vw,16px);
+  padding:8px max(10px,var(--zuno-safe-right)) 8px max(10px,var(--zuno-safe-left));
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
+  white-space:nowrap;
+}
+.zuno-reels-header::-webkit-scrollbar{display:none}
+.zuno-reels-header strong{flex:0 0 auto}
+.zuno-reels-header button{flex:0 0 auto;min-height:36px;padding:6px 8px;font-size:clamp(11px,2.8vw,13px)}
+.zuno-reels-feed{
+  width:100%;
+  min-width:0;
+  flex:1 1 0;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.zuno-reel{
+  width:100%;
+  max-width:100%;
+  height:calc(100dvh - 108px - var(--zuno-safe-top) - var(--zuno-safe-bottom));
+  height:calc(100svh - 108px - var(--zuno-safe-top) - var(--zuno-safe-bottom));
+  min-height:0;
+  max-height:100%;
+  scroll-snap-align:start;
+  overflow:hidden;
+  isolation:isolate;
+}
+.zuno-reel>video{
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  object-fit:contain;
+  object-position:center;
+}
+.zuno-reel-buttons{
+  right:max(8px,calc(var(--zuno-safe-right) + 8px));
+  bottom:max(22px,calc(22px + var(--zuno-safe-bottom)));
+  gap:clamp(9px,1.7vh,16px);
+  max-height:calc(100% - 100px);
+  overflow-y:auto;
+  scrollbar-width:none;
+}
+.zuno-reel-buttons button{min-width:44px;min-height:42px;padding:2px 0}
+.zuno-reel-buttons svg{width:clamp(21px,5.5vw,26px);height:clamp(21px,5.5vw,26px)}
+.zuno-reel-buttons small{font-size:clamp(9px,2.5vw,11px);line-height:1.15}
+.zuno-reel-info{
+  left:max(12px,var(--zuno-safe-left));
+  right:76px;
+  bottom:max(20px,calc(20px + var(--zuno-safe-bottom)));
+  max-width:calc(100% - 100px);
+  overflow-wrap:anywhere;
+}
+.zuno-reel-info p{font-size:clamp(12px,3.5vw,14px);line-height:1.3}
+.zuno-reel-person b,.zuno-reel-person small{overflow-wrap:anywhere}
+.zuno-reels-bottom-nav{
+  width:100%;
+  height:calc(56px + var(--zuno-safe-bottom));
+  min-height:calc(56px + var(--zuno-safe-bottom));
+  flex:0 0 auto;
+  box-sizing:border-box;
+  padding:5px max(4px,var(--zuno-safe-right)) var(--zuno-safe-bottom) max(4px,var(--zuno-safe-left));
+}
+.zuno-reels-bottom-nav button{
+  flex:1 1 0;
+  min-width:0;
+  min-height:44px;
+  padding:2px;
+  font-size:clamp(9px,2.5vw,11px);
+}
+.zuno-reels-bottom-nav button svg{width:22px;height:22px}
+.zuno-reels-modal{padding:max(8px,var(--zuno-safe-top)) max(8px,var(--zuno-safe-right)) max(8px,var(--zuno-safe-bottom)) max(8px,var(--zuno-safe-left))}
+.zuno-reels-editor,.zuno-reels-comments{
+  width:min(100%,520px);
+  max-width:100%;
+  max-height:calc(100dvh - 16px - var(--zuno-safe-top) - var(--zuno-safe-bottom));
+  min-width:0;
+  overflow-x:hidden;
+}
+.zuno-reels-editor-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+.zuno-reels-edit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.zuno-reels-editor label,.zuno-reels-edit-section{min-width:0}
+.zuno-reels-editor input,.zuno-reels-editor textarea,.zuno-reels-editor select{width:100%;min-width:0}
+@media(max-width:600px){
+  .app-shell{padding-left:max(10px,var(--zuno-safe-left));padding-right:max(10px,var(--zuno-safe-right))}
+  .topbar,.discovery-topbar{gap:6px}
+  .brand{font-size:clamp(19px,5.5vw,24px)}
+  .discovery-topbar-actions{gap:clamp(4px,1.4vw,8px)}
+  .discovery-top-filter,.discovery-top-refresh{padding-inline:clamp(7px,2vw,11px);white-space:nowrap}
+  .discovery-top-refresh span{display:inline}
+  .zuno-stories{width:100%;min-width:0}
+  .stories-heading{gap:8px;flex-wrap:wrap}
+  .stories-rail{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  .home-content{padding-top:clamp(18px,5vw,30px);padding-bottom:calc(88px + var(--zuno-safe-bottom))}
+  .people-grid,.lives-grid{grid-template-columns:minmax(0,1fr)}
+  .person-card-gallery{height:auto;aspect-ratio:1/1}
+  .zuno-bottom-nav{
+    position:fixed;
+    z-index:950;
+    left:0;
+    right:0;
+    bottom:0;
+    width:100%;
+    min-height:64px;
+    height:auto;
+    padding-top:7px;
+    padding-bottom:max(7px,var(--zuno-safe-bottom));
+  }
+  .zuno-bottom-nav button{padding:5px 1px;gap:3px}
+  .zuno-bottom-nav button svg{width:21px;height:21px}
+  .zuno-bottom-nav button span,.zuno-bottom-nav button small{font-size:clamp(8px,2.2vw,10px);line-height:1.1}
+  .zuno-map-floating-actions{bottom:calc(86px + var(--zuno-safe-bottom))}
+  .zuno-reels-header{gap:7px;padding-top:6px;padding-bottom:6px}
+  .zuno-reels-header button{padding-inline:6px}
+  .zuno-reel-buttons{right:max(5px,var(--zuno-safe-right));gap:clamp(7px,1.25vh,12px)}
+  .zuno-reel-buttons button{min-height:38px}
+  .zuno-reel-info{left:10px;right:68px;bottom:16px}
+  .zuno-reels-bottom-nav{height:calc(54px + var(--zuno-safe-bottom));min-height:calc(54px + var(--zuno-safe-bottom))}
+}
+@media(max-width:380px){
+  .app-shell{padding-left:max(8px,var(--zuno-safe-left));padding-right:max(8px,var(--zuno-safe-right))}
+  .discovery-topbar-actions{gap:4px}
+  .discovery-top-filter{font-size:10px}
+  .discovery-top-refresh span{display:none}
+  .zuno-bottom-nav button svg{width:19px;height:19px}
+  .zuno-reels-header{gap:5px}
+  .zuno-reels-header button{font-size:10px;padding-inline:5px}
+  .zuno-reel-buttons{gap:6px}
+  .zuno-reel-buttons svg{width:20px;height:20px}
+  .zuno-reel-buttons small{font-size:8px}
+  .zuno-reel-info{right:62px}
+}
+@media(max-height:650px) and (max-width:900px){
+  .zuno-reel-buttons{gap:5px;bottom:10px}
+  .zuno-reel-buttons button{min-height:34px}
+  .zuno-reel-buttons svg{width:19px;height:19px}
+  .zuno-reel-buttons small{font-size:8px}
+  .zuno-reel-info{bottom:10px}
+}
+@media(min-width:760px){
+  .app-shell{max-width:1440px}
+  .people-grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .zuno-reels-screen{max-width:100vw}
+  .zuno-reel{max-width: min(100%, 900px);margin-inline:auto}
+}
