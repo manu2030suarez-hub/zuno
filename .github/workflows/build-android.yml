@@ -22,7 +22,7 @@ on:
       - '.github/workflows/build-android.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -218,6 +218,35 @@ jobs:
               else:
                   raise SystemExit("No se encontró el bloque de plugins de Android para activar Firebase.")
               app.write_text(app_text)
+          PY
+
+      - name: Configure ZUNO HTTPS app links
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(path)
+          root = tree.getroot()
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("No se encontró application")
+          activity = next((item for item in app.findall("activity") if item.get(android + "name", "").endswith("MainActivity")), None)
+          if activity is None:
+              raise SystemExit("No se encontró MainActivity")
+          for filt in list(activity.findall("intent-filter")):
+              if any(d.get(android + "host") in ("www.zuno.qd.je", "zuno.qd.je") for d in filt.findall("data")):
+                  activity.remove(filt)
+          filt = ET.SubElement(activity, "intent-filter")
+          ET.SubElement(filt, "action", {android + "name": "android.intent.action.VIEW"})
+          ET.SubElement(filt, "category", {android + "name": "android.intent.category.DEFAULT"})
+          ET.SubElement(filt, "category", {android + "name": "android.intent.category.BROWSABLE"})
+          ET.SubElement(filt, "data", {android + "scheme": "https", android + "host": "www.zuno.qd.je"})
+          ET.SubElement(filt, "data", {android + "scheme": "https", android + "host": "zuno.qd.je"})
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          print("Enlaces HTTPS de ZUNO configurados para ambos dominios.")
           PY
 
       - name: Sync Capacitor
@@ -431,6 +460,19 @@ jobs:
           else
             echo "aapt no disponible."
           fi
+
+      - name: Publish stable Android APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: zuno-android-latest
+          name: ZUNO para Android — última versión
+          body: APK Android más reciente de ZUNO. Descarga directa.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
