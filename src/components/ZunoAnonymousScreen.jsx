@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
-export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, onBack, onOpenProfile, bottomNav = null }) {
+const ZunoInstagramStories = registerPlugin('ZunoInstagramStories')
+
+export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, guestMode = false, onGetProfile, onBack, onOpenProfile, bottomNav = null }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
   const [question, setQuestion] = useState('')
@@ -16,7 +18,9 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [linkCopied, setLinkCopied] = useState(false)
   const [error, setError] = useState('')
+  const [showAccessCta, setShowAccessCta] = useState(false)
 
   const loadInbox = useCallback(async () => {
     if (!session?.user?.id) return
@@ -69,7 +73,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     : <span>{label || 'miembro'}</span>
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
-    const url = new URL('https://manu2030suarez-hub.github.io/zuno/')
+    const url = new URL('https://www.zuno.qd.je/')
     url.searchParams.set('ask', profile.username)
     return url.toString()
   }, [profile?.username])
@@ -78,7 +82,9 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     if (!shareUrl) return
     try {
       await navigator.clipboard.writeText(shareUrl)
-      setFeedback('¡Enlace copiado! Compartilo en tu biografía o en tus historias.')
+      setLinkCopied(true)
+      window.setTimeout(() => setLinkCopied(false), 1800)
+      setFeedback('¡URL copiada! Ya podés compartir tu enlace.')
       setError('')
     } catch {
       setError('No se pudo copiar automáticamente. Copiá este enlace: ' + shareUrl)
@@ -218,6 +224,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   async function sendQuestion(event) {
     event.preventDefault()
     if (!targetUsername.trim() || !question.trim()) return
+    if (!session?.user?.id) { setShowAccessCta(true); return }
     setBusy('send')
     setError('')
     setFeedback('')
@@ -367,25 +374,26 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 94, 1860)
       const blob = await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('No se pudo generar la imagen.')),'image/png'))
       const file = new File([blob], 'zuno-respuesta.png', { type: 'image/png' })
-      let shared = false
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
-          shared = true
-        } catch (shareError) {
-          if (shareError?.name === 'AbortError') return
-        }
-      }
-      if (!shared) {
+      if (Capacitor.isNativePlatform()) {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+          reader.onerror = () => reject(new Error('No se pudo preparar la imagen para Instagram.'))
+          reader.readAsDataURL(blob)
+        })
+        await ZunoInstagramStories.shareToStories({ imageBase64: base64, mimeType: 'image/png' })
+      } else if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
+      } else {
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = 'zuno-respuesta.png'
+        link.download = file.name
         document.body.appendChild(link)
         link.click()
         link.remove()
         URL.revokeObjectURL(url)
-        setFeedback('Tarjeta creada. Ya podés subirla a tu historia de Instagram.')
+        setFeedback('La tarjeta se descargó. En este navegador, compartila desde Instagram.')
       }
     } catch (shareError) {
       if (shareError?.name !== 'AbortError') setError(shareError?.message || 'No se pudo crear la tarjeta.')
@@ -453,7 +461,8 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 <button type="button" className={anonymous?'active':''} onClick={()=>setAnonymous(true)}><EyeOff size={17}/><span><strong>Anónima</strong><small>No verá tu identidad</small></span>{anonymous&&<Check size={17}/>}</button>
                 <button type="button" className={!anonymous?'active':''} onClick={()=>setAnonymous(false)}><Eye size={17}/><span><strong>Con mi identidad</strong><small>Verá tu perfil de ZUNO</small></span>{!anonymous&&<Check size={17}/>}</button>
               </div>
-              <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':'Enviar pregunta'}</button>
+              <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':guestMode?'Continuar para enviar':'Enviar pregunta'}</button>
+              {guestMode && showAccessCta && <div className="zuno-anon-access-cta"><strong>¡Tu pregunta ya está lista!</strong><p>Creá tu perfil gratis para enviarla y seguir participando en ZUNO.</p><button className="zuno-anon-primary" type="button" onClick={()=>onGetProfile?.('signup')}>Conseguir mi perfil</button><button className="logout-btn" type="button" onClick={()=>onGetProfile?.('login')}>Ya tengo cuenta · Iniciar sesión</button></div>}
             </form>}
             <section className="zuno-anon-public-answers">
               <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntas y respuestas públicas</h2><p>Respuestas que {linkedUsername(targetUsername)} decidió compartir en su perfil.</p></div></div>
@@ -468,7 +477,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
           <>
             <section className="zuno-anon-share-card">
               <div><span className="zuno-anon-share-kicker"><Share2 size={14}/> TU ENLACE PERSONAL</span><h2>Que empiecen las preguntas.</h2><p>Compartí tu enlace en Instagram y recibí preguntas de la comunidad ZUNO.</p></div>
-              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" onClick={copyShareLink} disabled={!shareUrl}><Copy size={16}/> Copiar</button><button type="button" className="zuno-anon-instagram-button" onClick={shareQuestionLinkToInstagram} disabled={!shareUrl||busy==='instagram'}><Share2 size={16}/>{busy==='instagram'?'Preparando…':'Instagram'}</button></div>
+              <div className="zuno-anon-share-link"><span>{shareUrl || 'Completá tu nombre de usuario para crear el enlace'}</span><button type="button" className={linkCopied?'is-copied':''} onClick={copyShareLink} disabled={!shareUrl}>{linkCopied?<Check size={16}/>:<Copy size={16}/>} {linkCopied?'¡URL copiada!':'Copiar'}</button><button type="button" className="zuno-anon-instagram-button" onClick={shareQuestionLinkToInstagram} disabled={!shareUrl||busy==='instagram'}><Share2 size={16}/>{busy==='instagram'?'Preparando…':'Instagram'}</button></div>
             </section>
             <div className="zuno-anon-tabs" role="tablist" aria-label="Preguntas"><button type="button" className={tab==='inbox'?'active':''} onClick={()=>setTab('inbox')}><Inbox size={16}/> Mi bandeja <span>{pendingCount}</span></button><button type="button" className={tab==='settings'?'active':''} onClick={()=>setTab('settings')}><Settings size={16}/> Configuración</button></div>
             {tab==='settings' ? <section className="zuno-anon-card zuno-anon-settings-card"><div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><Settings size={21}/></span><div><h2>Recepción de preguntas</h2><p>Vos decidís cuándo querés recibir preguntas.</p></div></div><label className="zuno-anon-toggle"><span><strong>{enabled?'Recibiendo preguntas':'Preguntas pausadas'}</strong><small>{enabled?'Tu enlace está activo y otras personas pueden enviarte preguntas.':'Tu enlace no permitirá nuevos envíos.'}</small></span><input type="checkbox" checked={enabled} disabled={busy==='settings'} onChange={event=>toggleReceiving(event.target.checked)}/></label></section> :
@@ -476,9 +485,9 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 {loading ? <div className="zuno-anon-empty">Cargando tu bandeja…</div> : questions.length ? questions.map(item=><article className="zuno-anon-question" key={item.id}>
                   <div className="zuno-anon-question-meta"><span>{item.is_anonymous?<><EyeOff size={14}/> Pregunta anónima</>:<><AtSign size={14}/> {linkedUsername(item.sender?.username, item.sender?.username || item.sender?.display_name || 'miembro')}</>}</span><time>{new Date(item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
                   <p className="zuno-anon-question-body">{item.body}</p>
-                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><label className="zuno-anon-public-toggle"><input type="checkbox" checked={item.is_public === true} disabled={busy==='public-'+item.id} onChange={event=>setQuestionPublic(item.id,event.target.checked)}/><span>Mostrar esta respuesta en mi perfil público</span></label><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Creando tarjeta…':'Crear tarjeta para historia'}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
+                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><label className="zuno-anon-public-toggle"><input type="checkbox" checked={item.is_public === true} disabled={busy==='public-'+item.id} onChange={event=>setQuestionPublic(item.id,event.target.checked)}/><span>Mostrar esta respuesta en mi perfil público</span></label><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Abriendo Instagram…':<><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="18" cy="6" r="0.8" fill="currentColor" stroke="none"/></svg> Compartir con Instagram</>}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
                   <button type="button" className="zuno-anon-delete" onClick={()=>deleteQuestion(item.id)} disabled={busy===item.id} aria-label="Eliminar pregunta"><Trash2 size={15}/></button>
-                </article>) : <div className="zuno-anon-empty"><span className="zuno-anon-empty-icon"><MessageCircle size={27}/></span><h2>Tu bandeja está esperando.</h2><p>Compartí tu enlace para recibir las primeras preguntas.</p><button type="button" onClick={copyShareLink}><Copy size={16}/> Copiar mi enlace</button></div>}
+                </article>) : <div className="zuno-anon-empty"><span className="zuno-anon-empty-icon"><MessageCircle size={27}/></span><h2>Tu bandeja está esperando.</h2><p>Compartí tu enlace para recibir las primeras preguntas.</p><button type="button" className={linkCopied?'is-copied':''} onClick={copyShareLink}>{linkCopied?<Check size={16}/>:<Copy size={16}/>} {linkCopied?'¡URL copiada!':'Copiar mi enlace'}</button></div>}
               </div>}
           </>
         )}
