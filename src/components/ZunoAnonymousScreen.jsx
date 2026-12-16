@@ -161,6 +161,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
   const [question, setQuestion] = useState('')
   const [anonymous, setAnonymous] = useState(true)
+  const [shareQuestionLocation, setShareQuestionLocation] = useState(false)
   const [answerDrafts, setAnswerDrafts] = useState({})
   const [questions, setQuestions] = useState([])
   const [publicAnswers, setPublicAnswers] = useState([])
@@ -327,10 +328,30 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     setBusy('send')
     setError('')
     setFeedback('')
+    let senderLatitude = null
+    let senderLongitude = null
+    if (shareQuestionLocation) {
+      if (!navigator.geolocation) {
+        setError('Este dispositivo no permite compartir la ubicación desde el navegador.')
+        setBusy('')
+        return
+      }
+      try {
+        const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }))
+        senderLatitude = position.coords.latitude
+        senderLongitude = position.coords.longitude
+      } catch (locationError) {
+        setError('No se pudo obtener tu ubicación. Permití el acceso o desactivá la opción para enviar sin ubicación.')
+        setBusy('')
+        return
+      }
+    }
     const { error: sendError } = await supabase.rpc('zuno_submit_question', {
       p_recipient_username: targetUsername.trim().replace(/^@/, ''),
       p_body: question.trim(),
-      p_is_anonymous: anonymous
+      p_is_anonymous: anonymous,
+      p_sender_latitude: senderLatitude,
+      p_sender_longitude: senderLongitude
     })
     if (sendError) setError(sendError.message)
     else {
@@ -596,6 +617,10 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 <button type="button" className={anonymous?'active':''} onClick={()=>setAnonymous(true)}><EyeOff size={17}/><span><strong>Anónima</strong><small>No verá tu identidad</small></span>{anonymous&&<Check size={17}/>}</button>
                 <button type="button" className={!anonymous?'active':''} onClick={()=>setAnonymous(false)}><Eye size={17}/><span><strong>Con mi identidad</strong><small>Verá tu perfil de ZUNO</small></span>{!anonymous&&<Check size={17}/>}</button>
               </div>
+              <label className="zuno-anon-location-consent" style={{display:'flex',gap:10,alignItems:'flex-start',padding:'12px 0',fontSize:13}}>
+                <input type="checkbox" checked={shareQuestionLocation} onChange={event=>setShareQuestionLocation(event.target.checked)} />
+                <span><strong>Compartir mi ubicación con ZUNO</strong><small style={{display:'block',opacity:.75}}>Opcional. Solo la administración podrá verla; no se mostrará a quien recibe la pregunta, aunque sea anónima. Se solicitará permiso al enviar.</small></span>
+              </label>
               <button className="zuno-anon-primary" type="submit" disabled={busy==='send'||!question.trim()}><Send size={17}/>{busy==='send'?'Enviando…':guestMode?'Continuar para enviar':'Enviar pregunta'}</button>
               {guestMode && showAccessCta && <div className="zuno-anon-access-cta"><strong>¡Tu pregunta ya está lista!</strong><p>Creá tu perfil gratis para enviarla y seguir participando en ZUNO.</p><button className="zuno-anon-primary" type="button" onClick={()=>onGetProfile?.('signup')}>Conseguir mi perfil</button><button className="logout-btn" type="button" onClick={()=>onGetProfile?.('login')}>Ya tengo cuenta · Iniciar sesión</button></div>}
             </form>}
