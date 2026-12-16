@@ -578,19 +578,45 @@ jobs:
           bg.text = "@drawable/zuno_splash"
           tree.write(theme_file, encoding="utf-8", xml_declaration=True)
 
-          # Android 12+: use the platform splash API, with ZUNO artwork and branded background.
+          # Explicitly bind the launch theme to the actual Capacitor activity.
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_tree = ET.parse(manifest)
+          manifest_root = manifest_tree.getroot()
+          application = manifest_root.find("application")
+          if application is None:
+              raise SystemExit("No se encontró application en AndroidManifest.xml")
+          activity = next((item for item in application.findall("activity")
+                           if item.get(android + "name", "").endswith("MainActivity")), None)
+          if activity is None:
+              raise SystemExit("No se encontró MainActivity para aplicar la pantalla de inicio ZUNO.")
+          activity.set(android + "theme", "@style/AppTheme.NoActionBarLaunch")
+          manifest_tree.write(manifest, encoding="utf-8", xml_declaration=True)
+
+          # Android 12+: set explicit AndroidX splash attributes and retain a branded
+          # window background as a fallback for devices that briefly redraw the window.
           v31 = res / "values-v31"
           v31.mkdir(parents=True, exist_ok=True)
           (v31 / "styles.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
           <resources>
               <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-                  <item name="windowSplashScreenBackground">#080315</item>
+                  <item name="windowSplashScreenBackground">@color/zuno_splash_background</item>
                   <item name="windowSplashScreenAnimatedIcon">@drawable/zuno_splash_logo</item>
+                  <item name="windowSplashScreenIconBackgroundColor">@color/zuno_splash_background</item>
                   <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+                  <item name="android:windowBackground">@drawable/zuno_splash</item>
               </style>
           </resources>
           """)
-          print("Pantalla de inicio ZUNO configurada para Android 11 y anteriores y Android 12+.")
+          # Fail early if the launch activity is not using the ZUNO launch theme.
+          check = ET.parse(manifest).getroot()
+          app_check = check.find("application")
+          launch_check = next((item for item in app_check.findall("activity")
+                               if item.get(android + "name", "").endswith("MainActivity")), None)
+          if launch_check is None or launch_check.get(android + "theme") != "@style/AppTheme.NoActionBarLaunch":
+              raise SystemExit("La actividad principal no quedó vinculada al tema de inicio ZUNO.")
+          if not (drawable / "zuno_splash_logo.png").exists() or not (drawable_xml / "zuno_splash.xml").exists():
+              raise SystemExit("Faltan los recursos gráficos de la pantalla de inicio ZUNO.")
+          print("OK: MainActivity usa AppTheme.NoActionBarLaunch y el splash ZUNO está configurado para Android 11 y Android 12+.")
           PY
 
       - name: Build APK
@@ -611,6 +637,8 @@ jobs:
                   "res/drawable-nodpi-v4/zuno_launcher_foreground.png",
                   "res/mipmap-anydpi-v26/ic_launcher.xml",
                   "res/mipmap-anydpi-v26/ic_launcher_round.xml",
+                  "res/drawable-nodpi-v4/zuno_splash_logo.png",
+                  "res/drawable/zuno_splash.xml",
               ]
               missing = [name for name in required if name not in names]
               if missing:
@@ -626,7 +654,18 @@ jobs:
                   raise SystemExit("El APK todavía contiene el vector del robot Android: " + ", ".join(robot_files))
               print("OK: APK incluye foreground ZUNO y ambos iconos adaptativos.")
               print("OK: no se encontró el vector gráfico del robot Android en recursos empaquetados.")
+              print("OK: APK contiene el logo y el drawable de la pantalla de inicio ZUNO.")
           PY
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort | tail -n 1)"
+          if [ -z "$AAPT" ]; then
+            echo "No se encontró aapt para verificar el tema de inicio." >&2
+            exit 1
+          fi
+          "$AAPT" dump resources "$APK" > /tmp/zuno-resources.txt
+          grep -q "style/AppTheme.NoActionBarLaunch" /tmp/zuno-resources.txt
+          grep -q "windowSplashScreenBackground" /tmp/zuno-resources.txt
+          echo "OK: el APK empaqueta el tema Android de inicio ZUNO y su fondo personalizado."
 
       - name: Verify final Android notification manifest
         run: |
