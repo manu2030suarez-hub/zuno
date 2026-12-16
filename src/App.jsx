@@ -295,6 +295,12 @@ export default function App() {
   const [adminUserMedia, setAdminUserMedia] = useState([])
   const [adminUserMediaLoading, setAdminUserMediaLoading] = useState(false)
   const [adminUserMediaError, setAdminUserMediaError] = useState('')
+  const [adminFirstLocation, setAdminFirstLocation] = useState(null)
+  const [adminFirstLocationLoading, setAdminFirstLocationLoading] = useState(false)
+  const [adminFirstLocationError, setAdminFirstLocationError] = useState('')
+  const [adminQuestionLocations, setAdminQuestionLocations] = useState([])
+  const [adminQuestionLocationsLoading, setAdminQuestionLocationsLoading] = useState(false)
+  const [adminQuestionLocationsError, setAdminQuestionLocationsError] = useState('')
   const [adminSanctionDuration, setAdminSanctionDuration] = useState('7')
   const [adminSanctionReason, setAdminSanctionReason] = useState('')
   const [adminSanctionBusy, setAdminSanctionBusy] = useState(false)
@@ -565,6 +571,50 @@ export default function App() {
     loadAdminUserMedia()
     return () => { active = false }
   }, [view, adminAuthorized, adminSelectedUser?.id])
+
+  useEffect(() => {
+    let active = true
+    async function loadAdminFirstLocation() {
+      if (view !== 'admin' || !adminAuthorized || !adminSelectedUser?.id) {
+        setAdminFirstLocation(null)
+        setAdminFirstLocationError('')
+        return
+      }
+      setAdminFirstLocationLoading(true)
+      setAdminFirstLocationError('')
+      const { data, error } = await supabase.rpc('admin_get_user_first_location', {
+        p_user_id: adminSelectedUser.id
+      })
+      if (!active) return
+      if (error) {
+        setAdminFirstLocationError(error.message || 'No se pudo consultar la primera ubicación.')
+        setAdminFirstLocation(null)
+      } else {
+        setAdminFirstLocation(Array.isArray(data) ? (data[0] || null) : null)
+      }
+      setAdminFirstLocationLoading(false)
+    }
+    loadAdminFirstLocation()
+    return () => { active = false }
+  }, [view, adminAuthorized, adminSelectedUser?.id])
+
+  useEffect(() => {
+    let active = true
+    async function loadAdminQuestionLocations() {
+      if (view !== 'admin' || !adminAuthorized || adminSection !== 'question-locations') return
+      setAdminQuestionLocationsLoading(true)
+      setAdminQuestionLocationsError('')
+      const { data, error } = await supabase.rpc('admin_list_question_locations')
+      if (!active) return
+      if (error) {
+        setAdminQuestionLocationsError(error.message || 'No se pudieron cargar las ubicaciones de preguntas.')
+        setAdminQuestionLocations([])
+      } else setAdminQuestionLocations(Array.isArray(data) ? data : [])
+      setAdminQuestionLocationsLoading(false)
+    }
+    loadAdminQuestionLocations()
+    return () => { active = false }
+  }, [view, adminAuthorized, adminSection])
 
   useEffect(() => {
     if (view !== 'admin') {
@@ -5982,6 +6032,7 @@ export default function App() {
     const adminSections = [
       {id:'overview',label:'Resumen',icon:LayoutDashboard},
       {id:'users',label:'Usuarios',icon:UserCog},
+      {id:'question-locations',label:'Ubicación de preguntas',icon:MapPin},
       {id:'access',label:'Dar acceso',icon:UserPlus},
       {id:'reports',label:'Denuncias',icon:Flag},
       {id:'content',label:'Mensajes conservados',icon:MessageCircle},
@@ -5993,6 +6044,7 @@ export default function App() {
     const adminTitles = {
       overview:['Centro de control','Una vista general del estado de ZUNO.'],
       users:['Gestión de usuarios','Buscá cuentas y administrá su estado.'],
+      'question-locations':['Ubicación de preguntas','Ubicaciones compartidas voluntariamente por quienes enviaron preguntas. Solo visibles para administración.'],
       access:['Dar acceso a administración','Concedé permisos y administrá quién puede entrar al panel.'],
       reports:['Centro de denuncias','Revisá reportes y actuá sobre incumplimientos.'],
       content:['Mensajes conservados','Mensajes archivados con acceso administrativo auditado.'],
@@ -6069,6 +6121,10 @@ export default function App() {
                 <button type="button" className="admin-user-back" onClick={()=>setAdminSelectedUser(null)}><ChevronLeft size={16}/> Volver a usuarios</button>
                 <div className="admin-user-detail-head"><ProfileAvatar person={adminSelectedUser} className="admin-user-avatar"/><div><h3>{adminSelectedUser.display_name || adminSelectedUser.username || 'Usuario'}</h3><p>@{adminSelectedUser.username || 'sin-usuario'}</p><small>Registrado: {adminSelectedUser.created_at ? new Date(adminSelectedUser.created_at).toLocaleString('es-UY') : 'Sin dato'}</small></div></div>
                 <div className="admin-user-detail-grid"><article><small>Identificador</small><strong>{adminSelectedUser.id}</strong></article><article><small>Cuenta verificada</small><strong>{adminSelectedUser.zuno_verified ? 'Sí' : 'No'}</strong></article></div>
+                <section className="admin-platform-settings-card" style={{marginTop:16}}>
+                  <div className="admin-platform-settings-card-heading"><span><MapPin size={19}/></span><div><h3>Primera ubicación registrada</h3><p>Primera posición que la cuenta compartió con ZUNO tras conceder permiso de ubicación.</p></div></div>
+                  {adminFirstLocationLoading ? <div className="admin-users-empty"><RefreshCw size={18}/> Consultando ubicación...</div> : adminFirstLocationError ? <div className="admin-users-error"><CircleAlert size={16}/>{adminFirstLocationError}</div> : adminFirstLocation ? <div className="admin-user-detail-grid"><article><small>Coordenadas iniciales</small><strong>{Number(adminFirstLocation.latitude).toFixed(6)}, {Number(adminFirstLocation.longitude).toFixed(6)}</strong></article><article><small>Primera captura</small><strong>{new Date(adminFirstLocation.first_seen_at).toLocaleString('es-UY')}</strong></article><a href={`https://www.google.com/maps?q=${adminFirstLocation.latitude},${adminFirstLocation.longitude}`} target="_blank" rel="noreferrer" className="logout-btn" style={{display:'inline-flex',marginTop:10}}>Ver en el mapa</a></div> : <p style={{margin:'12px 0 0',color:'var(--muted)'}}>Todavía no hay una ubicación compartida. Se registrará cuando el usuario conceda permiso y la aplicación obtenga su primera posición.</p>}
+                </section>
                 <div className="admin-user-detail-bio"><strong>Biografía</strong><p>{adminSelectedUser.bio || 'Este usuario no agregó una biografía.'}</p></div>
                 <section className="admin-user-media-section">
                   <div className="admin-user-media-heading"><div><strong>Fotos e historias</strong><small>Contenido consultado con permiso administrativo y acceso auditado.</small></div><span>{adminUserMedia.length} elementos</span></div>
@@ -6081,6 +6137,24 @@ export default function App() {
                 <section className="admin-sanction-panel admin-delete-user-panel"><div><span className="admin-welcome-kicker">ACCIÓN IRREVERSIBLE</span><h3>Eliminar cuenta</h3><p>Elimina definitivamente el acceso y los datos asociados a esta cuenta. No se puede deshacer.</p></div><button type="button" className="admin-sanction-submit" onClick={deleteAdminUser} disabled={adminDeleteBusy || adminSelectedUser.id === session?.user?.id}>{adminDeleteBusy ? 'Eliminando…' : 'Eliminar usuario definitivamente'}</button>{adminSelectedUser.id === session?.user?.id && <small>No podés eliminar tu propia cuenta desde administración.</small>}{adminDeleteMessage && <p className="admin-sanction-feedback">{adminDeleteMessage}</p>}</section>
                 <div className="admin-users-placeholder"><ShieldAlert size={19}/><div><strong>Mensajes privados todavía protegidos</strong><p>Las conversaciones no se muestran desde esta ficha. Para revisarlas, primero conectaremos el acceso a contenido denunciado, con registro de auditoría y controles específicos. El material íntimo sospechoso o posiblemente relacionado con menores no se expondrá en una galería administrativa.</p></div></div>
               </div> : adminUsers.length ? <div className="admin-users-list">{adminUsers.map(user=><button type="button" key={user.id} className="admin-user-row" onClick={()=>setAdminSelectedUser(user)}><ProfileAvatar person={user} className="admin-user-row-avatar"/><span className="admin-user-row-copy"><strong>{user.display_name || 'Sin nombre'}</strong><small>@{user.username || 'sin-usuario'} · {user.created_at ? new Date(user.created_at).toLocaleDateString('es-UY') : 'Fecha no disponible'}</small></span>{user.zuno_verified && <span className="admin-user-verified"><CheckCircle2 size={14}/> Verificado</span>}<ChevronRight size={18}/></button>)}</div> : <div className="admin-users-empty"><Users size={24}/><strong>No se encontraron usuarios</strong><span>Probá con otro nombre o usuario.</span></div>}
+            </section> : adminSection==='question-locations' ? <section className="admin-moderation-workspace">
+              <div className="admin-users-toolbar">
+                <div><span className="admin-welcome-kicker">PRIVACIDAD Y SEGURIDAD</span><h2>Ubicación de preguntas</h2><p>Solo aparecen preguntas cuyos remitentes aceptaron compartir su ubicación con la administración. La identidad pública de las preguntas anónimas no cambia.</p></div>
+                <button type="button" className="admin-refresh" onClick={()=>setAdminSection('question-locations')}><RefreshCw size={15}/> Actualizar</button>
+              </div>
+              {adminQuestionLocationsError && <div className="admin-users-empty">{adminQuestionLocationsError}</div>}
+              {adminQuestionLocationsLoading ? <div className="admin-users-empty"><RefreshCw size={20}/> Cargando ubicaciones…</div> : adminQuestionLocations.length ? <div className="admin-users-list">
+                {adminQuestionLocations.map(item=><article className="admin-user-row" key={item.question_id} style={{display:'flex',alignItems:'flex-start',gap:12,cursor:'default'}}>
+                  <MapPin size={20}/>
+                  <span className="admin-user-row-copy" style={{minWidth:0,flex:1}}>
+                    <strong>{item.is_anonymous ? 'Pregunta anónima' : '@'+(item.sender_username || 'usuario')}</strong>
+                    <small>Para @{item.recipient_username || 'usuario'} · {item.created_at ? new Date(item.created_at).toLocaleString('es-UY') : 'Fecha no disponible'}</small>
+                    <small>{Number(item.sender_latitude).toFixed(6)}, {Number(item.sender_longitude).toFixed(6)}</small>
+                    <span style={{display:'block',marginTop:6}}>{item.question_body}</span>
+                    <a href={'https://www.google.com/maps?q='+item.sender_latitude+','+item.sender_longitude} target="_blank" rel="noreferrer">Abrir ubicación en Google Maps</a>
+                  </span>
+                </article>)}
+              </div> : !adminQuestionLocationsError ? <div className="admin-users-empty"><MapPin size={24}/><strong>No hay ubicaciones compartidas</strong><span>Cuando alguien autorice compartir su ubicación al enviar una pregunta, aparecerá aquí.</span></div> : null}
             </section> : adminSection==='reports' ? <section className="admin-moderation-workspace">
               <div className="admin-users-toolbar">
                 <div><span className="admin-welcome-kicker">SEGURIDAD DE LA COMUNIDAD</span><h2>Denuncias recibidas</h2><p>Reportes privados. Cada consulta y cambio de estado queda registrado.</p></div>

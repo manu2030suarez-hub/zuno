@@ -6,6 +6,7 @@ on:
     branches:
       - fix/responsive-layout-all-tabs-v2
       - feat/zuno-custom-domain-guest-ask-daily-prompts
+      - feat/zuno-question-card-cache-instagram-fix
   push:
     branches:
       - main
@@ -17,10 +18,12 @@ on:
       - feature/zuno-instagram-story-share
       - fix/responsive-layout-all-tabs-v2
       - feat/zuno-custom-domain-guest-ask-daily-prompts
+      - feat/zuno-question-card-cache-instagram-fix
       - fix/responsive-layout-all-tabs
     paths:
       - 'package.json'
       - 'src/**'
+      - 'styles.css'
       - 'index.html'
       - 'assets/**'
       - 'supabase/**'
