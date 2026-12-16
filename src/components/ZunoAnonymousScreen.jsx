@@ -5,30 +5,22 @@ import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
 async function drawZunoAppIcon(ctx, x, y, size) {
-  try {
-    const icon = new Image()
-    icon.src = `${import.meta.env.BASE_URL}assets/zuno-android-icon.svg`
-    await new Promise((resolve, reject) => {
-      icon.onload = resolve
-      icon.onerror = reject
-    })
-    ctx.drawImage(icon, x, y, size, size)
-  } catch {
-    const gradient = ctx.createLinearGradient(x, y, x + size, y + size)
-    gradient.addColorStop(0, '#ed4f9d')
-    gradient.addColorStop(1, '#8d50ed')
-    ctx.fillStyle = gradient
-    ctx.beginPath()
-    ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#fff'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = `800 ${Math.round(size * .68)}px Arial, sans-serif`
-    ctx.fillText('z', x + size / 2, y + size / 2 + 2)
-    ctx.textBaseline = 'alphabetic'
-    ctx.textAlign = 'left'
-  }
+  // Dibujar el isotipo directamente en el canvas evita depender de SVG externos,
+  // rutas BASE_URL o permisos CORS al compartir la historia desde Android.
+  const gradient = ctx.createLinearGradient(x, y, x + size, y + size)
+  gradient.addColorStop(0, '#ed4f9d')
+  gradient.addColorStop(1, '#8d50ed')
+  ctx.save()
+  ctx.fillStyle = gradient
+  ctx.beginPath()
+  ctx.roundRect(x, y, size, size, size * .28)
+  ctx.fill()
+  ctx.fillStyle = '#fff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = `900 ${Math.round(size * .72)}px Arial, sans-serif`
+  ctx.fillText('z', x + size / 2, y + size / 2 + size * .025)
+  ctx.restore()
 }
 
 async function loadCardAvatar(url) {
@@ -465,9 +457,33 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.fillStyle = '#ffffff'
       ctx.font = '600 44px Manrope, Arial, sans-serif'
       drawWrapped(item.answer, 94, 1230, 880, 68, 7)
+      const ownerAvatar = await loadCardAvatar(profileAvatarUrl)
+      if (ownerAvatar) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(125, 1704, 29, 0, Math.PI * 2)
+        ctx.clip()
+        ctx.drawImage(ownerAvatar, 96, 1675, 58, 58)
+        ctx.restore()
+        ctx.strokeStyle = '#f18ac2'
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.arc(125, 1704, 30, 0, Math.PI * 2)
+        ctx.stroke()
+      } else {
+        ctx.fillStyle = '#8d50ed'
+        ctx.beginPath()
+        ctx.arc(125, 1704, 29, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#fff'
+        ctx.font = '800 24px Arial, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText((profile?.username || 'z').slice(0, 1).toUpperCase(), 125, 1712)
+        ctx.textAlign = 'left'
+      }
       ctx.fillStyle = '#a99ead'
       ctx.font = '500 22px Arial, sans-serif'
-      ctx.fillText('Respuesta de @' + (profile?.username || 'zuno'), 94, 1715)
+      ctx.fillText('Respuesta de @' + (profile?.username || 'zuno'), 170, 1715)
       ctx.fillStyle = '#f1b0d7'
       ctx.font = '700 25px Manrope, Arial, sans-serif'
       ctx.fillText('Hacé tu pregunta en ZUNO · link en mi bio', 94, 1770)
