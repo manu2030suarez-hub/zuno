@@ -202,7 +202,7 @@ jobs:
                   </provider>
           """
           if "zuno.fileprovider" not in manifest_text:
-              manifest_text = manifest_text.replace("</application>", provider + "\\n    </application>")
+              manifest_text = manifest_text.replace("</application>", provider + "\n    </application>")
               manifest.write_text(manifest_text)
           print("Puente nativo Instagram Stories instalado.")
           print("Puente nativo de ajustes de notificaciones instalado.")
