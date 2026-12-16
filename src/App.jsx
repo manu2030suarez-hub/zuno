@@ -1306,6 +1306,8 @@ export default function App() {
   const [profileLoading, setProfileLoading] = useState(true)
   const [profileLoadError, setProfileLoadError] = useState('')
   const [people, setPeople] = useState([])
+  const [guestDiscoveryPromptOpen, setGuestDiscoveryPromptOpen] = useState(false)
+  const [guestDiscoveryDismissals, setGuestDiscoveryDismissals] = useState(0)
   const [favoriteIds, setFavoriteIds] = useState([])
   const [activeTapIds, setActiveTapIds] = useState([])
   const [favoriteBusy, setFavoriteBusy] = useState('')
@@ -3091,6 +3093,49 @@ export default function App() {
       window.removeEventListener('touchend', onEnd)
     }
   }, [session?.user?.id, view, peopleLoading, showDiscoveryFilters])
+
+  useEffect(() => {
+    if (session?.user || view !== 'home') return
+    let active = true
+    setPeopleLoading(true)
+    setPeopleError('')
+    const loadGuestDiscovery = async () => {
+      const { data, error: listError } = await supabase
+        .from('profiles')
+        .select('id,display_name,username,bio,avatar_url,zuno_verified,interests,looking_for,created_at')
+        .order('created_at', { ascending: false })
+        .limit(24)
+      if (!active) return
+      if (listError) {
+        console.warn('No se pudo cargar Descubrir para visitantes:', listError.message)
+        setPeople([])
+        setPeopleError('Por ahora no pudimos cargar los perfiles. Probá nuevamente en unos segundos.')
+      } else {
+        setPeople((data || []).map(person => ({
+          ...person,
+          photos: person.avatar_url ? [{ url: person.avatar_url }] : [],
+          show_location: false,
+          show_age: false,
+          show_distance: false,
+          show_online: false,
+          isGuestPreview: true
+        })))
+      }
+      if (active) setPeopleLoading(false)
+    }
+    loadGuestDiscovery()
+    return () => { active = false }
+  }, [session?.user?.id, view, peopleRefresh])
+
+  useEffect(() => {
+    if (session?.user || view !== 'home') {
+      setGuestDiscoveryPromptOpen(false)
+      return
+    }
+    const delay = guestDiscoveryDismissals ? 45000 : 12000
+    const timer = window.setTimeout(() => setGuestDiscoveryPromptOpen(true), delay)
+    return () => window.clearTimeout(timer)
+  }, [session?.user?.id, view, guestDiscoveryDismissals])
 
   useEffect(() => {
     if (!session?.user || !['home', 'favorites', 'connections'].includes(view)) return
@@ -6510,6 +6555,27 @@ export default function App() {
           <p className="legal">Tu perfil podrá ampliarse más adelante con fotos, intereses y preferencias de privacidad.</p>
         </div>
       </section><ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+    </main>
+  )
+
+  if (!session?.user && view === 'home') return (
+    <main className="app-shell guest-discovery-shell">
+      <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><span className="top-note">CONEXIONES AUTÉNTICAS</span><button type="button" className="guest-discovery-login" onClick={()=>{setMode('login');setError('');setMessage('');setView('profile')}}>Iniciar sesión</button></header>
+      <section className="guest-discovery-intro"><span className="eyebrow"><span/> CONOCÉ ZUNO</span><h1>Descubrí nuevas <span>conexiones.</span></h1><p>Explorá algunos perfiles y conocé la comunidad antes de crear tu cuenta.</p><div className="guest-discovery-note"><Eye size={16}/> Estás navegando como visitante. Para interactuar necesitás una cuenta.</div></section>
+      {peopleError && <div className="notice error guest-discovery-error">{peopleError}</div>}
+      {peopleLoading && !people.length ? <div className="empty-state">Cargando perfiles…</div> : people.length ? <section className="guest-discovery-grid">{people.map(person=><article className="guest-discovery-card" key={person.id}>
+        <div className="guest-discovery-avatar">{person.avatar_url ? <img src={person.avatar_url} alt=""/> : <UserRound size={34}/>}</div>
+        <div className="guest-discovery-person"><h2>{person.display_name || 'Miembro de ZUNO'} {person.zuno_verified && <span className="verified-dot">✓</span>}</h2>{person.username && <small>@{person.username}</small>}{person.bio && <p>{person.bio}</p>}{person.interests?.length>0 && <div className="guest-discovery-tags">{person.interests.slice(0,4).map(tag=><span key={tag}>{tag}</span>)}</div>}</div>
+        <button type="button" onClick={()=>setGuestDiscoveryPromptOpen(true)}>Conocer perfil <ChevronRight size={16}/></button>
+      </article>)}</section> : <div className="empty-state">Todavía no hay perfiles públicos para mostrar.</div>}
+      <ZunoBottomNav view={view} setView={setView} onLogout={logout}/>
+      {guestDiscoveryPromptOpen && <div className="guest-discovery-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget){setGuestDiscoveryPromptOpen(false);setGuestDiscoveryDismissals(value=>value+1)}}}><section className="guest-discovery-modal" role="dialog" aria-modal="true" aria-labelledby="guest-discovery-title">
+        <button type="button" className="guest-discovery-modal-close" onClick={()=>{setGuestDiscoveryPromptOpen(false);setGuestDiscoveryDismissals(value=>value+1)}} aria-label="Seguir explorando"><X size={19}/></button>
+        <span className="guest-discovery-modal-mark"><Heart size={27} fill="currentColor"/></span><span className="eyebrow">TU PRÓXIMA CONEXIÓN EMPIEZA ACÁ</span><h2 id="guest-discovery-title">¿Te gustaría conocer más?</h2><p>Creá tu cuenta gratis para ver perfiles completos, conectar y empezar a conversar en ZUNO.</p>
+        <button type="button" className="submit-btn" onClick={()=>{setGuestDiscoveryPromptOpen(false);setMode('signup');setError('');setMessage('');setView('profile')}}>Crear cuenta gratis <span>→</span></button>
+        <button type="button" className="guest-discovery-modal-login" onClick={()=>{setGuestDiscoveryPromptOpen(false);setMode('login');setError('');setMessage('');setView('profile')}}>Ya tengo cuenta · Iniciar sesión</button>
+        <small>Podés seguir explorando y registrarte cuando quieras.</small>
+      </section></div>}
     </main>
   )
 
