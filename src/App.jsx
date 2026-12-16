@@ -1985,7 +1985,7 @@ export default function App() {
 
   useEffect(() => {
     if (authLoading) return
-    if (!session?.user) { setProfile(null); setProfileLoading(false); setView('profile'); return }
+    if (!session?.user) { setProfile(null); setProfileLoading(false); setView(anonymousAskUsername ? 'anonymous' : 'profile'); return }
     setProfileLoading(true)
     setProfileLoadError('')
     let active = true
