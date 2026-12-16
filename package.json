@@ -24,6 +24,7 @@
     "@anuradev/capacitor-phone-call-push-notification": "^7.2.0",
     "livekit-client": "^2.25.0",
     "@capacitor/app": "^7.0.1",
+    "@capacitor/browser": "^7.0.1",
     "@capacitor/share": "^7.0.2",
     "@capacitor/filesystem": "^7.1.4"
   },
