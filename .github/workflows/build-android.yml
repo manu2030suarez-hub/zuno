@@ -519,6 +519,71 @@ jobs:
           print("Receptor FCM de Capacitor Firebase retirado; se conserva el receptor de llamadas, que también entrega notificaciones comunes.")
           PY
 
+      - name: Configure native ZUNO splash screen
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import xml.etree.ElementTree as ET
+
+          logo_path = Path("file_0000000095a8820ebf40982ac6b9429e.png")
+          if not logo_path.exists():
+              raise SystemExit("No se encontró el logo original de ZUNO.")
+          res = Path("android/app/src/main/res")
+          logo = Image.open(logo_path).convert("RGBA")
+          logo.thumbnail((432, 432), Image.Resampling.LANCZOS)
+          splash_logo = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          splash_logo.alpha_composite(logo, ((432-logo.width)//2, (432-logo.height)//2))
+          drawable = res / "drawable-nodpi"
+          drawable.mkdir(parents=True, exist_ok=True)
+          splash_logo.save(drawable / "zuno_splash_logo.png")
+
+          # Android 11 and earlier: dark full-screen background with centered ZUNO logo.
+          drawable_xml = res / "drawable"
+          drawable_xml.mkdir(parents=True, exist_ok=True)
+          (drawable_xml / "zuno_splash.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:drawable="#080315" />
+              <item>
+                  <bitmap android:src="@drawable/zuno_splash_logo" android:gravity="center" android:filter="true" />
+              </item>
+          </layer-list>
+          """)
+
+          # Keep the generated Capacitor launch theme, replacing only its launch background.
+          candidates = [res / "values" / "styles.xml", res / "values" / "themes.xml"]
+          theme_file = next((p for p in candidates if p.exists()), None)
+          if theme_file is None:
+              raise SystemExit("No se encontró el archivo de estilos Android de Capacitor.")
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(theme_file)
+          root = tree.getroot()
+          launch = next((s for s in root.findall("style") if s.get("name") == "AppTheme.NoActionBarLaunch"), None)
+          if launch is None:
+              raise SystemExit("No se encontró AppTheme.NoActionBarLaunch en " + str(theme_file))
+          bg = next((i for i in launch.findall("item") if i.get("name") == "android:windowBackground"), None)
+          if bg is None:
+              bg = ET.SubElement(launch, "item", {"name": "android:windowBackground"})
+          bg.text = "@drawable/zuno_splash"
+          tree.write(theme_file, encoding="utf-8", xml_declaration=True)
+
+          # Android 12+: use the platform splash API, with ZUNO artwork and branded background.
+          v31 = res / "values-v31"
+          v31.mkdir(parents=True, exist_ok=True)
+          (v31 / "styles.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+                  <item name="windowSplashScreenBackground">#080315</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/zuno_splash_logo</item>
+                  <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+              </style>
+          </resources>
+          """)
+          print("Pantalla de inicio ZUNO configurada para Android 11 y anteriores y Android 12+.")
+          PY
+
       - name: Build APK
         working-directory: android
         run: |
