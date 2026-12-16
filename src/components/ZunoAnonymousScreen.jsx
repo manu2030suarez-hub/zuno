@@ -1,10 +1,92 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
-const ZunoInstagramStories = registerPlugin('ZunoInstagramStories')
+async function generateQuestionProfileCard(username) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1080
+      canvas.height = 1920
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('No se pudo preparar la historia.')
+      const background = ctx.createLinearGradient(0, 0, 1080, 1920)
+      background.addColorStop(0, '#29152f')
+      background.addColorStop(.48, '#100d18')
+      background.addColorStop(1, '#171020')
+      ctx.fillStyle = background
+      ctx.fillRect(0, 0, 1080, 1920)
+      const glow = ctx.createRadialGradient(880, 300, 10, 880, 300, 700)
+      glow.addColorStop(0, '#ed4f9d66')
+      glow.addColorStop(1, '#ed4f9d00')
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, 1080, 1100)
+      const violet = ctx.createRadialGradient(120, 1650, 10, 120, 1650, 620)
+      violet.addColorStop(0, '#8d50ed66')
+      violet.addColorStop(1, '#8d50ed00')
+      ctx.fillStyle = violet
+      ctx.fillRect(0, 1000, 1080, 920)
+      const rounded = (x, y, w, h, r) => {
+        ctx.beginPath()
+        ctx.roundRect(x, y, w, h, r)
+      }
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 76px Manrope, Arial, sans-serif'
+      ctx.fillText('zuno', 88, 170)
+      ctx.fillStyle = '#e69acb'
+      ctx.font = '700 25px Arial, sans-serif'
+      ctx.fillText('PREGUNTAS QUE CONECTAN', 92, 222)
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 78px Manrope, Arial, sans-serif'
+      ctx.fillText('Preguntame', 88, 590)
+      ctx.fillText('lo que quieras.', 88, 690)
+      rounded(72, 790, 936, 420, 38)
+      ctx.fillStyle = '#211a2b'
+      ctx.fill()
+      ctx.strokeStyle = '#ffffff35'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.fillStyle = '#f18ac2'
+      ctx.font = '700 27px Arial, sans-serif'
+      ctx.fillText('DE FORMA ANÓNIMA O CON TU PERFIL', 120, 885)
+      ctx.fillStyle = '#fff'
+      ctx.font = '600 49px Manrope, Arial, sans-serif'
+      ctx.fillText('@' + username, 120, 1010)
+      ctx.fillStyle = '#c9bdcf'
+      ctx.font = '400 30px Arial, sans-serif'
+      ctx.fillText('Estoy esperando tu pregunta en ZUNO.', 120, 1090)
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 38px Manrope, Arial, sans-serif'
+      ctx.fillText('ENCONTRAME EN ZUNO', 540, 1400)
+      ctx.fillStyle = '#f2b0d7'
+      ctx.font = '600 26px Arial, sans-serif'
+      ctx.fillText('@' + username + ' · Preguntas anónimas', 540, 1460)
+      rounded(110, 1540, 860, 104, 28)
+      const cta = ctx.createLinearGradient(110, 0, 970, 0)
+      cta.addColorStop(0, '#df579f')
+      cta.addColorStop(1, '#9258dc')
+      ctx.fillStyle = cta
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 34px Manrope, Arial, sans-serif'
+      ctx.fillText('HACÉ TU PREGUNTA', 540, 1605)
+      ctx.fillStyle = '#d9cddd'
+      ctx.font = '500 22px Arial, sans-serif'
+      ctx.fillText('Agregá el sticker de enlace de Instagram', 540, 1720)
+      ctx.fillText('con el link que copiaste desde ZUNO', 540, 1758)
+      const rule = ctx.createLinearGradient(90, 0, 990, 0)
+      rule.addColorStop(0, '#ed4f9d')
+      rule.addColorStop(1, '#8d50ed')
+      ctx.fillStyle = rule
+      rounded(90, 1810, 900, 8, 4)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      ctx.font = '800 25px Manrope, Arial, sans-serif'
+      ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 540, 1870)
+      return canvas.toDataURL('image/png')
+}
 
 export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, guestMode = false, onGetProfile, onBack, onOpenProfile, bottomNav = null }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
@@ -71,6 +153,18 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const linkedUsername = (username, label) => username
     ? <button type="button" className="zuno-anon-profile-link" onClick={() => onOpenProfile?.(username)}>@{label || username}</button>
     : <span>{label || 'miembro'}</span>
+  useEffect(() => {
+    const username = profile?.username
+    if (!username || typeof window === 'undefined') return
+    const cacheKey = 'zuno-question-profile-card:' + username
+    if (localStorage.getItem(cacheKey)) return
+    let active = true
+    generateQuestionProfileCard(username).then(dataUrl => {
+      if (active) localStorage.setItem(cacheKey, dataUrl)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [profile?.username])
+
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
     const url = new URL('https://www.zuno.qd.je/')
@@ -97,87 +191,14 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     setError('')
     setFeedback('')
     try {
-      const canvas = document.createElement('canvas')
-      canvas.width = 1080
-      canvas.height = 1920
-      const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error('No se pudo preparar la historia.')
-      const background = ctx.createLinearGradient(0, 0, 1080, 1920)
-      background.addColorStop(0, '#29152f')
-      background.addColorStop(.48, '#100d18')
-      background.addColorStop(1, '#171020')
-      ctx.fillStyle = background
-      ctx.fillRect(0, 0, 1080, 1920)
-      const glow = ctx.createRadialGradient(880, 300, 10, 880, 300, 700)
-      glow.addColorStop(0, '#ed4f9d66')
-      glow.addColorStop(1, '#ed4f9d00')
-      ctx.fillStyle = glow
-      ctx.fillRect(0, 0, 1080, 1100)
-      const violet = ctx.createRadialGradient(120, 1650, 10, 120, 1650, 620)
-      violet.addColorStop(0, '#8d50ed66')
-      violet.addColorStop(1, '#8d50ed00')
-      ctx.fillStyle = violet
-      ctx.fillRect(0, 1000, 1080, 920)
-      const rounded = (x, y, w, h, r) => {
-        ctx.beginPath()
-        ctx.roundRect(x, y, w, h, r)
+      const cacheKey = 'zuno-question-profile-card:' + profile.username
+      let imageDataUrl = localStorage.getItem(cacheKey)
+      if (!imageDataUrl) {
+        imageDataUrl = await generateQuestionProfileCard(profile.username)
+        localStorage.setItem(cacheKey, imageDataUrl)
       }
-      ctx.textAlign = 'left'
-      ctx.fillStyle = '#fff'
-      ctx.font = '800 76px Manrope, Arial, sans-serif'
-      ctx.fillText('zuno', 88, 170)
-      ctx.fillStyle = '#e69acb'
-      ctx.font = '700 25px Arial, sans-serif'
-      ctx.fillText('PREGUNTAS QUE CONECTAN', 92, 222)
-      ctx.fillStyle = '#fff'
-      ctx.font = '800 78px Manrope, Arial, sans-serif'
-      ctx.fillText('Preguntame', 88, 590)
-      ctx.fillText('lo que quieras.', 88, 690)
-      rounded(72, 790, 936, 420, 38)
-      ctx.fillStyle = '#211a2b'
-      ctx.fill()
-      ctx.strokeStyle = '#ffffff35'
-      ctx.lineWidth = 2
-      ctx.stroke()
-      ctx.fillStyle = '#f18ac2'
-      ctx.font = '700 27px Arial, sans-serif'
-      ctx.fillText('DE FORMA ANÓNIMA O CON TU PERFIL', 120, 885)
-      ctx.fillStyle = '#fff'
-      ctx.font = '600 49px Manrope, Arial, sans-serif'
-      ctx.fillText('@' + profile.username, 120, 1010)
-      ctx.fillStyle = '#c9bdcf'
-      ctx.font = '400 30px Arial, sans-serif'
-      ctx.fillText('Estoy esperando tu pregunta en ZUNO.', 120, 1090)
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#fff'
-      ctx.font = '800 38px Manrope, Arial, sans-serif'
-      ctx.fillText('ENCONTRAME EN ZUNO', 540, 1400)
-      ctx.fillStyle = '#f2b0d7'
-      ctx.font = '600 26px Arial, sans-serif'
-      ctx.fillText('@' + profile.username + ' · Preguntas anónimas', 540, 1460)
-      rounded(110, 1540, 860, 104, 28)
-      const cta = ctx.createLinearGradient(110, 0, 970, 0)
-      cta.addColorStop(0, '#df579f')
-      cta.addColorStop(1, '#9258dc')
-      ctx.fillStyle = cta
-      ctx.fill()
-      ctx.fillStyle = '#fff'
-      ctx.font = '800 34px Manrope, Arial, sans-serif'
-      ctx.fillText('HACÉ TU PREGUNTA', 540, 1605)
-      ctx.fillStyle = '#d9cddd'
-      ctx.font = '500 22px Arial, sans-serif'
-      ctx.fillText('Agregá el sticker de enlace de Instagram', 540, 1720)
-      ctx.fillText('con el link que copiaste desde ZUNO', 540, 1758)
-      const rule = ctx.createLinearGradient(90, 0, 990, 0)
-      rule.addColorStop(0, '#ed4f9d')
-      rule.addColorStop(1, '#8d50ed')
-      ctx.fillStyle = rule
-      rounded(90, 1810, 900, 8, 4)
-      ctx.fill()
-      ctx.fillStyle = '#fff'
-      ctx.font = '800 25px Manrope, Arial, sans-serif'
-      ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 540, 1870)
-      const blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('No se pudo generar la imagen.')), 'image/png'))
+      const blob = await (await fetch(imageDataUrl)).blob()
+
       const file = new File([blob], 'zuno-preguntas-instagram.png', { type: 'image/png' })
       const caption = '¡Mandame una pregunta en ZUNO! Podés hacerlo de forma anónima o con tu perfil. @' + profile.username
       if (Capacitor.isNativePlatform()) {
@@ -381,7 +402,18 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
           reader.onerror = () => reject(new Error('No se pudo preparar la imagen para Instagram.'))
           reader.readAsDataURL(blob)
         })
-        await ZunoInstagramStories.shareToStories({ imageBase64: base64, mimeType: 'image/png' })
+        const saved = await Filesystem.writeFile({
+          path: 'zuno-respuesta.png',
+          data: base64,
+          directory: Directory.Cache,
+          recursive: true
+        })
+        await NativeShare.share({
+          title: 'Mi respuesta en ZUNO',
+          files: [saved.uri],
+          dialogTitle: 'Compartir respuesta de ZUNO'
+        })
+        setFeedback('Elegí Instagram para publicar tu respuesta en una historia.')
       } else if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
       } else {
