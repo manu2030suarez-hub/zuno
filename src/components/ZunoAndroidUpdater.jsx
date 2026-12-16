@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
@@ -20,12 +20,12 @@ function compareVersions(left, right) {
 export default function ZunoAndroidUpdater() {
   const [update, setUpdate] = useState(null);
   const [opening, setOpening] = useState(false);
+  const pendingDownload = useRef(false);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return undefined;
     let active = true;
     let appStateListener;
-    let pendingDownload = false;
 
     const checkForUpdate = async () => {
       try {
@@ -61,8 +61,8 @@ export default function ZunoAndroidUpdater() {
     checkForUpdate();
     CapacitorApp.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
-        if (pendingDownload) {
-          pendingDownload = false;
+        if (pendingDownload.current) {
+          pendingDownload.current = false;
           setOpening(false);
         }
         checkForUpdate();
@@ -87,7 +87,7 @@ export default function ZunoAndroidUpdater() {
   const download = async () => {
     if (!update?.url || opening) return;
     setOpening(true);
-    pendingDownload = true;
+    pendingDownload.current = true;
     try {
       await Browser.open({ url: update.url, presentationStyle: 'popover' });
     } catch (error) {
@@ -96,7 +96,7 @@ export default function ZunoAndroidUpdater() {
         const opened = window.open(update.url, '_system');
         if (!opened) throw error;
       } catch (fallbackError) {
-        pendingDownload = false;
+        pendingDownload.current = false;
         setOpening(false);
         console.error('No se pudo iniciar la descarga de ZUNO:', fallbackError);
       }
