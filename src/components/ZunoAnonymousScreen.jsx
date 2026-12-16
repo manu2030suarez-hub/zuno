@@ -629,7 +629,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
           <section className="zuno-anon-card zuno-anon-ask-card">
             <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a {linkedUsername(targetUsername, targetDisplayName || targetUsername)}</h2><p>{targetIsBot ? "Este perfil es un bot de ZUNO y todavía no recibe preguntas por esta función." : "Tu pregunta llegará a su bandeja de ZUNO."}</p></div></div>
             {!targetIsBot && <form onSubmit={sendQuestion}>
-              <div className="zuno-anon-question-label-row"><label htmlFor="zuno-anon-question">Tu pregunta</label>{questionSent&&<span className="zuno-anon-sent-status"><Check size={14}/> Enviada</span>}</div>
+              <div className="zuno-anon-question-label-row" style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}><label htmlFor="zuno-anon-question" style={{margin:0}}>Tu pregunta</label>{questionSent&&<span className="zuno-anon-sent-status" style={{display:"inline-flex",alignItems:"center",gap:4,color:"#22c55e",fontSize:13,fontWeight:700}}><Check size={14}/> Enviada</span>}</div>
               <textarea id="zuno-anon-question" rows={5} maxLength={500} value={question} onChange={event=>{setQuestion(event.target.value);setQuestionSent(false)}} placeholder="Escribí lo que siempre quisiste preguntar…" required/>
               <div className="zuno-anon-char-count">{question.length}/500</div>
               <div className="zuno-anon-privacy-choice">
