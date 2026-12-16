@@ -262,7 +262,7 @@ export default function App() {
   }, [session?.user?.id])
   const [authLoading, setAuthLoading] = useState(true)
   const [profile, setProfile] = useState(null)
-  const CURRENT_POLICY_VERSION = '2026-11-28-v3'
+  const CURRENT_POLICY_VERSION = '2026-12-16-v1'
   const [policyStatus, setPolicyStatus] = useState('loading')
   const [policyBusy, setPolicyBusy] = useState(false)
   const [policyError, setPolicyError] = useState('')
@@ -1297,6 +1297,10 @@ export default function App() {
     setPolicyBusy(true); setPolicyError('')
     const { error: insertError } = await supabase.from('user_policy_acceptances').insert({ user_id: session.user.id, policy_version: CURRENT_POLICY_VERSION, policy_title: 'Términos y política de privacidad de ZUNO' })
     if (insertError && insertError.code !== '23505') { setPolicyError(insertError.message || 'No se pudo guardar tu aceptación.'); setPolicyBusy(false); return }
+    const { error: consentError } = await supabase.from('profiles').update({ location_terms_accepted: true }).eq('id', session.user.id)
+    if (consentError) { setPolicyError('La aceptación se guardó, pero no pudimos actualizar tus permisos de privacidad: ' + consentError.message); setPolicyBusy(false); return }
+    setLocationTermsAccepted(true)
+    setProfile(current => ({ ...(current || {}), location_terms_accepted: true }))
     setPolicyStatus('accepted'); setPolicyBusy(false)
   }
   const [profileLoading, setProfileLoading] = useState(true)
@@ -1656,7 +1660,6 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false)
   const [confirmPassword, setConfirmPassword] = useState('')
   const [recoveryMode, setRecoveryMode] = useState(false)
-  const [showTermsModal, setShowTermsModal] = useState(false)
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -1991,8 +1994,20 @@ export default function App() {
         if (!active) return
         if (profileError) { setProfileLoadError(profileError.message); setProfileLoading(false); return }
         if (data) {
-          setProfile(data)
-          setDisplayName(data.display_name || '')
+          const metadata = session.user.user_metadata || {}
+          const googleName = String(metadata.full_name || metadata.name || metadata.display_name || '').trim()
+          const googleAvatar = metadata.avatar_url || metadata.picture || ''
+          const savedName = String(data.display_name || '').trim()
+          const isGenericName = /^(usuario(?: de)? zuno|zuno)$/i.test(savedName)
+          const resolvedName = (!savedName || isGenericName) && googleName ? googleName : savedName
+          const resolvedAvatar = data.avatar_url || googleAvatar || null
+          const hydratedProfile = { ...data, display_name: resolvedName, avatar_url: resolvedAvatar }
+          setProfile(hydratedProfile)
+          setDisplayName(resolvedName)
+          if (googleName && (!savedName || isGenericName)) {
+            const { error: nameSyncError } = await supabase.from('profiles').update({ display_name: googleName, ...(resolvedAvatar ? { avatar_url: resolvedAvatar } : {}) }).eq('id', session.user.id)
+            if (nameSyncError) console.warn('No se pudo sincronizar el nombre de Google:', nameSyncError.message)
+          }
           setUsername(data.username || '')
           setUsernameChangeDraft(data.username || '')
           setBio(data.bio || '')
@@ -2013,7 +2028,7 @@ export default function App() {
           if (!privateResult.error) setBirthDate(privateResult.data?.birth_date || '')
           if (!photoResult.error) { const signed = await Promise.all((photoResult.data || []).map(async p => ({...p,url:await getCachedProfilePhotoUrl(p.storage_path,session.user.id)}))); const publicPhotos=signed.filter(p=>p.url); setPhotos(publicPhotos); setProfile(current => ({ ...(current || data), photos: publicPhotos })) }
           // A saved profile must never send the user through first-time setup again.
-          setView(anonymousAskUsername ? 'anonymous' : 'home')
+          setView(anonymousAskUsername ? 'anonymous' : (resolvedName ? 'home' : 'profile'))
         } else {
           const metadata = session.user.user_metadata || {}
           const googleName = String(metadata.full_name || metadata.name || metadata.display_name || '').trim()
@@ -4950,12 +4965,11 @@ export default function App() {
     if (mode === 'signup' && !displayName.trim()) { setError('Escribí cómo querés que te llamemos.'); return }
     if (mode === 'signup' && !birthDate) { setError('Ingresá tu fecha de nacimiento.'); return }
     if (mode === 'signup' && new Date(birthDate + 'T00:00:00') > new Date(new Date().getFullYear() - 18, new Date().getMonth(), new Date().getDate())) { setError('ZUNO es exclusivo para mayores de 18 años.'); return }
-    if (mode === 'signup' && !locationTermsAccepted) { setError('Para crear tu cuenta tenés que aceptar los términos y condiciones.'); return }
     const identifier = email.trim()
     if (!identifier) { setError(mode === 'signup' ? 'Ingresá tu correo electrónico.' : 'Ingresá tu correo electrónico.'); return }
     setBusy(true)
     if (mode === 'signup') {
-      const result = await supabase.auth.signUp({ email: identifier, password, options: { data: { display_name: displayName.trim(), birth_date: birthDate, location_terms_accepted: true, location_terms_accepted_at: new Date().toISOString(), zuno_platform: Capacitor.isNativePlatform() ? 'android_app' : 'web' } } })
+      const result = await supabase.auth.signUp({ email: identifier, password, options: { data: { display_name: displayName.trim(), birth_date: birthDate, location_terms_accepted: false, zuno_platform: Capacitor.isNativePlatform() ? 'android_app' : 'web' } } })
       if (result.error) {
         setBusy(false)
         setError(result.error.message)
@@ -6511,16 +6525,15 @@ remove old menu Ask shortcut{adminAuthorized && <button type="button" className=
             <label htmlFor="email">Correo electrónico</label><input id="email" type="email" autoComplete="email" placeholder="tu@email.com" value={email} onChange={e=>setEmail(e.target.value)} required/>
             <label htmlFor="password">Contraseña</label><div className="password-field"><input id="password" type={showPassword?'text':'password'} autoComplete={mode==='signup'?'new-password':'current-password'} placeholder="Mínimo 8 caracteres" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8}/><button type="button" aria-label={showPassword?'Ocultar contraseña':'Mostrar contraseña'} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
             {mode === 'login' && <button type="button" className="auth-forgot-link" onClick={sendPasswordReset} disabled={busy}>¿Olvidaste tu contraseña?</button>}
-            {mode === 'signup' && <label className="signup-terms-check"><input type="checkbox" checked={locationTermsAccepted} onChange={e=>setLocationTermsAccepted(e.target.checked)}/><span>Acepto los <button type="button" className="terms-inline-link" onClick={()=>setShowTermsModal(true)}>términos y condiciones</button> de ZUNO.</span></label>}
             {error && <div className="notice error" role="alert">{error}</div>}{message && <div className="notice success" role="status">{message}</div>}
-            <button className="submit-btn" type="submit" disabled={busy || (mode === 'signup' && !locationTermsAccepted)}>{busy?'Un momento…':mode==='signup'?'Crear mi cuenta':'Iniciar sesión'} <span>→</span></button>
+            <button className="submit-btn" type="submit" disabled={busy}>{busy?'Un momento…':mode==='signup'?'Crear mi cuenta':'Iniciar sesión'} <span>→</span></button>
           </form>
           <div className="auth-google-divider"><span>o continuar con</span></div>
           <button type="button" className="auth-google-btn" onClick={handleGoogleSignIn} disabled={googleBusy || busy}>
             <svg aria-hidden="true" viewBox="0 0 48 48" width="19" height="19"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.25 5.48-4.73 7.18l7.27 5.64c4.25-3.92 7.53-9.71 7.53-17.29Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.27-5.64c-2.02 1.35-4.61 2.15-8.64 2.15-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
             {googleBusy ? 'Conectando…' : 'Continuar con Google'}
           </button>
-          {showTermsModal && <div className="terms-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowTermsModal(false)}}><section className="terms-modal" role="dialog" aria-modal="true" aria-labelledby="zuno-terms-title"><div className="terms-modal-header"><div><span className="eyebrow">ZUNO · CONDICIONES DE USO</span><h2 id="zuno-terms-title">Términos y condiciones</h2></div><button type="button" className="terms-modal-close" onClick={()=>setShowTermsModal(false)} aria-label="Cerrar términos">×</button></div><div className="terms-modal-content"><p><strong>1. Requisitos de uso.</strong> ZUNO es una plataforma destinada exclusivamente a personas mayores de 18 años. Al crear una cuenta declarás que cumplís este requisito y que los datos que proporcionás son correctos.</p><p><strong>2. Uso de ubicación precisa.</strong> Para calcular distancias entre usuarios, ZUNO puede solicitar permiso de ubicación al dispositivo y recibir coordenadas precisas (latitud y longitud). Estas coordenadas se utilizan para calcular la distancia entre personas y, cuando corresponda y esté habilitada la función, para ubicarte de forma aproximada en el mapa. La ubicación precisa no se muestra públicamente como dirección ni como coordenadas.</p><p><strong>3. Distancias y visibilidad.</strong> La distancia que se muestra puede expresarse en metros o kilómetros y es una estimación calculada a partir de las ubicaciones compartidas más recientes. Puede variar por movimiento, señal GPS, permisos y precisión del dispositivo. Los metros o kilómetros solo se muestran cuando la persona habilita «Mostrar distancia en perfiles» y existe una ubicación reciente. Aunque alguien no aparezca en el mapa, ZUNO puede usar su ubicación reciente de forma privada para ordenar los perfiles de Explorar por cercanía. Si desactiva «Mostrar distancia en perfiles», no se mostrarán sus metros ni sus coordenadas.</p><p><strong>4. Almacenamiento y control.</strong> Las coordenadas se almacenan para permitir las funciones de proximidad y mapa. Podés ocultarte del mapa desde los controles de privacidad; esto solo impide que aparezcas en el mapa y no elimina la ubicación privada reciente utilizada para ordenar Explorar. Si retirás el permiso de ubicación en el dispositivo, no podremos obtener nuevas ubicaciones. Las coordenadas precisas no se entregan a otros usuarios y solo se utilizan dentro del sistema para calcular proximidad; las ubicaciones con más de 24 horas no se usan para ordenar por cercanía. Si retirás el permiso de ubicación en el dispositivo, no podremos obtener nuevas ubicaciones.</p><p><strong>5. Privacidad.</strong> ZUNO no debe utilizar tu ubicación para revelar tu domicilio exacto a otros usuarios. Aun así, la distancia y la posición aproximada pueden permitir inferir cercanía. Evitá compartir información personal que no quieras hacer pública y revisá tus opciones de privacidad.</p><p><strong>6. Conducta y seguridad.</strong> Te comprometés a respetar a las demás personas, no acosar, amenazar, suplantar identidades, publicar contenido ilegal ni utilizar la plataforma para actividades ilícitas. Podés bloquear o denunciar cuentas que incumplan estas reglas.</p><p><strong>7. Mensajes, archivos y conservación de contenido.</strong> Los mensajes y los archivos que compartas mediante ZUNO, incluidos textos, fotografías, videos, audios y otros adjuntos, pueden ser almacenados y procesados en nuestros sistemas para prestar el servicio, mantener su seguridad, prevenir abusos, atender denuncias, resolver conflictos y cumplir obligaciones legales o requerimientos válidos de autoridades. Esto también puede comprender contenido enviado mediante funciones de duración limitada o efímera: que un mensaje o archivo deje de estar visible para los participantes o expire en la aplicación no significa necesariamente que todas sus copias técnicas, registros o respaldos se eliminen en ese mismo momento. Cuando corresponda, ZUNO podrá preservar contenido y registros relevantes para una investigación de seguridad, una reclamación o un procedimiento legal. El acceso estará limitado a personal autorizado y sujeto a controles de seguridad y registro. La conservación no será indefinida por defecto: se limitará al tiempo necesario para las finalidades informadas o al plazo exigido o permitido por la normativa aplicable; luego se eliminará o anonimizará cuando corresponda, salvo conservación legalmente justificada.</p><p><strong>8. Privacidad y derechos.</strong> Podés solicitar información sobre el tratamiento de tus datos y ejercer los derechos que te reconoce la normativa aplicable, incluidos acceso, rectificación y supresión cuando corresponda, a través de los canales de contacto que ZUNO habilite. Algunas solicitudes de eliminación pueden estar sujetas a excepciones cuando exista una obligación legal o una necesidad legítima de preservar evidencia.</p><p><strong>9. Consentimiento.</strong> Al marcar «Acepto los términos y condiciones» y crear tu cuenta, confirmás que leíste y aceptás estas condiciones, incluido el tratamiento de contenido y la conservación descritos. La aceptación queda asociada a tu cuenta y a la fecha de registro. Podés retirar el permiso de ubicación desde Privacidad; algunas funciones de proximidad dejarán de estar disponibles.</p><p className="terms-modal-note">La aceptación es obligatoria para registrarte. Si no estás de acuerdo, no marques la casilla y no podrás crear una cuenta.</p></div><div className="terms-modal-actions"><button type="button" className="logout-btn" onClick={()=>setShowTermsModal(false)}>Cerrar</button><button type="button" className="submit-btn" onClick={()=>{setLocationTermsAccepted(true);setShowTermsModal(false)}}>Acepto los términos</button></div></section></div>}
+
           
           <p className="legal">ZUNO es para mayores de 18 años. Al continuar confirmás que tenés al menos 18 años y aceptás nuestras condiciones y política de privacidad.</p>
           {!isSupabaseConfigured && <p className="config-hint">Configuración pendiente: conectar las variables de Supabase.</p>}
