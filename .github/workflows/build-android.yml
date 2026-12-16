@@ -87,6 +87,7 @@ jobs:
               public void onCreate(android.os.Bundle savedInstanceState) {
                   createZunoNotificationChannel();
                   registerPlugin(NotificationSettingsPlugin.class);
+                  registerPlugin(InstagramStoryPlugin.class);
                   super.onCreate(savedInstanceState);
               }""")
               main.write_text(source)
