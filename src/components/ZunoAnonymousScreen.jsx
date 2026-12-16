@@ -159,6 +159,7 @@ async function generateQuestionProfileCard(username, avatarUrl = '') {
 export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, guestMode = false, onGetProfile, onBack, onOpenProfile, bottomNav = null }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
+  const [targetDisplayName, setTargetDisplayName] = useState('')
   const [question, setQuestion] = useState('')
   const [anonymous, setAnonymous] = useState(true)
   const [shareQuestionLocation, setShareQuestionLocation] = useState(false)
@@ -215,7 +216,10 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     supabase.rpc('zuno_get_public_answers', { p_username: askUsername.replace(/^@/, '') }).then(({ data, error: publicError }) => {
       if (!active) return
       if (publicError) setError(publicError.message)
-      else setPublicAnswers(Array.isArray(data?.answers) ? data.answers : [])
+      else {
+        setTargetDisplayName(String(data?.profile?.display_name || '').trim())
+        setPublicAnswers(Array.isArray(data?.answers) ? data.answers : [])
+      }
     })
     return () => { active = false }
   }, [supabase, askUsername])
@@ -608,7 +612,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
 
         {askUsername ? (
           <section className="zuno-anon-card zuno-anon-ask-card">
-            <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a {linkedUsername(targetUsername)}</h2><p>{targetIsBot ? "Este perfil es un bot de ZUNO y todavía no recibe preguntas por esta función." : "Tu pregunta llegará a su bandeja de ZUNO."}</p></div></div>
+            <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a {linkedUsername(targetUsername, targetDisplayName || targetUsername)}</h2><p>{targetIsBot ? "Este perfil es un bot de ZUNO y todavía no recibe preguntas por esta función." : "Tu pregunta llegará a su bandeja de ZUNO."}</p></div></div>
             {!targetIsBot && <form onSubmit={sendQuestion}>
               <label htmlFor="zuno-anon-question">Tu pregunta</label>
               <textarea id="zuno-anon-question" rows={5} maxLength={500} value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Escribí lo que siempre quisiste preguntar…" required/>
@@ -625,7 +629,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
               {guestMode && showAccessCta && <div className="zuno-anon-access-cta"><strong>¡Tu pregunta ya está lista!</strong><p>Creá tu perfil gratis para enviarla y seguir participando en ZUNO.</p><button className="zuno-anon-primary" type="button" onClick={()=>onGetProfile?.('signup')}>Conseguir mi perfil</button><button className="logout-btn" type="button" onClick={()=>onGetProfile?.('login')}>Ya tengo cuenta · Iniciar sesión</button></div>}
             </form>}
             <section className="zuno-anon-public-answers">
-              <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntas y respuestas públicas</h2><p>Respuestas que {linkedUsername(targetUsername)} decidió compartir en su perfil.</p></div></div>
+              <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntas y respuestas públicas</h2><p>Respuestas que {linkedUsername(targetUsername, targetDisplayName || targetUsername)} decidió compartir en su perfil.</p></div></div>
               {publicAnswers.length ? publicAnswers.map(item => <article className="zuno-anon-question" key={item.id}>
                 <div className="zuno-anon-question-meta"><span>{item.is_anonymous ? 'Pregunta anónima' : linkedUsername(item.sender?.username)}</span><time>{new Date(item.answered_at || item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
                 <p className="zuno-anon-question-body">{item.body}</p>
