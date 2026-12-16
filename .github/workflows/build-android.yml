@@ -607,7 +607,7 @@ jobs:
             Actualización oficial de ZUNO para Android.
             ZUNO_VERSION=1.0.${{ github.run_number }}
             ZUNO_MANDATORY=false
-            Novedades: mejoras y correcciones de estabilidad.
+            Novedades: prueba controlada del sistema de actualizaciones de ZUNO.
           prerelease: true
           make_latest: false
           overwrite_files: true
