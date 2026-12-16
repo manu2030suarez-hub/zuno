@@ -4,6 +4,16 @@ import { Capacitor } from '@capacitor/core'
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
+async function drawZunoAppIcon(ctx, x, y, size) {
+  const icon = new Image()
+  icon.src = `${import.meta.env.BASE_URL}assets/zuno-android-icon.svg`
+  await new Promise((resolve, reject) => {
+    icon.onload = resolve
+    icon.onerror = () => reject(new Error('No se pudo cargar el ícono de ZUNO.'))
+  })
+  ctx.drawImage(icon, x, y, size, size)
+}
+
 async function generateQuestionProfileCard(username) {
       const canvas = document.createElement('canvas')
       canvas.width = 1080
@@ -32,11 +42,12 @@ async function generateQuestionProfileCard(username) {
       }
       ctx.textAlign = 'left'
       ctx.fillStyle = '#fff'
+      await drawZunoAppIcon(ctx, 88, 100, 70)
       ctx.font = '800 76px Manrope, Arial, sans-serif'
-      ctx.fillText('zuno', 88, 170)
+      ctx.fillText('zuno', 178, 170)
       ctx.fillStyle = '#e69acb'
       ctx.font = '700 25px Arial, sans-serif'
-      ctx.fillText('PREGUNTAS QUE CONECTAN', 92, 222)
+      ctx.fillText('PREGUNTAS QUE CONECTAN', 182, 222)
       ctx.fillStyle = '#fff'
       ctx.font = '800 78px Manrope, Arial, sans-serif'
       ctx.fillText('Preguntame', 88, 590)
@@ -332,11 +343,12 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       }
       ctx.textAlign = 'left'
       ctx.fillStyle = '#ffffff'
+      await drawZunoAppIcon(ctx, 92, 82, 60)
       ctx.font = '800 64px Manrope, Arial, sans-serif'
-      ctx.fillText('zuno', 92, 150)
+      ctx.fillText('zuno', 170, 150)
       ctx.fillStyle = '#d98ac3'
       ctx.font = '700 22px Arial, sans-serif'
-      ctx.fillText('PREGUNTAS QUE CONECTAN', 94, 205)
+      ctx.fillText('PREGUNTAS QUE CONECTAN', 172, 205)
       ctx.fillStyle = '#ffffff'
       ctx.font = '800 76px Manrope, Arial, sans-serif'
       ctx.fillText('Me preguntaron…', 92, 475)
