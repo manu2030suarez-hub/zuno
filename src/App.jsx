@@ -6576,6 +6576,7 @@ export default function App() {
         <div className="guest-discovery-person"><h2>{person.display_name || 'Miembro de ZUNO'} {person.zuno_verified && <span className="verified-dot">✓</span>}</h2>{person.username && <small>@{person.username}</small>}{person.bio && <p>{person.bio}</p>}{person.interests?.length>0 && <div className="guest-discovery-tags">{person.interests.slice(0,4).map(tag=><span key={tag}>{tag}</span>)}</div>}</div>
         <button type="button" onClick={()=>setGuestDiscoveryPromptOpen(true)}>Conocer perfil <ChevronRight size={16}/></button>
       </article>)}</section> : <div className="empty-state">Todavía no hay perfiles públicos para mostrar.</div>}
+      <button type="button" className="guest-discovery-more" onClick={()=>setGuestDiscoveryPromptOpen(true)}><span>Ver más perfiles</span></button>
       <ZunoBottomNav view={view} setView={setView} onLogout={logout}/>
       {guestDiscoveryPromptOpen && <div className="guest-discovery-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget){setGuestDiscoveryPromptOpen(false);setGuestDiscoveryDismissals(value=>value+1)}}}><section className="guest-discovery-modal" role="dialog" aria-modal="true" aria-labelledby="guest-discovery-title">
         <button type="button" className="guest-discovery-modal-close" onClick={()=>{setGuestDiscoveryPromptOpen(false);setGuestDiscoveryDismissals(value=>value+1)}} aria-label="Seguir explorando"><X size={19}/></button>
