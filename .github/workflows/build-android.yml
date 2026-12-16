@@ -674,6 +674,17 @@ jobs:
               splash = z.read("res/drawable-nodpi-v4/zuno_splash_logo.png")
               if launcher != splash:
                   raise SystemExit("ERROR: el splash no usa exactamente el mismo logo original de ZUNO que el launcher.")
+              from io import BytesIO
+              from PIL import Image
+              splash_variants = [name for name in names if name.startswith("res/drawable") and name.endswith("/splash.png")]
+              if not splash_variants:
+                  raise SystemExit("ERROR: no hay recursos splash.png de Capacitor empaquetados para verificar.")
+              for name in splash_variants:
+                  with Image.open(BytesIO(z.read(name))) as splash_image:
+                      corner = splash_image.convert("RGB").getpixel((0, 0))
+                  if corner != (8, 3, 21):
+                      raise SystemExit("ERROR: sigue empaquetado un splash.png sin fondo ZUNO: " + name)
+              print("OK: todas las variantes splash.png de Capacitor usan el fondo ZUNO:", len(splash_variants))
               robot_markers = (b"M32,64C32,64", b"M66.94,46.02")
               robot_files = []
               for name in names:
