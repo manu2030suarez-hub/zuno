@@ -4396,3 +4396,189 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
     min-height: 0;
   }
 }
+
+
+/* ZUNO REELS — layout raíz unificado con el resto de la aplicación.
+   El header compartido no debe quedar dentro del max-width del contenido.
+   La pantalla usa una sola columna flex: header global, controles de Reels y feed. */
+.zuno-reels-app-shell{
+  width:100%;
+  max-width:none;
+  min-width:0;
+  margin:0;
+  padding:0 0 104px;
+  box-sizing:border-box;
+}
+.zuno-reels-app-shell>.topbar{
+  box-sizing:border-box;
+  width:100vw;
+  max-width:100vw;
+  height:92px;
+  min-height:92px;
+  margin-left:calc(50% - 50vw);
+  margin-right:calc(50% - 50vw);
+  padding-left:clamp(14px,3.6vw,58px);
+  padding-right:clamp(14px,3.6vw,58px);
+  flex:0 0 92px;
+}
+.zuno-reels-app-shell>.zuno-reels-screen{
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  min-height:0;
+  height:auto;
+  overflow:hidden;
+  background:transparent;
+}
+.zuno-reels-app-shell .zuno-reels-header{
+  box-sizing:border-box;
+  display:flex;
+  flex:0 0 auto;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:100%;
+  min-height:58px;
+  height:auto;
+  padding:9px clamp(12px,2.5vw,28px);
+  background:#0c0b10;
+  border-bottom:1px solid #ffffff12;
+}
+.zuno-reels-app-shell .zuno-reels-header strong{
+  margin:0 auto 0 0;
+  font:800 17px/1.2 Manrope,sans-serif;
+  letter-spacing:-.35px;
+}
+.zuno-reels-app-shell .zuno-reels-header button{
+  box-sizing:border-box;
+  min-width:0;
+  min-height:38px;
+  padding:8px 12px;
+  border:1px solid #ffffff20;
+  border-radius:11px;
+  background:#ffffff08;
+  color:#eee8f4;
+  font:700 12px/1.2 'DM Sans',sans-serif;
+  white-space:nowrap;
+}
+.zuno-reels-app-shell .zuno-reels-feed{
+  box-sizing:border-box;
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  align-items:center;
+  gap:18px;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  height:auto;
+  padding:18px 16px 28px;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior-y:contain;
+  scroll-snap-type:y mandatory;
+}
+.zuno-reels-app-shell .zuno-reel{
+  box-sizing:border-box;
+  position:relative;
+  flex:0 0 auto;
+  width:auto;
+  height:min(720px,calc(100dvh - 270px));
+  min-width:min(300px,calc((100dvh - 270px)*9/16));
+  min-height:min(400px,calc(100dvh - 270px));
+  max-width:min(430px,100%);
+  max-height:720px;
+  aspect-ratio:9/16;
+  margin:0 auto;
+  overflow:hidden;
+  border:1px solid #ffffff24;
+  border-radius:18px;
+  background:#08080c;
+  box-shadow:0 16px 48px #0007;
+  scroll-snap-align:start;
+  scroll-snap-stop:always;
+}
+.zuno-reels-app-shell .zuno-reel>video{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  border-radius:inherit;
+  background:#050505;
+}
+.zuno-reels-app-shell .zuno-reel-info{left:16px;right:78px;bottom:26px}
+.zuno-reels-app-shell .zuno-reel-buttons{right:12px;bottom:28px;gap:15px}
+
+@media(min-width:900px){
+  .zuno-reels-app-shell{
+    height:100dvh;
+    min-height:100dvh;
+    max-height:100dvh;
+    overflow:hidden;
+    padding-bottom:104px;
+  }
+  .zuno-reels-app-shell>.zuno-reels-screen{
+    height:0;
+    flex:1 1 0;
+  }
+  .zuno-reels-app-shell .zuno-reels-feed{
+    height:0;
+    flex:1 1 0;
+  }
+}
+@media(max-width:899px){
+  .zuno-reels-app-shell{
+    min-height:100dvh;
+    padding-bottom:104px;
+  }
+  .zuno-reels-app-shell>.topbar{
+    height:auto;
+    min-height:72px;
+    flex-basis:72px;
+  }
+  .zuno-reels-app-shell .zuno-reels-header{
+    justify-content:flex-start;
+    gap:6px;
+  }
+  .zuno-reels-app-shell .zuno-reels-header strong{
+    flex:1 0 100%;
+    margin:0 0 2px;
+  }
+  .zuno-reels-app-shell .zuno-reels-header button{
+    min-height:36px;
+    padding:7px 9px;
+    font-size:11px;
+  }
+  .zuno-reels-app-shell .zuno-reels-feed{
+    padding:10px 0 18px;
+    gap:12px;
+  }
+  .zuno-reels-app-shell .zuno-reel{
+    width:min(100%,430px);
+    min-width:0;
+    height:min(720px,calc(100dvh - 230px));
+    min-height:380px;
+    max-width:100%;
+    border-radius:0;
+    border-left:0;
+    border-right:0;
+  }
+}
+@media(max-width:420px){
+  .zuno-reels-app-shell>.topbar{
+    padding-left:12px;
+    padding-right:12px;
+  }
+  .zuno-reels-app-shell .zuno-reels-header button{
+    padding:7px 8px;
+    font-size:10px;
+  }
+  .zuno-reels-app-shell .zuno-reel{
+    height:calc(100dvh - 225px);
+    min-height:300px;
+  }
+}
