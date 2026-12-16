@@ -23,6 +23,7 @@ on:
     paths:
       - 'package.json'
       - 'src/**'
+      - 'styles.css'
       - 'index.html'
       - 'assets/**'
       - 'supabase/**'
