@@ -4861,3 +4861,38 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
 .chat-header-tabs .chat-new-conversation{margin-left:auto;border:1px solid #d66acb55;background:linear-gradient(145deg,#3c2148,#21172d);color:#f6b5e8}
 .chat-page .chat-notes{margin:0 0 16px;padding:8px 4px 10px}
 @media(max-width:600px){.chat-page{padding-top:4px}.chat-inbox-search{height:46px;margin-bottom:8px}.chat-header-tabs{gap:4px;margin-bottom:10px!important}.chat-header-tabs button{padding:9px 10px;font-size:12px}}
+
+
+/* Escritorio: los controles flotantes del mapa deben medir solo lo que ocupa su contenido. */
+@media (min-width: 761px) {
+  html body .zuno-map-fullscreen .zuno-map-floating-actions {
+    top: calc(env(safe-area-inset-top) + 78px) !important;
+    right: 20px !important;
+    bottom: auto !important;
+    left: auto !important;
+    width: max-content !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 9px !important;
+  }
+  html body .zuno-map-fullscreen .zuno-map-floating-actions > button {
+    box-sizing: border-box !important;
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    align-self: center !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    max-height: 42px !important;
+    padding: 0 14px !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+  }
+}
