@@ -3750,11 +3750,14 @@ pre,code{overflow-wrap:anywhere;white-space:pre-wrap}
 
 /* Reels integrado al mismo marco de navegación de ZUNO */
 .zuno-reels-app-shell{
-  min-height:100dvh;
+  width:100%;
+  max-width:none;
+  height:100dvh;
   min-height:100svh;
   display:flex;
   flex-direction:column;
-  padding-bottom:calc(70px + var(--zuno-safe-bottom));
+  overflow:hidden;
+  padding:0 0 calc(70px + var(--zuno-safe-bottom));
 }
 .zuno-reels-app-shell>.topbar{
   position:relative;
@@ -3766,7 +3769,7 @@ pre,code{overflow-wrap:anywhere;white-space:pre-wrap}
   inset:auto;
   width:100%;
   max-width:100%;
-  height:auto;
+  height:100%;
   min-height:0;
   flex:1 1 auto;
   display:flex;
@@ -3784,9 +3787,10 @@ pre,code{overflow-wrap:anywhere;white-space:pre-wrap}
 }
 .zuno-reels-app-shell .zuno-reels-feed{
   flex:1 1 auto;
-  min-height:240px;
+  min-height:0;
+  height:100%;
   max-height:none;
-  padding-bottom:10px;
+  padding:0;
 }
 .zuno-reels-app-shell .zuno-reel{
   height:calc(100svh - 190px - var(--zuno-safe-top) - var(--zuno-safe-bottom));
