@@ -5,16 +5,57 @@ import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
 async function drawZunoAppIcon(ctx, x, y, size) {
-  const icon = new Image()
-  icon.src = `${import.meta.env.BASE_URL}assets/zuno-android-icon.svg`
-  await new Promise((resolve, reject) => {
-    icon.onload = resolve
-    icon.onerror = () => reject(new Error('No se pudo cargar el ícono de ZUNO.'))
-  })
-  ctx.drawImage(icon, x, y, size, size)
+  try {
+    const icon = new Image()
+    icon.src = `${import.meta.env.BASE_URL}assets/zuno-android-icon.svg`
+    await new Promise((resolve, reject) => {
+      icon.onload = resolve
+      icon.onerror = reject
+    })
+    ctx.drawImage(icon, x, y, size, size)
+  } catch {
+    const gradient = ctx.createLinearGradient(x, y, x + size, y + size)
+    gradient.addColorStop(0, '#ed4f9d')
+    gradient.addColorStop(1, '#8d50ed')
+    ctx.fillStyle = gradient
+    ctx.beginPath()
+    ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = `800 ${Math.round(size * .68)}px Arial, sans-serif`
+    ctx.fillText('z', x + size / 2, y + size / 2 + 2)
+    ctx.textBaseline = 'alphabetic'
+    ctx.textAlign = 'left'
+  }
 }
 
-async function generateQuestionProfileCard(username) {
+async function loadCardAvatar(url) {
+  if (!url) return null
+  return new Promise(resolve => {
+    const avatar = new Image()
+    avatar.crossOrigin = 'anonymous'
+    avatar.onload = () => resolve(avatar)
+    avatar.onerror = () => resolve(null)
+    avatar.src = url
+  })
+}
+
+async function getProfileAvatarUrl(supabase, userId, profile) {
+  if (profile?.avatar_url || profile?.photo_url || profile?.avatar) {
+    return profile.avatar_url || profile.photo_url || profile.avatar
+  }
+  if (!userId) return ''
+  const { data, error } = await supabase.from('profile_photos')
+    .select('storage_path').eq('user_id', userId).order('sort_order').limit(1).maybeSingle()
+  if (error || !data?.storage_path) return ''
+  const { data: signed, error: signedError } = await supabase.storage
+    .from('zuno-profile-photos').createSignedUrl(data.storage_path, 3600)
+  return signedError ? '' : (signed?.signedUrl || '')
+}
+
+async function generateQuestionProfileCard(username, avatarUrl = '') {
       const canvas = document.createElement('canvas')
       canvas.width = 1080
       canvas.height = 1920
@@ -61,12 +102,36 @@ async function generateQuestionProfileCard(username) {
       ctx.fillStyle = '#f18ac2'
       ctx.font = '700 27px Arial, sans-serif'
       ctx.fillText('DE FORMA ANÓNIMA O CON TU PERFIL', 120, 885)
+      const profileAvatar = await loadCardAvatar(avatarUrl)
+      if (profileAvatar) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(180, 1010, 62, 0, Math.PI * 2)
+        ctx.clip()
+        ctx.drawImage(profileAvatar, 118, 948, 124, 124)
+        ctx.restore()
+        ctx.strokeStyle = '#f18ac2'
+        ctx.lineWidth = 5
+        ctx.beginPath()
+        ctx.arc(180, 1010, 64, 0, Math.PI * 2)
+        ctx.stroke()
+      } else {
+        ctx.fillStyle = '#8d50ed'
+        ctx.beginPath()
+        ctx.arc(180, 1010, 62, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#fff'
+        ctx.font = '800 48px Arial, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText((username || 'z').slice(0, 1).toUpperCase(), 180, 1027)
+        ctx.textAlign = 'left'
+      }
       ctx.fillStyle = '#fff'
       ctx.font = '600 49px Manrope, Arial, sans-serif'
-      ctx.fillText('@' + username, 120, 1010)
+      ctx.fillText('@' + username, 285, 995)
       ctx.fillStyle = '#c9bdcf'
       ctx.font = '400 30px Arial, sans-serif'
-      ctx.fillText('Estoy esperando tu pregunta en ZUNO.', 120, 1090)
+      ctx.fillText('Estoy esperando tu pregunta en ZUNO.', 285, 1060)
       ctx.textAlign = 'center'
       ctx.fillStyle = '#fff'
       ctx.font = '800 38px Manrope, Arial, sans-serif'
@@ -114,6 +179,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [linkCopied, setLinkCopied] = useState(false)
   const [error, setError] = useState('')
   const [showAccessCta, setShowAccessCta] = useState(false)
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState('')
 
   const loadInbox = useCallback(async () => {
     if (!session?.user?.id) return
@@ -165,16 +231,23 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     ? <button type="button" className="zuno-anon-profile-link" onClick={() => onOpenProfile?.(username)}>@{label || username}</button>
     : <span>{label || 'miembro'}</span>
   useEffect(() => {
+    let active = true
+    getProfileAvatarUrl(supabase, session?.user?.id, profile).then(url => {
+      if (active) setProfileAvatarUrl(url || '')
+    }).catch(() => { if (active) setProfileAvatarUrl('') })
+    return () => { active = false }
+  }, [supabase, session?.user?.id, profile?.avatar_url, profile?.photo_url, profile?.avatar])
+
+  useEffect(() => {
     const username = profile?.username
     if (!username || typeof window === 'undefined') return
-    const cacheKey = 'zuno-question-profile-card:' + username
-    if (localStorage.getItem(cacheKey)) return
+    const cacheKey = 'zuno-question-profile-card:v2:' + username
     let active = true
-    generateQuestionProfileCard(username).then(dataUrl => {
+    generateQuestionProfileCard(username, profileAvatarUrl).then(dataUrl => {
       if (active) localStorage.setItem(cacheKey, dataUrl)
     }).catch(() => {})
     return () => { active = false }
-  }, [profile?.username])
+  }, [profile?.username, profileAvatarUrl])
 
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
@@ -202,10 +275,10 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     setError('')
     setFeedback('')
     try {
-      const cacheKey = 'zuno-question-profile-card:' + profile.username
+      const cacheKey = 'zuno-question-profile-card:v2:' + profile.username
       let imageDataUrl = localStorage.getItem(cacheKey)
       if (!imageDataUrl) {
-        imageDataUrl = await generateQuestionProfileCard(profile.username)
+        imageDataUrl = await generateQuestionProfileCard(profile.username, profileAvatarUrl)
         localStorage.setItem(cacheKey, imageDataUrl)
       }
       const blob = await (await fetch(imageDataUrl)).blob()
