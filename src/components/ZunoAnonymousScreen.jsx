@@ -179,6 +179,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [targetUsername, setTargetUsername] = useState(askUsername.replace(/^@/, ''))
   const [targetDisplayName, setTargetDisplayName] = useState('')
   const [question, setQuestion] = useState('')
+  const [questionSent, setQuestionSent] = useState(false)
   const [anonymous, setAnonymous] = useState(true)
   const [questionLocation, setQuestionLocation] = useState(null)
   const [answerDrafts, setAnswerDrafts] = useState({})
@@ -373,7 +374,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     })
     if (sendError) setError(sendError.message)
     else {
-      setFeedback('Tu pregunta fue enviada.')
+      setQuestionSent(true)
       setQuestion('')
     }
     setBusy('')
@@ -628,8 +629,8 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
           <section className="zuno-anon-card zuno-anon-ask-card">
             <div className="zuno-anon-card-heading"><span className="zuno-anon-icon"><MessageCircle size={21}/></span><div><h2>Preguntale a {linkedUsername(targetUsername, targetDisplayName || targetUsername)}</h2><p>{targetIsBot ? "Este perfil es un bot de ZUNO y todavía no recibe preguntas por esta función." : "Tu pregunta llegará a su bandeja de ZUNO."}</p></div></div>
             {!targetIsBot && <form onSubmit={sendQuestion}>
-              <label htmlFor="zuno-anon-question">Tu pregunta</label>
-              <textarea id="zuno-anon-question" rows={5} maxLength={500} value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Escribí lo que siempre quisiste preguntar…" required/>
+              <div className="zuno-anon-question-label-row"><label htmlFor="zuno-anon-question">Tu pregunta</label>{questionSent&&<span className="zuno-anon-sent-status"><Check size={14}/> Enviada</span>}</div>
+              <textarea id="zuno-anon-question" rows={5} maxLength={500} value={question} onChange={event=>{setQuestion(event.target.value);setQuestionSent(false)}} placeholder="Escribí lo que siempre quisiste preguntar…" required/>
               <div className="zuno-anon-char-count">{question.length}/500</div>
               <div className="zuno-anon-privacy-choice">
                 <button type="button" className={anonymous?'active':''} onClick={()=>setAnonymous(true)}><EyeOff size={17}/><span><strong>Anónima</strong><small>No verá tu identidad</small></span>{anonymous&&<Check size={17}/>}</button>
