@@ -1,6 +1,6 @@
 // Build refresh: admin verification no longer waits for client profile hydration.
 // Build refresh: admin navigation and video story thumbnail fixes.
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import { registerPushNotifications, unregisterPushNotifications } from './lib/pushNotifications'
 import { AtSign, Heart, Flame, Ruler, ArrowDownRight, Clock3, Eye, EyeOff, MoreVertical, Archive, ArchiveRestore, ShieldCheck, Users, MessageCircle, Send, LogOut, UserRound, Sparkles, Compass, Pencil, RefreshCw, ImagePlus, Images, Trash2, Mic, UserPlus, Check, X, Trash, MapPin, Navigation, ChevronLeft, LocateFixed, Route, StopCircle, Ban, Flag, SlidersHorizontal, Bell, Phone, PhoneOff, Video, MicOff, VideoOff, LayoutDashboard, Search, UserCog, Megaphone, Settings, Activity, ChevronRight, ShieldAlert, ChartNoAxesCombined, Database, Clock, CheckCircle2, CircleAlert, FileWarning, Image, Film, LockKeyhole, Menu } from 'lucide-react'
@@ -9,7 +9,7 @@ import { Capacitor } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app'
 import { Room, RoomEvent } from 'livekit-client'
 import StoryComposer from './components/StoryComposer'
-import ReelsScreen from './components/ReelsScreen'
+const ReelsScreen = lazy(() => import('./components/ReelsScreen'))
 import LiveViewerOverlay from './components/LiveViewerOverlay'
 import Cam4LivePreview from './components/Cam4LivePreview'
 import ZunoAnonymousScreen from './components/ZunoAnonymousScreen'
@@ -200,6 +200,13 @@ function ChatAudioPlayer({ src, error }) {
 
 function getBotPresence(botId,frequency,now=Date.now()){const percent=Math.max(0,Math.min(100,Number(frequency??70)));if(percent<=0)return{activityStatus:'offline',last_seen_at:null};if(percent>=100)return{activityStatus:'active',last_seen_at:new Date(now).toISOString()};const slotMs=900000,slotFor=slot=>{let hash=2166136261;const seed=String(botId)+':'+String(slot);for(let i=0;i<seed.length;i++){hash^=seed.charCodeAt(i);hash=Math.imul(hash,16777619)}return(hash>>>0)%100<percent};const current=Math.floor(now/slotMs);if(slotFor(current))return{activityStatus:'active',last_seen_at:new Date(current*slotMs).toISOString()};for(let back=1;back<=96;back++)if(slotFor(current-back)){const last=(current-back)*slotMs+slotMs-60000;return{activityStatus:now-last<=86400000?'recent':'offline',last_seen_at:new Date(last).toISOString()}}return{activityStatus:'offline',last_seen_at:null}}
 export default function App() {
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const root = document.documentElement
+    root.classList.add('zuno-native-app')
+    return () => root.classList.remove('zuno-native-app')
+  }, [])
+
   const [session, setSession] = useState(null)
   const [mandatoryUpdate, setMandatoryUpdate] = useState(null)
   const [updateCheckDone, setUpdateCheckDone] = useState(false)
@@ -5831,7 +5838,7 @@ export default function App() {
     <main className="app-shell zuno-map-fullscreen" role="dialog" aria-modal="true" aria-label="Mapa de personas cercanas">{callOverlay}
       <div className="zuno-map-topbar"><button type="button" onClick={()=>setView('home')} aria-label="Cerrar mapa"><X size={22}/></button><div><strong>ZUNO <span>MAPA</span></strong><small>{mapUsers.length + (mapVisible && mapOrigin ? 1 : 0)} perfiles · hasta 50 km</small></div><button type="button" onClick={refreshMyMapLocation} disabled={mapBusy} aria-label="Actualizar ubicación"><Navigation size={19}/></button></div>
       <div ref={mapContainerRef} className="zuno-map-canvas zuno-map-canvas-full" aria-label="Mapa de personas cercanas"/>
-      <div className="zuno-map-floating-actions"><button type="button" onClick={()=>setMyMapVisibility(!mapVisible)} disabled={mapBusy}><MapPin size={16}/>{mapVisible?'Aparecés en el mapa':'Estás oculto'}</button><button type="button" onClick={refreshMyMapLocation} disabled={mapBusy}><LocateFixed size={17}/></button></div>
+      <div className="zuno-map-floating-actions"><button type="button" onClick={()=>setMyMapVisibility(!mapVisible)} disabled={mapBusy}><MapPin size={16}/>{mapVisible?'Ocultarme del mapa':'Mostrarme en el mapa'}</button><button type="button" onClick={()=>setView('profile')}><Compass size={16}/> Ajustes</button></div>
       {mapStatus && <div className="zuno-map-toast">{mapStatus}</div>}
       {selectedMapPerson && <div className="zuno-map-person-card"><button type="button" className="zuno-map-card-close" onClick={()=>setSelectedMapPerson(null)}><X size={18}/></button><div className="zuno-map-card-person"><span className="zuno-map-card-avatar">{(selectedMapPerson.profile?.avatar_url||selectedMapPerson.avatar_url)?<img src={selectedMapPerson.profile?.avatar_url||selectedMapPerson.avatar_url} alt=""/>:<UserRound/>}</span><div><strong>{selectedMapPerson.isMe?'Eres tú':selectedMapPerson.display_name||selectedMapPerson.profile?.display_name||'Persona cercana'}</strong>{!selectedMapPerson.isBot && <small>{selectedMapPerson.isMe?'Tu perfil':(selectedMapPerson.approximate_distance_km??'—')+' km aproximadamente'}</small>}</div></div>{selectedMapPerson.isBot ? <button type="button" className="zuno-map-meet-button" onClick={()=>openMemberProfile(selectedMapPerson)}><UserRound size={17}/>ver perfil de {selectedMapPerson.display_name||selectedMapPerson.username||'este bot'}</button> : !selectedMapPerson.isMe && <><button type="button" className="zuno-map-meet-button" onClick={()=>inviteMapMeetup(selectedMapPerson)} disabled={mapInviteBusy}><Navigation size={17}/>{mapInviteBusy?'Enviando…':'Cómo llegar · Invitar a encontrarse'}</button><p>La ruta solo se activa si la otra persona acepta. Se muestra una ubicación aproximada.</p></>}</div>}
       {mapInvites.filter(item=>item.receiver_id===session.user.id&&item.status==='pending').slice(0,1).map(item=><div className="zuno-map-invite-card" key={item.id}><strong>Te invitaron a encontrarse</strong><p>¿Aceptás que ZUNO muestre una ruta aproximada para llegar?</p><div><button type="button" onClick={()=>respondMapMeetup(item,'accepted')} disabled={mapInviteBusy}>Aceptar</button><button type="button" onClick={()=>respondMapMeetup(item,'rejected')} disabled={mapInviteBusy}>Ahora no</button></div></div>)}
@@ -5879,7 +5886,11 @@ export default function App() {
   ].sort((a, b) => b.time - a.time)
   const visibleChatKeys = new Set(orderedChatKeys.slice(0, chatListLimit).map(item => item.key))
   if (session?.user && view === 'reels') return (
-    <main className="app-shell">{callOverlay}<ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)} onOpenProfile={person => openMemberProfile(person, person?.id === session.user.id)}/></main>
+    <main className="app-shell zuno-reels-app-shell">{callOverlay}
+      <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={() => setView('home')}><Compass size={15}/> Descubrir</button></div></header>
+      <Suspense fallback={<div className="zuno-reels-empty">Preparando Reels…</div>}><ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)} onOpenProfile={person => openMemberProfile(person, person?.id === session.user.id)}/></Suspense>
+      <ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
+    </main>
   )
 
   if (session?.user && view === 'chats') return (
