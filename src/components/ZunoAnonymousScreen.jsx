@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
-import { Capacitor } from '@capacitor/core'
+import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, Instagram, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+const ZunoInstagramStories = registerPlugin('ZunoInstagramStories')
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 
@@ -372,25 +374,26 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
       ctx.fillText('BE YOURSELF. FIND YOUR CONNECTION.', 94, 1860)
       const blob = await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('No se pudo generar la imagen.')),'image/png'))
       const file = new File([blob], 'zuno-respuesta.png', { type: 'image/png' })
-      let shared = false
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
-          shared = true
-        } catch (shareError) {
-          if (shareError?.name === 'AbortError') return
-        }
-      }
-      if (!shared) {
+      if (Capacitor.isNativePlatform()) {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+          reader.onerror = () => reject(new Error('No se pudo preparar la imagen para Instagram.'))
+          reader.readAsDataURL(blob)
+        })
+        await ZunoInstagramStories.shareToStories({ imageBase64: base64, mimeType: 'image/png' })
+      } else if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Mi respuesta en ZUNO' })
+      } else {
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = 'zuno-respuesta.png'
+        link.download = file.name
         document.body.appendChild(link)
         link.click()
         link.remove()
         URL.revokeObjectURL(url)
-        setFeedback('Tarjeta creada. Ya podés subirla a tu historia de Instagram.')
+        setFeedback('La tarjeta se descargó. En este navegador, compartila desde Instagram.')
       }
     } catch (shareError) {
       if (shareError?.name !== 'AbortError') setError(shareError?.message || 'No se pudo crear la tarjeta.')
@@ -482,7 +485,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
                 {loading ? <div className="zuno-anon-empty">Cargando tu bandeja…</div> : questions.length ? questions.map(item=><article className="zuno-anon-question" key={item.id}>
                   <div className="zuno-anon-question-meta"><span>{item.is_anonymous?<><EyeOff size={14}/> Pregunta anónima</>:<><AtSign size={14}/> {linkedUsername(item.sender?.username, item.sender?.username || item.sender?.display_name || 'miembro')}</>}</span><time>{new Date(item.created_at).toLocaleDateString('es-UY',{day:'numeric',month:'short'})}</time></div>
                   <p className="zuno-anon-question-body">{item.body}</p>
-                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><label className="zuno-anon-public-toggle"><input type="checkbox" checked={item.is_public === true} disabled={busy==='public-'+item.id} onChange={event=>setQuestionPublic(item.id,event.target.checked)}/><span>Mostrar esta respuesta en mi perfil público</span></label><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Creando tarjeta…':'Crear tarjeta para historia'}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
+                  {item.status==='answered' ? <div className="zuno-anon-answer"><span>Tu respuesta</span><p>{item.answer}</p><label className="zuno-anon-public-toggle"><input type="checkbox" checked={item.is_public === true} disabled={busy==='public-'+item.id} onChange={event=>setQuestionPublic(item.id,event.target.checked)}/><span>Mostrar esta respuesta en mi perfil público</span></label><button type="button" className="zuno-anon-story-button" onClick={()=>createStoryCard(item)} disabled={busy==='story-'+item.id}>{busy==='story-'+item.id?'Abriendo Instagram…':<><Instagram size={17}/> Compartir con Instagram</>}</button></div> : <div className="zuno-anon-answer-form"><textarea rows={3} maxLength={1000} value={answerDrafts[item.id]||''} onChange={event=>setAnswerDrafts(current=>({...current,[item.id]:event.target.value}))} placeholder="Escribí tu respuesta…"/><button type="button" onClick={()=>saveAnswer(item.id)} disabled={busy===item.id||!(answerDrafts[item.id]||'').trim()}>{busy===item.id?'Guardando…':'Responder'}</button></div>}
                   <button type="button" className="zuno-anon-delete" onClick={()=>deleteQuestion(item.id)} disabled={busy===item.id} aria-label="Eliminar pregunta"><Trash2 size={15}/></button>
                 </article>) : <div className="zuno-anon-empty"><span className="zuno-anon-empty-icon"><MessageCircle size={27}/></span><h2>Tu bandeja está esperando.</h2><p>Compartí tu enlace para recibir las primeras preguntas.</p><button type="button" className={linkCopied?'is-copied':''} onClick={copyShareLink}>{linkCopied?<Check size={16}/>:<Copy size={16}/>} {linkCopied?'¡URL copiada!':'Copiar mi enlace'}</button></div>}
               </div>}
