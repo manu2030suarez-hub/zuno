@@ -36,6 +36,8 @@ jobs:
   build:
     name: Build debug APK
     runs-on: ubuntu-latest
+    env:
+      ZUNO_SIGNING_READY: ${{ secrets.ZUNO_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -335,6 +337,48 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Configure stable Android signing key
+        if: env.ZUNO_SIGNING_READY == 'true'
+        env:
+          ZUNO_KEYSTORE_BASE64: ${{ secrets.ZUNO_KEYSTORE_BASE64 }}
+          ZUNO_KEYSTORE_PASSWORD: ${{ secrets.ZUNO_KEYSTORE_PASSWORD }}
+          ZUNO_KEY_ALIAS: ${{ secrets.ZUNO_KEY_ALIAS }}
+          ZUNO_KEY_PASSWORD: ${{ secrets.ZUNO_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ZUNO_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/zuno-upload-key.jks"
+          if [ ! -s "$HOME/.android/zuno-upload-key.jks" ] || [ -z "$ZUNO_KEYSTORE_PASSWORD" ] || [ -z "$ZUNO_KEY_ALIAS" ] || [ -z "$ZUNO_KEY_PASSWORD" ]; then
+            echo "La clave de firma de ZUNO está incompleta."
+            exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("android/app/build.gradle")
+          source = gradle.read_text()
+          anchor = "android {"
+          if anchor not in source:
+              raise SystemExit("No se encontró el bloque android en app/build.gradle")
+          signing = """android {
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv("HOME") + "/.android/zuno-upload-key.jks")
+                      storePassword System.getenv("ZUNO_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ZUNO_KEY_ALIAS")
+                      keyPassword System.getenv("ZUNO_KEY_PASSWORD")
+                  }
+              }
+          """
+          source = source.replace(anchor, signing, 1)
+          gradle.write_text(source)
+          PY
+          {
+            echo "ZUNO_KEYSTORE_PASSWORD=$ZUNO_KEYSTORE_PASSWORD"
+            echo "ZUNO_KEY_ALIAS=$ZUNO_KEY_ALIAS"
+            echo "ZUNO_KEY_PASSWORD=$ZUNO_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Clave de firma persistente configurada para futuras actualizaciones."
+
       - name: Set ZUNO Android version
         env:
           ZUNO_VERSION_CODE: ${{ github.run_number }}
@@ -554,7 +598,7 @@ jobs:
         run: cp android/app/build/outputs/apk/debug/app-debug.apk ZUNO.apk
 
       - name: Publish stable Android APK download
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/responsive-layout-all-tabs-v2')
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/responsive-layout-all-tabs-v2') && env.ZUNO_SIGNING_READY == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: zuno-android-latest
