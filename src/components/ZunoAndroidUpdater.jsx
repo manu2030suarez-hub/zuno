@@ -5,6 +5,7 @@ import { Browser } from '@capacitor/browser';
 import { Download, Sparkles, X } from 'lucide-react';
 
 const RELEASE_API = 'https://api.github.com/repos/manu2030suarez-hub/zuno/releases/tags/zuno-android-latest';
+const BRANDED_APK_URL = 'https://www.zuno.qd.je/downloads/ZUNO.apk';
 
 function compareVersions(left, right) {
   const a = String(left || '0').split('.').map(value => Number.parseInt(value, 10) || 0);
@@ -50,7 +51,7 @@ export default function ZunoAndroidUpdater() {
           .filter(line => line.trim() && !/^ZUNO_(VERSION|MANDATORY)=/i.test(line))
           .join('\n')
           .trim();
-        setUpdate({ version, mandatory, notes: notes || 'Mejoras y correcciones para ZUNO.', url: apk.browser_download_url });
+        setUpdate({ version, mandatory, notes: notes || 'Mejoras y correcciones para ZUNO.', url: BRANDED_APK_URL });
       } catch (error) {
         console.info('No se pudo comprobar si hay una actualización de ZUNO:', error?.message || error);
       }
@@ -103,7 +104,7 @@ export default function ZunoAndroidUpdater() {
         <button type="button" onClick={download} disabled={opening} style={{ width: '100%', minHeight: 49, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, border: 0, borderRadius: 14, color: '#170d20', background: 'linear-gradient(90deg, #e6b5ff, #b78aff)', fontSize: 15, fontWeight: 800, opacity: opening ? .7 : 1 }}>
           <Download size={18}/>{opening ? 'Abriendo descarga…' : 'Actualizar ZUNO'}
         </button>
-        <p style={{ margin: '12px 0 0', color: '#9d93a9', fontSize: 11, lineHeight: 1.45 }}>La descarga se abrirá en el navegador. Android te pedirá confirmar la instalación. Tus datos y tu cuenta se conservan.</p>
+        <p style={{ margin: '12px 0 0', color: '#9d93a9', fontSize: 11, lineHeight: 1.45 }}>Descarga oficial desde ZUNO. Android te pedirá confirmar la instalación. Tus datos y tu cuenta se conservan.</p>
         {update.mandatory && <div style={{ marginTop: 12, color: '#ffcf8a', fontSize: 12, fontWeight: 700 }}>Esta actualización es obligatoria.</div>}
       </section>
     </div>
