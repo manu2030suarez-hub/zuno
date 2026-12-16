@@ -6074,7 +6074,6 @@ export default function App() {
   const visibleChatKeys = new Set(orderedChatKeys.slice(0, chatListLimit).map(item => item.key))
   if (session?.user && view === 'reels') return (
     <main className="app-shell zuno-reels-app-shell">{callOverlay}
-      <ZunoAppHeader profile={profile} view={view} setView={setView} notifications={notifications} showProfileMenu={showProfileMenu} setShowProfileMenu={setShowProfileMenu} adminAuthorized={adminAuthorized} logout={logout}/>
       <Suspense fallback={<div className="zuno-reels-empty">Preparando Reels…</div>}><ReelsScreen supabase={supabase} user={session.user} profile={profile} onBack={() => setView('home')} onNavigate={next => setView(next)} onOpenProfile={person => openMemberProfile(person, person?.id === session.user.id)}/></Suspense>
       <ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>
     </main>
