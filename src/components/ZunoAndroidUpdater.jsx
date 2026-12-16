@@ -117,7 +117,7 @@ export default function ZunoAndroidUpdater() {
         <div style={{ display: 'inline-block', margin: '3px 0 13px', padding: '6px 12px', borderRadius: 99, background: 'rgba(255,255,255,.09)', color: '#e7d5ff', fontSize: 13, fontWeight: 700 }}>Versión {update.version}</div>
         <p style={{ margin: '0 0 20px', color: '#c9c1d2', fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-line' }}>{update.notes}</p>
         <button type="button" onClick={download} disabled={opening} style={{ width: '100%', minHeight: 49, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, border: 0, borderRadius: 14, color: '#170d20', background: 'linear-gradient(90deg, #e6b5ff, #b78aff)', fontSize: 15, fontWeight: 800, opacity: opening ? .7 : 1 }}>
-          {opening ? <span aria-hidden="true" style={{ width: 17, height: 17, border: '2px solid rgba(23,13,32,.35)', borderTopColor: '#170d20', borderRadius: '50%', animation: 'zuno-download-spin .75s linear infinite' }} /> : <Download size={18}/ >}{opening ? 'Descargando…' : 'Actualizar ZUNO'}
+          {opening ? <span aria-hidden="true" style={{ width: 17, height: 17, border: '2px solid rgba(23,13,32,.35)', borderTopColor: '#170d20', borderRadius: '50%', animation: 'zuno-download-spin .75s linear infinite' }} /> : <Download size={18} />}{opening ? 'Descargando…' : 'Actualizar ZUNO'}
         </button>
         <p style={{ margin: '12px 0 0', color: '#9d93a9', fontSize: 11, lineHeight: 1.45 }}>Descarga oficial desde ZUNO. Android te pedirá confirmar la instalación. Tus datos y tu cuenta se conservan.</p>
         {update.mandatory && <div style={{ marginTop: 12, color: '#ffcf8a', fontSize: 12, fontWeight: 700 }}>Esta actualización es obligatoria.</div>}
