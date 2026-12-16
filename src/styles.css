@@ -4741,3 +4741,39 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
   html body .app-shell.zuno-anon-shell{width:100vw;max-width:none;padding-left:0;padding-right:0}
   html body .app-shell.zuno-anon-shell>.zuno-anon-topbar{width:100%;padding-left:16px;padding-right:16px}
 }
+
+
+/* Descubrir en web móvil: cuadrícula compacta de perfiles y header de borde a borde. */
+@media(max-width:760px){
+  html body .app-shell.guest-discovery-shell>.topbar,
+  html body .app-shell.discovery-camera-swipe>.discovery-topbar{
+    width:100vw!important;max-width:100vw!important;
+    margin-left:calc(50% - 50vw)!important;
+    margin-right:calc(50% - 50vw)!important;
+    padding-left:16px!important;padding-right:16px!important;
+    box-sizing:border-box!important;
+  }
+  html body .app-shell.guest-discovery-shell>.guest-discovery-grid{
+    display:grid!important;
+    grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr))!important;
+    gap:10px!important;
+    width:100%!important;max-width:1120px!important;
+    margin:0 auto 28px!important;
+  }
+  html body .app-shell.guest-discovery-shell .guest-discovery-card{
+    min-width:0!important;padding:9px!important;gap:0!important;
+    border-radius:14px!important;
+  }
+  html body .app-shell.guest-discovery-shell .guest-discovery-photo{
+    width:100%!important;height:auto!important;min-height:0!important;
+    flex:0 0 auto!important;aspect-ratio:1/1!important;
+    border-radius:10px!important;
+  }
+  html body .app-shell.guest-discovery-shell .guest-discovery-person{margin-top:9px!important}
+  html body .app-shell.guest-discovery-shell .guest-discovery-person h2{font-size:clamp(11px,3.1vw,14px)!important;line-height:1.3}
+  html body .app-shell.guest-discovery-shell .guest-discovery-person>small{font-size:10px!important}
+  html body .app-shell.guest-discovery-shell .guest-discovery-person p{font-size:10px!important;line-height:1.4}
+  html body .app-shell.guest-discovery-shell .guest-discovery-tags{gap:4px!important;margin-top:7px!important}
+  html body .app-shell.guest-discovery-shell .guest-discovery-tags span{font-size:8px!important;padding:3px 6px!important}
+  html body .app-shell.guest-discovery-shell .guest-discovery-card>button{min-height:34px!important;margin-top:9px!important;padding:7px 8px!important;font-size:10px!important}
+}
