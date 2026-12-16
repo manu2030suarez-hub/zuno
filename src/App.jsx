@@ -5000,11 +5000,26 @@ export default function App() {
       setError('La conexión con Supabase todavía no está configurada.')
       return
     }
+    setGoogleBusy(true)
     if (Capacitor.isNativePlatform()) {
-      setError('El inicio con Google estará disponible en la aplicación Android en una próxima actualización. Por ahora, probalo desde la web de ZUNO.')
+      try {
+        const { data, error: googleError } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: 'zuno://auth/callback',
+            skipBrowserRedirect: true
+          }
+        })
+        if (googleError) throw googleError
+        if (!data?.url) throw new Error('Google no devolvió la dirección de inicio de sesión.')
+        const { Browser } = await import('@capacitor/browser')
+        await Browser.open({ url: data.url, presentationStyle: 'popover' })
+      } catch (googleError) {
+        setGoogleBusy(false)
+        setError('No pudimos iniciar sesión con Google. ' + (googleError?.message || 'Intentá nuevamente.'))
+      }
       return
     }
-    setGoogleBusy(true)
     const { error: googleError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: 'https://www.zuno.qd.je/' }
