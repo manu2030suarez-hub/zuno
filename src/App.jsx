@@ -233,7 +233,7 @@ export default function App() {
             minimumBuild,
             version: config.version || 'Nueva versión',
             notes: config.notes || 'Instalá la última versión para seguir usando ZUNO.',
-            downloadUrl: config.download_url || 'https://github.com/manu2030suarez-hub/zuno/actions/workflows/build-android.yml'
+            downloadUrl: config.download_url || 'https://www.zuno.qd.je/downloads/ZUNO.apk'
           })
         }
       } catch (error) {
@@ -295,6 +295,12 @@ export default function App() {
   const [adminUserMedia, setAdminUserMedia] = useState([])
   const [adminUserMediaLoading, setAdminUserMediaLoading] = useState(false)
   const [adminUserMediaError, setAdminUserMediaError] = useState('')
+  const [adminFirstLocation, setAdminFirstLocation] = useState(null)
+  const [adminFirstLocationLoading, setAdminFirstLocationLoading] = useState(false)
+  const [adminFirstLocationError, setAdminFirstLocationError] = useState('')
+  const [adminQuestionLocations, setAdminQuestionLocations] = useState([])
+  const [adminQuestionLocationsLoading, setAdminQuestionLocationsLoading] = useState(false)
+  const [adminQuestionLocationsError, setAdminQuestionLocationsError] = useState('')
   const [adminSanctionDuration, setAdminSanctionDuration] = useState('7')
   const [adminSanctionReason, setAdminSanctionReason] = useState('')
   const [adminSanctionBusy, setAdminSanctionBusy] = useState(false)
@@ -446,6 +452,17 @@ export default function App() {
   }, [session?.user?.id, view])
 
   useEffect(() => { if (session?.user?.id && anonymousAskUsername) setView('anonymous') }, [session?.user?.id, profile?.id, anonymousAskUsername])
+  useEffect(() => {
+    if (!session?.user?.id) return
+    try {
+      const pendingAsk = window.sessionStorage.getItem('zuno-pending-ask')
+      if (pendingAsk) {
+        window.sessionStorage.removeItem('zuno-pending-ask')
+        setAnonymousAskUsername(pendingAsk)
+        setView('anonymous')
+      }
+    } catch {}
+  }, [session?.user?.id])
 
   const [selectedProfile, setSelectedProfile] = useState(null)
 
@@ -554,6 +571,50 @@ export default function App() {
     loadAdminUserMedia()
     return () => { active = false }
   }, [view, adminAuthorized, adminSelectedUser?.id])
+
+  useEffect(() => {
+    let active = true
+    async function loadAdminFirstLocation() {
+      if (view !== 'admin' || !adminAuthorized || !adminSelectedUser?.id) {
+        setAdminFirstLocation(null)
+        setAdminFirstLocationError('')
+        return
+      }
+      setAdminFirstLocationLoading(true)
+      setAdminFirstLocationError('')
+      const { data, error } = await supabase.rpc('admin_get_user_first_location', {
+        p_user_id: adminSelectedUser.id
+      })
+      if (!active) return
+      if (error) {
+        setAdminFirstLocationError(error.message || 'No se pudo consultar la primera ubicación.')
+        setAdminFirstLocation(null)
+      } else {
+        setAdminFirstLocation(Array.isArray(data) ? (data[0] || null) : null)
+      }
+      setAdminFirstLocationLoading(false)
+    }
+    loadAdminFirstLocation()
+    return () => { active = false }
+  }, [view, adminAuthorized, adminSelectedUser?.id])
+
+  useEffect(() => {
+    let active = true
+    async function loadAdminQuestionLocations() {
+      if (view !== 'admin' || !adminAuthorized || adminSection !== 'question-locations') return
+      setAdminQuestionLocationsLoading(true)
+      setAdminQuestionLocationsError('')
+      const { data, error } = await supabase.rpc('admin_list_question_locations')
+      if (!active) return
+      if (error) {
+        setAdminQuestionLocationsError(error.message || 'No se pudieron cargar las ubicaciones de preguntas.')
+        setAdminQuestionLocations([])
+      } else setAdminQuestionLocations(Array.isArray(data) ? data : [])
+      setAdminQuestionLocationsLoading(false)
+    }
+    loadAdminQuestionLocations()
+    return () => { active = false }
+  }, [view, adminAuthorized, adminSection])
 
   useEffect(() => {
     if (view !== 'admin') {
@@ -1597,6 +1658,7 @@ export default function App() {
   const [recoveryMode, setRecoveryMode] = useState(false)
   const [showTermsModal, setShowTermsModal] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [googleBusy, setGoogleBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [callSession, setCallSession] = useState(null)
@@ -2685,7 +2747,7 @@ export default function App() {
     const loadNotifications = async () => {
       const { data, error: notificationError } = await supabase.from('notifications')
         .select('id,recipient_id,actor_id,notification_type,entity_id,title,body,created_at,read_at,metadata')
-        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite','live_guest_request','anonymous_question','anonymous_question_answer']).order('created_at', { ascending: false }).limit(100)
+        .eq('recipient_id', session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite','live_guest_request','anonymous_question','anonymous_question_answer','new_registration','new_login','apk_download_click']).order('created_at', { ascending: false }).limit(100)
       if (!active) return
       if (notificationError) { setPeopleError('No pudimos cargar las notificaciones. ' + notificationError.message); return }
       let hydratedNotifications = data || []
@@ -2712,7 +2774,7 @@ export default function App() {
     const channel = supabase.channel('zuno-notifications-' + session.user.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + session.user.id }, async payload => {
         const item = payload.new
-        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite','live_guest_request','anonymous_question','anonymous_question_answer'].includes(item.notification_type)) return
+        if (!['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite','live_guest_request','anonymous_question','anonymous_question_answer','new_registration','new_login','apk_download_click'].includes(item.notification_type)) return
         const peerId = activeConversation?.person?.id
         if (item.notification_type === 'message' && view === 'chat' && peerId === item.actor_id) return
         setNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 100))
@@ -2777,6 +2839,7 @@ export default function App() {
 
   async function openNotification(item) {
     const actor = notificationActors[item.actor_id]
+    if (['new_registration','new_login','apk_download_click'].includes(item.notification_type)) { await markNotificationRead(item.id); return }
     if (item.notification_type === 'anonymous_question') {
       await markNotificationRead(item.id)
       setAnonymousProfileTarget(null)
@@ -4247,13 +4310,15 @@ export default function App() {
     const recordingConversation = view === 'bot-chat' ? activeBotConversation : activeConversation
     if (!recordingConversation || isRecording || audioDraft || chatMediaBusy) return
     event?.preventDefault?.()
+    if (event?.currentTarget && event.pointerId != null) {
+      try { event.currentTarget.setPointerCapture(event.pointerId) } catch {}
+    }
     recordingRequestedRef.current = true
     try {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
         setPeopleError('Tu navegador no permite grabar audio desde esta página.')
         return
       }
-      event?.currentTarget?.setPointerCapture?.(event.pointerId)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (!recordingRequestedRef.current) { stream.getTracks().forEach(track => track.stop()); return }
       recordingStreamRef.current = stream
@@ -4821,7 +4886,7 @@ export default function App() {
     const identifier = email.trim()
     if (!identifier) { setError('Ingresá primero el correo electrónico de tu cuenta.'); return }
     setBusy(true)
-    const redirectTo = import.meta.env.VITE_PASSWORD_RESET_REDIRECT_URL || 'https://manu2030suarez-hub.github.io/zuno/'
+    const redirectTo = import.meta.env.VITE_PASSWORD_RESET_REDIRECT_URL || 'https://www.zuno.qd.je/'
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(identifier, { redirectTo })
     setBusy(false)
     if (resetError) setError('No pudimos enviar el enlace de recuperación. ' + resetError.message)
@@ -4849,6 +4914,28 @@ export default function App() {
     window.history.replaceState({}, document.title, window.location.pathname + window.location.search)
   }
 
+  async function handleGoogleSignIn() {
+    setError('')
+    setMessage('')
+    if (!isSupabaseConfigured) {
+      setError('La conexión con Supabase todavía no está configurada.')
+      return
+    }
+    if (Capacitor.isNativePlatform()) {
+      setError('El inicio con Google estará disponible en la aplicación Android en una próxima actualización. Por ahora, probalo desde la web de ZUNO.')
+      return
+    }
+    setGoogleBusy(true)
+    const { error: googleError } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: 'https://www.zuno.qd.je/' }
+    })
+    if (googleError) {
+      setGoogleBusy(false)
+      setError('No pudimos iniciar sesión con Google. ' + googleError.message)
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     setMessage(''); setError('')
@@ -4863,7 +4950,7 @@ export default function App() {
     if (!identifier) { setError(mode === 'signup' ? 'Ingresá tu correo electrónico.' : 'Ingresá tu correo electrónico.'); return }
     setBusy(true)
     if (mode === 'signup') {
-      const result = await supabase.auth.signUp({ email: identifier, password, options: { data: { display_name: displayName.trim(), birth_date: birthDate, location_terms_accepted: true, location_terms_accepted_at: new Date().toISOString() } } })
+      const result = await supabase.auth.signUp({ email: identifier, password, options: { data: { display_name: displayName.trim(), birth_date: birthDate, location_terms_accepted: true, location_terms_accepted_at: new Date().toISOString(), zuno_platform: Capacitor.isNativePlatform() ? 'android_app' : 'web' } } })
       if (result.error) {
         setBusy(false)
         setError(result.error.message)
@@ -4893,7 +4980,12 @@ export default function App() {
     setBusy(false)
     if (result.error) {
       setError(result.error.code === 'email_not_confirmed' ? 'Esta cuenta todavía requiere confirmación de correo en Supabase. Desactivá Confirm email para los nuevos registros.' : 'No pudimos iniciar sesión. Revisá tus datos e intentá nuevamente.')
-    } else setMessage('¡Sesión iniciada!')
+    } else {
+      const platform = Capacitor.isNativePlatform() ? 'android_app' : 'web'
+      const { error: activityError } = await supabase.rpc('zuno_log_admin_login', { p_platform: platform })
+      if (activityError) console.warn('No se pudo registrar el acceso para administración:', activityError.message)
+      setMessage('¡Sesión iniciada!')
+    }
   }
 
   async function saveUsernameChange(event) {
@@ -5363,6 +5455,8 @@ export default function App() {
     <main className="app-shell zuno-startup-screen"><div className="zuno-startup-content"><span className="zuno-startup-mark">Z</span><h1>ZUNO</h1><p>Conectando personas, creando conexiones.</p><span className="zuno-startup-spinner" aria-label="Cargando"/></div></main>
   )
 
+  if (anonymousAskUsername && !session?.user) return <ZunoAnonymousScreen supabase={supabase} profile={null} session={null} askUsername={anonymousAskUsername} guestMode onGetProfile={nextMode=>{try{window.sessionStorage.setItem('zuno-pending-ask',anonymousAskUsername)}catch{}setAnonymousAskUsername('');setMode(nextMode);setError('');setMessage('');setView('profile')}} onBack={()=>{setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('profile')}}/>
+
   if (recoveryMode) return (
     <main className="app-shell">
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><span className="top-note">RECUPERACIÓN SEGURA</span></header>
@@ -5449,8 +5543,7 @@ export default function App() {
       {showChatGallery && chatGallery.length > 0 && <div className="chat-gallery-strip"><strong>Fotos que ya enviaste</strong><div>{chatGallery.map(item=><button type="button" key={item.id} onClick={()=>addGalleryImage(item)} disabled={chatDraftImages.length>=5} title="Volver a usar esta foto"><img src={item.url} alt="Foto anterior"/><span>+</span></button>)}</div></div>}
       {audioDraft && <div className="chat-audio-draft"><strong>Escuchá tu audio antes de enviarlo</strong><audio controls preload="metadata" src={audioDraft.url}/><div><button type="button" onClick={discardAudioDraft} disabled={chatMediaBusy}>Eliminar</button><button type="button" onClick={sendChatAudio} disabled={chatMediaBusy}>{chatMediaBusy?'Enviando…':'Enviar audio'}</button></div></div>}
       {showLocationMenu && <div className="chat-location-menu"><strong>Compartir ubicación con {bot.display_name}</strong><button type="button" onClick={sendBotCurrentLocation} disabled={chatMediaBusy}><MapPin size={17}/> Enviar mi ubicación actual</button><small>Solo se comparte cuando confirmás esta opción.</small></div>}
-      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy||chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="button" className="chat-gallery-toggle" title="Compartir ubicación" aria-label="Compartir ubicación" onClick={()=>setShowLocationMenu(value=>!value)} disabled={chatMediaBusy}><MapPin size={19}/></button><button type="button" className={`chat-mic-button ${isRecording?'recording':''}`} title={isRecording?'Soltá para terminar':'Mantené presionado para grabar'} aria-label="Mantener presionado para grabar audio" disabled={!!audioDraft||chatMediaBusy} onPointerDown={startChatRecording} onPointerUp={stopChatRecording} onPointerCancel={stopChatRecording} onContextMenu={event=>event.preventDefault()}><Mic size={19}/></button><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
-      {isRecording && <div className="chat-recording-hint">Grabando… soltá el micrófono para terminar.</div>}
+      <form className="chat-compose bot-chat-composer" onSubmit={sendBotChatMessage}><label className="chat-image-upload chat-compose-control" title="Enviar foto"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={sendBotChatImage} disabled={chatMediaBusy||chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={botChatDraft} onChange={event=>setBotChatDraft(event.target.value)} placeholder="Escribile un mensaje…" maxLength={4000}/><button type="button" className="chat-gallery-toggle" title="Compartir ubicación" aria-label="Compartir ubicación" onClick={()=>setShowLocationMenu(value=>!value)} disabled={chatMediaBusy}><MapPin size={19}/></button><button type="button" className={`chat-mic-button ${isRecording?'recording':''}`} title="Grabar audio" aria-label="Mantener presionado para grabar audio" disabled={!!audioDraft||chatMediaBusy} onPointerDown={event=>{event.preventDefault();startChatRecording(event)}} onPointerUp={event=>{event.preventDefault();stopChatRecording()}} onPointerCancel={stopChatRecording} onContextMenu={event=>event.preventDefault()}><Mic size={19}/></button><button type="submit" disabled={!botChatDraft.trim()||chatBusy}><Send size={18}/></button></form>
       </section>
       {chatImageFullscreen && <div className="chat-image-fullscreen" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick={()=>{setChatImageFullscreen(null);setChatImageZoom(1)}} onWheel={event=>{event.preventDefault();event.stopPropagation();setChatImageZoom(value=>Math.max(1,Math.min(4,value+(event.deltaY<0?0.2:-0.2))))}}><button type="button" className="chat-image-fullscreen-close" onClick={()=>{setChatImageFullscreen(null);setChatImageZoom(1)}} aria-label="Cerrar foto"><X size={25}/></button><img src={chatImageFullscreen} alt="Foto del chat ampliada" style={{transform:`scale(${chatImageZoom})`}} onClick={event=>event.stopPropagation()} onTouchStart={event=>{if(event.touches.length===2){event.preventDefault();const dx=event.touches[0].clientX-event.touches[1].clientX;const dy=event.touches[0].clientY-event.touches[1].clientY;chatPinchDistanceRef.current=Math.hypot(dx,dy)}}} onTouchMove={event=>{if(event.touches.length===2&&chatPinchDistanceRef.current){event.preventDefault();const dx=event.touches[0].clientX-event.touches[1].clientX;const dy=event.touches[0].clientY-event.touches[1].clientY;const nextDistance=Math.hypot(dx,dy);setChatImageZoom(value=>Math.max(1,Math.min(4,value*(nextDistance/chatPinchDistanceRef.current))));chatPinchDistanceRef.current=nextDistance}}} onTouchEnd={()=>{chatPinchDistanceRef.current=0}}/> </div>}
       {locationMapOpen && <div className="zuno-location-map-backdrop" role="dialog" aria-modal="true" aria-label="Mapa de ubicación"><div className="zuno-location-map-panel"><header><div><strong>Ubicación en ZUNO</strong><small>{locationMapTarget?.label || 'Ubicación compartida'}</small></div><button type="button" onClick={()=>{setLocationMapOpen(false);setLocationMapTarget(null)}} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={locationMapContainerRef} className="zuno-location-map-canvas"/></div></div>}
@@ -5555,7 +5648,7 @@ export default function App() {
           </div>}
         </section></div>}
         {reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}
-        <ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+        <ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer','new_registration','new_login','apk_download_click'].includes(item.notification_type)&&!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>['album_access_request','album_access_decision'].includes(item.notification_type)&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
       </main>
     )
   }
@@ -5573,9 +5666,8 @@ export default function App() {
         {audioDraft && <div className="chat-audio-draft"><strong>Escuchá tu audio antes de enviarlo</strong><audio controls preload="metadata" src={audioDraft.url}/><div><button type="button" onClick={discardAudioDraft} disabled={chatMediaBusy}>Eliminar</button><button type="button" onClick={sendChatAudio} disabled={chatMediaBusy}>{chatMediaBusy?'Enviando…':'Enviar audio'}</button></div></div>}
         <div className="chat-live-location-list">{liveLocations.filter(item => !item.ended_at && new Date(item.expires_at).getTime() > Date.now()).map(item=><div className="chat-live-location" key={item.id}><MapPin size={17}/><span>{item.sender_id === session.user.id ? 'Estás compartiendo tu ubicación' : 'Esta persona comparte su ubicación'}<small>Hasta {new Date(item.expires_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></span><button type="button" onClick={()=>{setLocationMapTarget({id:item.id,latitude:item.latitude,longitude:item.longitude,label:item.sender_id===session.user.id?'Tu ubicación en tiempo real':'Ubicación en tiempo real'});setLocationMapOpen(true)}}>Ver mapa</button>{item.sender_id === session.user.id && <button type="button" onClick={()=>stopLiveLocation(item.id)}><StopCircle size={16}/> Detener</button>}</div>)}</div>
         {showLocationMenu && <div className="chat-location-menu"><strong>Compartir ubicación</strong><button type="button" onClick={sendCurrentLocation} disabled={chatMediaBusy}><MapPin size={17}/> Enviar ubicación actual</button><button type="button" onClick={()=>startLiveLocation(30)} disabled={chatMediaBusy || !!liveSharing}><Navigation size={17}/> En tiempo real · 30 minutos</button><button type="button" onClick={()=>startLiveLocation(60)} disabled={chatMediaBusy || !!liveSharing}><Navigation size={17}/> En tiempo real · 1 hora</button><small>Podés detener la ubicación en cualquier momento.</small></div>}
-        <form className="chat-compose" onSubmit={sendChatMessage}><label className="chat-image-upload chat-compose-control" title="Subir fotos"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event=>{addChatImages(event.target.files);event.target.value=''}} disabled={chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={chatDraft} onChange={event=>handleChatDraftChange(event.target.value)} placeholder="Escribí un mensaje…" maxLength={4000}/><button type="button" className="chat-gallery-toggle" title="Compartir ubicación" aria-label="Compartir ubicación" onClick={()=>setShowLocationMenu(value=>!value)}><MapPin size={19}/></button><button type="button" className={`chat-mic-button ${isRecording?'recording':''}`} title={isRecording?'Soltá para terminar':'Mantené presionado para grabar'} aria-label="Mantener presionado para grabar audio" disabled={!!audioDraft||chatMediaBusy} onPointerDown={startChatRecording} onPointerUp={stopChatRecording} onPointerCancel={stopChatRecording} onContextMenu={event=>event.preventDefault()}><Mic size={19}/></button><button type="submit" disabled={chatBusy||!chatDraft.trim()}><Send size={18}/></button></form>
-        {isRecording && <div className="chat-recording-hint">Grabando… soltá el micrófono para terminar.</div>}
-      </section>{reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}{botLocationPickerOpen && <div className="zuno-location-map-backdrop bot-location-picker-backdrop" role="dialog" aria-modal="true" aria-label="Elegir ubicación del bot"><div className="zuno-location-map-panel bot-location-picker-panel"><header><div><strong>Ubicación del bot</strong><small>Hacé clic en el mapa para elegir dónde aparecerá en Explorar</small></div><button type="button" onClick={()=>setBotLocationPickerOpen(false)} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={botLocationMapContainerRef} className="zuno-location-map-canvas bot-location-picker-canvas"/><footer><span>{botLocationDraft ? (botLocationDraft.location_label || `${Number(botLocationDraft.latitude).toFixed(5)}, ${Number(botLocationDraft.longitude).toFixed(5)}`) : 'Seleccioná un punto en el mapa'}</span><button type="button" className="logout-btn" onClick={()=>{setAdminBotEditor(current=>({...current,latitude:null,longitude:null,location_label:''}));setBotLocationDraft(null);setBotLocationPickerOpen(false)}}>Quitar ubicación</button><button type="button" className="submit-btn" disabled={!botLocationDraft} onClick={()=>{setAdminBotEditor(current=>({...current,latitude:botLocationDraft.latitude,longitude:botLocationDraft.longitude,location_label:botLocationDraft.location_label||current.location_label||''}));setBotLocationPickerOpen(false)}}>Guardar ubicación</button></footer></div></div>}{locationMapOpen && <div className="zuno-location-map-backdrop" role="dialog" aria-modal="true" aria-label="Mapa de ubicación"><div className="zuno-location-map-panel"><header><div><strong>Ubicación en ZUNO</strong><small>{locationMapTarget?.label || 'Movimientos en tiempo real'}</small></div><button type="button" onClick={()=>{setLocationMapOpen(false);setLocationMapTarget(null)}} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={locationMapContainerRef} className="zuno-location-map-canvas"/></div></div>}<ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+        <form className="chat-compose" onSubmit={sendChatMessage}><label className="chat-image-upload chat-compose-control" title="Subir fotos"><ImagePlus size={19}/><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event=>{addChatImages(event.target.files);event.target.value=''}} disabled={chatDraftImages.length>=5}/></label><button type="button" className={`chat-gallery-toggle ${showChatGallery?'active':''}`} title="Reutilizar fotos anteriores" aria-label="Reutilizar fotos anteriores" disabled={!chatGallery.length} onClick={()=>setShowChatGallery(value=>!value)}><Images size={19}/></button><input value={chatDraft} onChange={event=>handleChatDraftChange(event.target.value)} placeholder="Escribí un mensaje…" maxLength={4000}/><button type="button" className="chat-gallery-toggle" title="Compartir ubicación" aria-label="Compartir ubicación" onClick={()=>setShowLocationMenu(value=>!value)}><MapPin size={19}/></button><button type="button" className={`chat-mic-button ${isRecording?'recording':''}`} title="Grabar audio" aria-label="Mantener presionado para grabar audio" disabled={!!audioDraft||chatMediaBusy} onPointerDown={event=>{event.preventDefault();startChatRecording(event)}} onPointerUp={event=>{event.preventDefault();stopChatRecording()}} onPointerCancel={stopChatRecording} onContextMenu={event=>event.preventDefault()}><Mic size={19}/></button><button type="submit" disabled={chatBusy||!chatDraft.trim()}><Send size={18}/></button></form>
+        </section>{reportTarget && <div className="security-modal-backdrop" role="presentation"><form className="security-modal" onSubmit={submitUserReport}><div className="security-modal-heading"><h2>{reportTarget.messageId?'Denunciar mensaje':reportTarget.contentType==='story'?'Denunciar historia':'Denunciar perfil'}</h2><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)} aria-label="Cerrar"><X size={17}/></button></div><p>Tu denuncia sobre {reportTarget.display_name || 'este usuario'} será privada y revisada por el equipo de ZUNO.{reportTarget.messageId?' Se adjuntará la referencia del mensaje para que moderación pueda revisar su contexto.':''}</p><label>Motivo<select value={reportReason} onChange={event=>setReportReason(event.target.value)}><option value="fake_profile">Perfil falso o suplantación</option><option value="harassment">Acoso o amenazas</option><option value="inappropriate_content">Contenido inapropiado</option><option value="spam">Spam</option><option value="underage">Posible menor de edad</option><option value="scam">Estafa o fraude</option><option value="other">Otro motivo</option></select></label><label>Detalles (opcional)<textarea rows="4" maxLength="2000" value={reportDetails} onChange={event=>setReportDetails(event.target.value)} placeholder="Contanos qué pasó…"/></label><div className="security-modal-actions"><button type="button" className="logout-btn" onClick={()=>setReportTarget(null)}>Cancelar</button><button type="submit" className="submit-btn" disabled={reportBusy}>{reportBusy?'Enviando…':'Enviar denuncia'}</button></div></form></div>}{botLocationPickerOpen && <div className="zuno-location-map-backdrop bot-location-picker-backdrop" role="dialog" aria-modal="true" aria-label="Elegir ubicación del bot"><div className="zuno-location-map-panel bot-location-picker-panel"><header><div><strong>Ubicación del bot</strong><small>Hacé clic en el mapa para elegir dónde aparecerá en Explorar</small></div><button type="button" onClick={()=>setBotLocationPickerOpen(false)} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={botLocationMapContainerRef} className="zuno-location-map-canvas bot-location-picker-canvas"/><footer><span>{botLocationDraft ? (botLocationDraft.location_label || `${Number(botLocationDraft.latitude).toFixed(5)}, ${Number(botLocationDraft.longitude).toFixed(5)}`) : 'Seleccioná un punto en el mapa'}</span><button type="button" className="logout-btn" onClick={()=>{setAdminBotEditor(current=>({...current,latitude:null,longitude:null,location_label:''}));setBotLocationDraft(null);setBotLocationPickerOpen(false)}}>Quitar ubicación</button><button type="button" className="submit-btn" disabled={!botLocationDraft} onClick={()=>{setAdminBotEditor(current=>({...current,latitude:botLocationDraft.latitude,longitude:botLocationDraft.longitude,location_label:botLocationDraft.location_label||current.location_label||''}));setBotLocationPickerOpen(false)}}>Guardar ubicación</button></footer></div></div>}{locationMapOpen && <div className="zuno-location-map-backdrop" role="dialog" aria-modal="true" aria-label="Mapa de ubicación"><div className="zuno-location-map-panel"><header><div><strong>Ubicación en ZUNO</strong><small>{locationMapTarget?.label || 'Movimientos en tiempo real'}</small></div><button type="button" onClick={()=>{setLocationMapOpen(false);setLocationMapTarget(null)}} aria-label="Cerrar mapa"><X size={23}/></button></header><div ref={locationMapContainerRef} className="zuno-location-map-canvas"/></div></div>}<ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
     </main>
   )
 
@@ -5853,14 +5945,14 @@ export default function App() {
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><div className="account-actions"><button className="logout-btn" onClick={()=>setView('home')}><Compass size={15}/> Descubrir</button></div></header>
       <section className="notifications-page">
         <div className="home-heading notifications-heading"><div><h1>Notificaciones</h1></div>
-          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite','live_guest_request','anonymous_question','anonymous_question_answer']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
+          {notifications.some(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer','new_registration','new_login','apk_download_click'].includes(item.notification_type)&&!item.read_at) && <button type="button" className="refresh-btn" onClick={async()=>{const now=new Date().toISOString();const {error}=await supabase.from('notifications').update({read_at:now}).eq('recipient_id',session.user.id).in('notification_type',['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','story_question_response','live_invite','live_guest_request','anonymous_question','anonymous_question_answer','new_registration','new_login','apk_download_click']).is('read_at',null);if(!error)setNotifications(current=>current.map(item=>({...item,read_at:item.read_at||now})))}}>Marcar todas leídas</button>}
         </div>
         {peopleError && <div className="notice error">{peopleError}</div>}
         <div className="notifications-list">
-          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=item.metadata?.is_bot?'':(actor?.display_name||actor?.username||'Un miembro de ZUNO');return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
+          {notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer','new_registration','new_login','apk_download_click'].includes(item.notification_type)).length ? notifications.filter(item=>['favorite','tap','message','bot_message','album_access_request','album_access_decision','map_meetup_request','map_encounter','profile_visit','report_response','admin_announcement','story_mention','anonymous_question','anonymous_question_answer','new_registration','new_login','apk_download_click'].includes(item.notification_type)).map(item=>{const actor=notificationActors[item.actor_id];const name=item.metadata?.is_bot?'':(actor?.display_name||actor?.username||'Un miembro de ZUNO');return <article className={'notification-card '+(!item.read_at?'unread':'')} key={item.id}>
             <button type="button" className="notification-main" onClick={()=>openNotification(item)}>
-              <span className={'notification-symbol '+item.notification_type} >{['anonymous_question','anonymous_question_answer'].includes(item.notification_type)?<MessageCircle size={19}/>:item.notification_type==='story_question_response'?<MessageCircle size={19}/>:item.notification_type==='story_mention'?<AtSign size={19}/>:['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='profile_visit'?<Users size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:<Heart size={19}/>}</span>
-              <span className="notification-copy"><strong>{item.title}</strong><span>{['story_mention','anonymous_question'].includes(item.notification_type)?item.body:(item.metadata?.is_bot?item.body:(['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name)+' · '+item.body)}</span><time>{item.notification_type==='map_encounter'?(Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))<60?'Hace '+Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))+' min':'Hace '+Math.floor((Date.now()-new Date(item.created_at).getTime())/3600000)+' h'):new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
+              <span className={'notification-symbol '+item.notification_type} >{['anonymous_question','anonymous_question_answer'].includes(item.notification_type)?<MessageCircle size={19}/>:item.notification_type==='story_question_response'?<MessageCircle size={19}/>:item.notification_type==='story_mention'?<AtSign size={19}/>:['report_response','admin_announcement'].includes(item.notification_type)?<ShieldCheck size={19}/>:['map_meetup_request','map_encounter'].includes(item.notification_type)?<MapPin size={19}/>:item.notification_type==='profile_visit'?<Users size={19}/>:item.notification_type==='album_access_request'?<Images size={19}/>:item.notification_type==='tap'?<Flame size={19}/>:['new_registration','new_login','apk_download_click'].includes(item.notification_type)?<Activity size={19}/>:<Heart size={19}/>}</span>
+              <span className="notification-copy"><strong>{item.title}</strong><span>{['story_mention','anonymous_question','new_registration','new_login','apk_download_click'].includes(item.notification_type)?item.body:(item.metadata?.is_bot?item.body:(['report_response','admin_announcement'].includes(item.notification_type)?'Equipo de ZUNO':name)+' · '+item.body)}</span><time>{item.notification_type==='map_encounter'?(Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))<60?'Hace '+Math.max(1,Math.floor((Date.now()-new Date(item.created_at).getTime())/60000))+' min':'Hace '+Math.floor((Date.now()-new Date(item.created_at).getTime())/3600000)+' h'):new Date(item.created_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time></span>
               {!item.read_at && <i className="notification-unread-dot"/>}
             </button>
 
@@ -5963,6 +6055,7 @@ export default function App() {
     const adminSections = [
       {id:'overview',label:'Resumen',icon:LayoutDashboard},
       {id:'users',label:'Usuarios',icon:UserCog},
+      {id:'question-locations',label:'Ubicación de preguntas',icon:MapPin},
       {id:'access',label:'Dar acceso',icon:UserPlus},
       {id:'reports',label:'Denuncias',icon:Flag},
       {id:'content',label:'Mensajes conservados',icon:MessageCircle},
@@ -5974,6 +6067,7 @@ export default function App() {
     const adminTitles = {
       overview:['Centro de control','Una vista general del estado de ZUNO.'],
       users:['Gestión de usuarios','Buscá cuentas y administrá su estado.'],
+      'question-locations':['Ubicación de preguntas','Ubicaciones compartidas voluntariamente por quienes enviaron preguntas. Solo visibles para administración.'],
       access:['Dar acceso a administración','Concedé permisos y administrá quién puede entrar al panel.'],
       reports:['Centro de denuncias','Revisá reportes y actuá sobre incumplimientos.'],
       content:['Mensajes conservados','Mensajes archivados con acceso administrativo auditado.'],
@@ -6050,6 +6144,10 @@ export default function App() {
                 <button type="button" className="admin-user-back" onClick={()=>setAdminSelectedUser(null)}><ChevronLeft size={16}/> Volver a usuarios</button>
                 <div className="admin-user-detail-head"><ProfileAvatar person={adminSelectedUser} className="admin-user-avatar"/><div><h3>{adminSelectedUser.display_name || adminSelectedUser.username || 'Usuario'}</h3><p>@{adminSelectedUser.username || 'sin-usuario'}</p><small>Registrado: {adminSelectedUser.created_at ? new Date(adminSelectedUser.created_at).toLocaleString('es-UY') : 'Sin dato'}</small></div></div>
                 <div className="admin-user-detail-grid"><article><small>Identificador</small><strong>{adminSelectedUser.id}</strong></article><article><small>Cuenta verificada</small><strong>{adminSelectedUser.zuno_verified ? 'Sí' : 'No'}</strong></article></div>
+                <section className="admin-platform-settings-card" style={{marginTop:16}}>
+                  <div className="admin-platform-settings-card-heading"><span><MapPin size={19}/></span><div><h3>Primera ubicación registrada</h3><p>Primera posición que la cuenta compartió con ZUNO tras conceder permiso de ubicación.</p></div></div>
+                  {adminFirstLocationLoading ? <div className="admin-users-empty"><RefreshCw size={18}/> Consultando ubicación...</div> : adminFirstLocationError ? <div className="admin-users-error"><CircleAlert size={16}/>{adminFirstLocationError}</div> : adminFirstLocation ? <div className="admin-user-detail-grid"><article><small>Coordenadas iniciales</small><strong>{Number(adminFirstLocation.latitude).toFixed(6)}, {Number(adminFirstLocation.longitude).toFixed(6)}</strong></article><article><small>Primera captura</small><strong>{new Date(adminFirstLocation.first_seen_at).toLocaleString('es-UY')}</strong></article><a href={`https://www.google.com/maps?q=${adminFirstLocation.latitude},${adminFirstLocation.longitude}`} target="_blank" rel="noreferrer" className="logout-btn" style={{display:'inline-flex',marginTop:10}}>Ver en el mapa</a></div> : <p style={{margin:'12px 0 0',color:'var(--muted)'}}>Todavía no hay una ubicación compartida. Se registrará cuando el usuario conceda permiso y la aplicación obtenga su primera posición.</p>}
+                </section>
                 <div className="admin-user-detail-bio"><strong>Biografía</strong><p>{adminSelectedUser.bio || 'Este usuario no agregó una biografía.'}</p></div>
                 <section className="admin-user-media-section">
                   <div className="admin-user-media-heading"><div><strong>Fotos e historias</strong><small>Contenido consultado con permiso administrativo y acceso auditado.</small></div><span>{adminUserMedia.length} elementos</span></div>
@@ -6062,6 +6160,24 @@ export default function App() {
                 <section className="admin-sanction-panel admin-delete-user-panel"><div><span className="admin-welcome-kicker">ACCIÓN IRREVERSIBLE</span><h3>Eliminar cuenta</h3><p>Elimina definitivamente el acceso y los datos asociados a esta cuenta. No se puede deshacer.</p></div><button type="button" className="admin-sanction-submit" onClick={deleteAdminUser} disabled={adminDeleteBusy || adminSelectedUser.id === session?.user?.id}>{adminDeleteBusy ? 'Eliminando…' : 'Eliminar usuario definitivamente'}</button>{adminSelectedUser.id === session?.user?.id && <small>No podés eliminar tu propia cuenta desde administración.</small>}{adminDeleteMessage && <p className="admin-sanction-feedback">{adminDeleteMessage}</p>}</section>
                 <div className="admin-users-placeholder"><ShieldAlert size={19}/><div><strong>Mensajes privados todavía protegidos</strong><p>Las conversaciones no se muestran desde esta ficha. Para revisarlas, primero conectaremos el acceso a contenido denunciado, con registro de auditoría y controles específicos. El material íntimo sospechoso o posiblemente relacionado con menores no se expondrá en una galería administrativa.</p></div></div>
               </div> : adminUsers.length ? <div className="admin-users-list">{adminUsers.map(user=><button type="button" key={user.id} className="admin-user-row" onClick={()=>setAdminSelectedUser(user)}><ProfileAvatar person={user} className="admin-user-row-avatar"/><span className="admin-user-row-copy"><strong>{user.display_name || 'Sin nombre'}</strong><small>@{user.username || 'sin-usuario'} · {user.created_at ? new Date(user.created_at).toLocaleDateString('es-UY') : 'Fecha no disponible'}</small></span>{user.zuno_verified && <span className="admin-user-verified"><CheckCircle2 size={14}/> Verificado</span>}<ChevronRight size={18}/></button>)}</div> : <div className="admin-users-empty"><Users size={24}/><strong>No se encontraron usuarios</strong><span>Probá con otro nombre o usuario.</span></div>}
+            </section> : adminSection==='question-locations' ? <section className="admin-moderation-workspace">
+              <div className="admin-users-toolbar">
+                <div><span className="admin-welcome-kicker">PRIVACIDAD Y SEGURIDAD</span><h2>Ubicación de preguntas</h2><p>Solo aparecen preguntas cuyos remitentes aceptaron compartir su ubicación con la administración. La identidad pública de las preguntas anónimas no cambia.</p></div>
+                <button type="button" className="admin-refresh" onClick={()=>setAdminSection('question-locations')}><RefreshCw size={15}/> Actualizar</button>
+              </div>
+              {adminQuestionLocationsError && <div className="admin-users-empty">{adminQuestionLocationsError}</div>}
+              {adminQuestionLocationsLoading ? <div className="admin-users-empty"><RefreshCw size={20}/> Cargando ubicaciones…</div> : adminQuestionLocations.length ? <div className="admin-users-list">
+                {adminQuestionLocations.map(item=><article className="admin-user-row" key={item.question_id} style={{display:'flex',alignItems:'flex-start',gap:12,cursor:'default'}}>
+                  <MapPin size={20}/>
+                  <span className="admin-user-row-copy" style={{minWidth:0,flex:1}}>
+                    <strong>{item.is_anonymous ? 'Pregunta anónima' : '@'+(item.sender_username || 'usuario')}</strong>
+                    <small>Para @{item.recipient_username || 'usuario'} · {item.created_at ? new Date(item.created_at).toLocaleString('es-UY') : 'Fecha no disponible'}</small>
+                    <small>{Number(item.sender_latitude).toFixed(6)}, {Number(item.sender_longitude).toFixed(6)}</small>
+                    <span style={{display:'block',marginTop:6}}>{item.question_body}</span>
+                    <a href={'https://www.google.com/maps?q='+item.sender_latitude+','+item.sender_longitude} target="_blank" rel="noreferrer">Abrir ubicación en Google Maps</a>
+                  </span>
+                </article>)}
+              </div> : !adminQuestionLocationsError ? <div className="admin-users-empty"><MapPin size={24}/><strong>No hay ubicaciones compartidas</strong><span>Cuando alguien autorice compartir su ubicación al enviar una pregunta, aparecerá aquí.</span></div> : null}
             </section> : adminSection==='reports' ? <section className="admin-moderation-workspace">
               <div className="admin-users-toolbar">
                 <div><span className="admin-welcome-kicker">SEGURIDAD DE LA COMUNIDAD</span><h2>Denuncias recibidas</h2><p>Reportes privados. Cada consulta y cambio de estado queda registrado.</p></div>
@@ -6393,6 +6509,11 @@ remove old menu Ask shortcut{adminAuthorized && <button type="button" className=
             {error && <div className="notice error" role="alert">{error}</div>}{message && <div className="notice success" role="status">{message}</div>}
             <button className="submit-btn" type="submit" disabled={busy || (mode === 'signup' && !locationTermsAccepted)}>{busy?'Un momento…':mode==='signup'?'Crear mi cuenta':'Iniciar sesión'} <span>→</span></button>
           </form>
+          <div className="auth-google-divider"><span>o continuar con</span></div>
+          <button type="button" className="auth-google-btn" onClick={handleGoogleSignIn} disabled={googleBusy || busy}>
+            <svg aria-hidden="true" viewBox="0 0 48 48" width="19" height="19"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.25 5.48-4.73 7.18l7.27 5.64c4.25-3.92 7.53-9.71 7.53-17.29Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.27-5.64c-2.02 1.35-4.61 2.15-8.64 2.15-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
+            {googleBusy ? 'Conectando…' : 'Continuar con Google'}
+          </button>
           {showTermsModal && <div className="terms-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowTermsModal(false)}}><section className="terms-modal" role="dialog" aria-modal="true" aria-labelledby="zuno-terms-title"><div className="terms-modal-header"><div><span className="eyebrow">ZUNO · CONDICIONES DE USO</span><h2 id="zuno-terms-title">Términos y condiciones</h2></div><button type="button" className="terms-modal-close" onClick={()=>setShowTermsModal(false)} aria-label="Cerrar términos">×</button></div><div className="terms-modal-content"><p><strong>1. Requisitos de uso.</strong> ZUNO es una plataforma destinada exclusivamente a personas mayores de 18 años. Al crear una cuenta declarás que cumplís este requisito y que los datos que proporcionás son correctos.</p><p><strong>2. Uso de ubicación precisa.</strong> Para calcular distancias entre usuarios, ZUNO puede solicitar permiso de ubicación al dispositivo y recibir coordenadas precisas (latitud y longitud). Estas coordenadas se utilizan para calcular la distancia entre personas y, cuando corresponda y esté habilitada la función, para ubicarte de forma aproximada en el mapa. La ubicación precisa no se muestra públicamente como dirección ni como coordenadas.</p><p><strong>3. Distancias y visibilidad.</strong> La distancia que se muestra puede expresarse en metros o kilómetros y es una estimación calculada a partir de las ubicaciones compartidas más recientes. Puede variar por movimiento, señal GPS, permisos y precisión del dispositivo. Los metros o kilómetros solo se muestran cuando la persona habilita «Mostrar distancia en perfiles» y existe una ubicación reciente. Aunque alguien no aparezca en el mapa, ZUNO puede usar su ubicación reciente de forma privada para ordenar los perfiles de Explorar por cercanía. Si desactiva «Mostrar distancia en perfiles», no se mostrarán sus metros ni sus coordenadas.</p><p><strong>4. Almacenamiento y control.</strong> Las coordenadas se almacenan para permitir las funciones de proximidad y mapa. Podés ocultarte del mapa desde los controles de privacidad; esto solo impide que aparezcas en el mapa y no elimina la ubicación privada reciente utilizada para ordenar Explorar. Si retirás el permiso de ubicación en el dispositivo, no podremos obtener nuevas ubicaciones. Las coordenadas precisas no se entregan a otros usuarios y solo se utilizan dentro del sistema para calcular proximidad; las ubicaciones con más de 24 horas no se usan para ordenar por cercanía. Si retirás el permiso de ubicación en el dispositivo, no podremos obtener nuevas ubicaciones.</p><p><strong>5. Privacidad.</strong> ZUNO no debe utilizar tu ubicación para revelar tu domicilio exacto a otros usuarios. Aun así, la distancia y la posición aproximada pueden permitir inferir cercanía. Evitá compartir información personal que no quieras hacer pública y revisá tus opciones de privacidad.</p><p><strong>6. Conducta y seguridad.</strong> Te comprometés a respetar a las demás personas, no acosar, amenazar, suplantar identidades, publicar contenido ilegal ni utilizar la plataforma para actividades ilícitas. Podés bloquear o denunciar cuentas que incumplan estas reglas.</p><p><strong>7. Mensajes, archivos y conservación de contenido.</strong> Los mensajes y los archivos que compartas mediante ZUNO, incluidos textos, fotografías, videos, audios y otros adjuntos, pueden ser almacenados y procesados en nuestros sistemas para prestar el servicio, mantener su seguridad, prevenir abusos, atender denuncias, resolver conflictos y cumplir obligaciones legales o requerimientos válidos de autoridades. Esto también puede comprender contenido enviado mediante funciones de duración limitada o efímera: que un mensaje o archivo deje de estar visible para los participantes o expire en la aplicación no significa necesariamente que todas sus copias técnicas, registros o respaldos se eliminen en ese mismo momento. Cuando corresponda, ZUNO podrá preservar contenido y registros relevantes para una investigación de seguridad, una reclamación o un procedimiento legal. El acceso estará limitado a personal autorizado y sujeto a controles de seguridad y registro. La conservación no será indefinida por defecto: se limitará al tiempo necesario para las finalidades informadas o al plazo exigido o permitido por la normativa aplicable; luego se eliminará o anonimizará cuando corresponda, salvo conservación legalmente justificada.</p><p><strong>8. Privacidad y derechos.</strong> Podés solicitar información sobre el tratamiento de tus datos y ejercer los derechos que te reconoce la normativa aplicable, incluidos acceso, rectificación y supresión cuando corresponda, a través de los canales de contacto que ZUNO habilite. Algunas solicitudes de eliminación pueden estar sujetas a excepciones cuando exista una obligación legal o una necesidad legítima de preservar evidencia.</p><p><strong>9. Consentimiento.</strong> Al marcar «Acepto los términos y condiciones» y crear tu cuenta, confirmás que leíste y aceptás estas condiciones, incluido el tratamiento de contenido y la conservación descritos. La aceptación queda asociada a tu cuenta y a la fecha de registro. Podés retirar el permiso de ubicación desde Privacidad; algunas funciones de proximidad dejarán de estar disponibles.</p><p className="terms-modal-note">La aceptación es obligatoria para registrarte. Si no estás de acuerdo, no marques la casilla y no podrás crear una cuenta.</p></div><div className="terms-modal-actions"><button type="button" className="logout-btn" onClick={()=>setShowTermsModal(false)}>Cerrar</button><button type="button" className="submit-btn" onClick={()=>{setLocationTermsAccepted(true);setShowTermsModal(false)}}>Acepto los términos</button></div></section></div>}
           
           <p className="legal">ZUNO es para mayores de 18 años. Al continuar confirmás que tenés al menos 18 años y aceptás nuestras condiciones y política de privacidad.</p>

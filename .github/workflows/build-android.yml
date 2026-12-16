@@ -2,6 +2,11 @@ name: Build ZUNO Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - fix/responsive-layout-all-tabs-v2
+      - feat/zuno-custom-domain-guest-ask-daily-prompts
+      - feat/zuno-question-card-cache-instagram-fix
   push:
     branches:
       - main
@@ -12,17 +17,20 @@ on:
       - feature/livekit-host-broadcast
       - feature/zuno-instagram-story-share
       - fix/responsive-layout-all-tabs-v2
+      - feat/zuno-custom-domain-guest-ask-daily-prompts
+      - feat/zuno-question-card-cache-instagram-fix
       - fix/responsive-layout-all-tabs
     paths:
       - 'package.json'
       - 'src/**'
+      - 'styles.css'
       - 'index.html'
       - 'assets/**'
       - 'supabase/**'
       - '.github/workflows/build-android.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -66,7 +74,7 @@ jobs:
           source = main.read_text()
           registration = "registerPlugin(NotificationSettingsPlugin.class);"
           if registration not in source:
-              source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport com.zuno.app.NotificationSettingsPlugin;")
+              source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport com.zuno.app.NotificationSettingsPlugin;\nimport com.zuno.app.InstagramStoryPlugin;")
               source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport android.app.NotificationChannel;\nimport android.app.NotificationManager;\nimport android.content.Context;\nimport android.os.Build;")
               source = source.replace("public class MainActivity extends BridgeActivity {", """public class MainActivity extends BridgeActivity {
               private void createZunoNotificationChannel() {
@@ -82,6 +90,7 @@ jobs:
               public void onCreate(android.os.Bundle savedInstanceState) {
                   createZunoNotificationChannel();
                   registerPlugin(NotificationSettingsPlugin.class);
+                  registerPlugin(InstagramStoryPlugin.class);
                   super.onCreate(savedInstanceState);
               }""")
               main.write_text(source)
@@ -132,6 +141,75 @@ jobs:
               }
           }
           """)
+          instagram_plugin = Path("android/app/src/main/java/com/zuno/app/InstagramStoryPlugin.java")
+          instagram_plugin.write_text("""package com.zuno.app;
+
+          import android.content.ClipData;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.util.Base64;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.File;
+          import java.io.FileOutputStream;
+
+          @CapacitorPlugin(name = "ZunoInstagramStories")
+          public class InstagramStoryPlugin extends Plugin {
+              @PluginMethod
+              public void shareToStories(PluginCall call) {
+                  try {
+                      String encoded = call.getString("imageBase64");
+                      if (encoded == null || encoded.isEmpty()) {
+                          call.reject("No se recibió la imagen para la historia.");
+                          return;
+                      }
+                      byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+                      File image = new File(getContext().getCacheDir(), "zuno-story-" + System.currentTimeMillis() + ".png");
+                      try (FileOutputStream output = new FileOutputStream(image)) { output.write(bytes); }
+                      Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".zuno.fileprovider", image);
+                      Intent intent = new Intent("com.instagram.share.ADD_TO_STORY");
+                      intent.setDataAndType(uri, "image/png");
+                      intent.setClipData(ClipData.newRawUri("ZUNO story", uri));
+                      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      intent.setPackage("com.instagram.android");
+                      if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                          call.reject("Instagram no está instalado o no permite abrir historias.");
+                          return;
+                      }
+                      getContext().startActivity(intent);
+                      call.resolve();
+                  } catch (Exception error) {
+                      call.reject("No se pudo abrir Instagram Stories.", error);
+                  }
+              }
+          }
+          """)
+          xml_dir = Path("android/app/src/main/res/xml")
+          xml_dir.mkdir(parents=True, exist_ok=True)
+          (xml_dir / "zuno_file_paths.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <cache-path name="zuno_story_cache" path="." />
+          </paths>
+          """)
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest.read_text()
+          provider = """        <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.zuno.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/zuno_file_paths" />
+                  </provider>
+          """
+          if "zuno.fileprovider" not in manifest_text:
+              manifest_text = manifest_text.replace("</application>", provider + "\n    </application>")
+          if "<queries>" not in manifest_text:
+              manifest_text = manifest_text.replace("<application", '<queries><package android:name="com.instagram.android" /></queries>\\n    <application', 1)
+          manifest.write_text(manifest_text)
+          print("Puente nativo Instagram Stories instalado.")
           print("Puente nativo de ajustes de notificaciones instalado.")
           PY
 
@@ -218,6 +296,35 @@ jobs:
               else:
                   raise SystemExit("No se encontró el bloque de plugins de Android para activar Firebase.")
               app.write_text(app_text)
+          PY
+
+      - name: Configure ZUNO HTTPS app links
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(path)
+          root = tree.getroot()
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("No se encontró application")
+          activity = next((item for item in app.findall("activity") if item.get(android + "name", "").endswith("MainActivity")), None)
+          if activity is None:
+              raise SystemExit("No se encontró MainActivity")
+          for filt in list(activity.findall("intent-filter")):
+              if any(d.get(android + "host") in ("www.zuno.qd.je", "zuno.qd.je") for d in filt.findall("data")):
+                  activity.remove(filt)
+          filt = ET.SubElement(activity, "intent-filter")
+          ET.SubElement(filt, "action", {android + "name": "android.intent.action.VIEW"})
+          ET.SubElement(filt, "category", {android + "name": "android.intent.category.DEFAULT"})
+          ET.SubElement(filt, "category", {android + "name": "android.intent.category.BROWSABLE"})
+          ET.SubElement(filt, "data", {android + "scheme": "https", android + "host": "www.zuno.qd.je"})
+          ET.SubElement(filt, "data", {android + "scheme": "https", android + "host": "zuno.qd.je"})
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          print("Enlaces HTTPS de ZUNO configurados para ambos dominios.")
           PY
 
       - name: Sync Capacitor
@@ -431,6 +538,23 @@ jobs:
           else
             echo "aapt no disponible."
           fi
+
+      - name: Prepare branded APK filename
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ZUNO.apk
+
+      - name: Publish stable Android APK download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/responsive-layout-all-tabs-v2'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: zuno-android-latest
+          name: ZUNO para Android — última versión
+          body: APK Android más reciente de ZUNO. Descarga directa.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: ZUNO.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

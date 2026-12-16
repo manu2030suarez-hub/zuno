@@ -197,7 +197,10 @@
 
 
 /* Voice messages */
-.chat-mic-button{touch-action:none;user-select:none;-webkit-user-select:none}
+.chat-compose,.bot-chat-composer{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.chat-compose input,.bot-chat-composer input{user-select:text;-webkit-user-select:text}
+.chat-mic-button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:contain}
+.chat-mic-button *{pointer-events:none;user-select:none;-webkit-user-select:none}
 .chat-mic-button.recording{background:#d93662!important;box-shadow:0 0 0 6px #d9366230;transform:scale(1.06)}
 .chat-recording-hint{padding:0 16px 12px;color:#ff9bb8;font-size:12px;text-align:center}
 .chat-audio-draft{margin:12px 14px;padding:13px;border:1px solid #ffffff20;border-radius:14px;background:#241e2b;display:grid;gap:10px}
@@ -4133,3 +4136,153 @@ html.zuno-native-app .zuno-map-floating-actions>button{
   white-space:nowrap!important;
 }
 html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!important}
+
+
+/* Selector de entrada web/app ZUNO */
+.zuno-entry-overlay{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:20px;background:#08050dcc;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.zuno-entry-card{position:relative;width:min(100%,430px);padding:32px 27px 25px;border:1px solid #ffffff20;border-radius:25px;background:radial-gradient(ellipse at 50% 0,#6c326b55,transparent 58%),linear-gradient(145deg,#201827,#100e16 72%);box-shadow:0 28px 100px #000b;text-align:center}
+.zuno-entry-close{position:absolute;right:13px;top:13px;width:34px;height:34px;display:grid;place-items:center;border:1px solid #ffffff20;border-radius:50%;background:#ffffff0b;color:#d9cfdf}
+.zuno-entry-logo{width:54px;height:54px;margin:0 auto 17px;display:grid;place-items:center;border-radius:17px;background:linear-gradient(135deg,#ed4f9d,#8d50ed);font:800 38px Manrope,sans-serif;color:white;box-shadow:0 10px 30px #d34b8b44}
+.zuno-entry-kicker{font-size:9px;font-weight:800;letter-spacing:2px;color:#e6a3d3}
+.zuno-entry-card h2{margin:12px 0 9px;color:#fff;font:800 25px/1.2 Manrope,sans-serif;letter-spacing:-.8px}
+.zuno-entry-card p{margin:0 auto 22px;max-width:330px;color:#aaa1b2;font-size:13px;line-height:1.65}
+.zuno-entry-primary,.zuno-entry-secondary{width:100%;min-height:49px;margin-top:9px;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:12px;font:700 13px 'DM Sans',sans-serif;text-decoration:none;cursor:pointer}
+.zuno-entry-primary{border:0;background:linear-gradient(100deg,#df579f,#9258dc);color:white;box-shadow:0 8px 25px #b3479133}
+.zuno-entry-secondary{border:1px solid #ffffff22;background:#ffffff08;color:#eee8f2}
+.zuno-entry-download{min-height:46px;margin-top:9px;display:flex;align-items:center;justify-content:center;gap:9px;color:#e8b5dc;font:700 12px 'DM Sans',sans-serif;text-decoration:none}
+.zuno-entry-card small{display:block;margin-top:12px;color:#817989;font-size:10px;line-height:1.5}
+@media(min-width:700px){.zuno-entry-card{padding:38px 34px 29px}}
+
+.zuno-anon-access-cta{margin-top:16px;padding:16px;border:1px solid #d56bb34a;border-radius:14px;background:linear-gradient(145deg,#4a244333,#21152a)}
+.zuno-anon-access-cta>strong{display:block;color:#fff;font:700 15px Manrope,sans-serif}
+.zuno-anon-access-cta>p{margin:7px 0 12px;color:#c0b4c7;font-size:12px;line-height:1.55}
+.zuno-anon-access-cta .logout-btn{width:100%;justify-content:center;margin-top:8px}
+
+/* Confirmación visual al copiar el enlace Ask */
+.zuno-anon-share-link button.is-copied,.zuno-anon-empty button.is-copied{animation:zuno-copy-pop .32s ease both;background:linear-gradient(120deg,#278b68,#36b88b)!important;color:#fff!important;border-color:transparent!important}
+@keyframes zuno-copy-pop{0%{transform:scale(.94)}55%{transform:scale(1.06)}100%{transform:scale(1)}}
+
+
+/* FIX UI CHAT MOVIL · menú de mensajes y cabecera alineada */
+.chat-bubble{
+  overflow:visible!important;
+  position:relative!important;
+}
+.chat-message-actions{z-index:80!important}
+.chat-message-menu{
+  position:absolute!important;
+  top:29px!important;
+  right:0!important;
+  left:auto!important;
+  z-index:120!important;
+  display:grid!important;
+  width:210px!important;
+  min-width:0!important;
+  max-width:min(210px,calc(100vw - 28px))!important;
+  box-sizing:border-box!important;
+  padding:7px!important;
+}
+.chat-message-menu button{
+  display:flex!important;
+  align-items:center!important;
+  gap:8px!important;
+  width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  padding:11px 10px!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+  word-break:normal!important;
+  line-height:1.35!important;
+  font-size:13px!important;
+}
+.chat-fullscreen .member-chat-header{
+  display:grid!important;
+  grid-template-columns:auto minmax(0,1fr) auto auto!important;
+  align-items:center!important;
+  gap:10px!important;
+}
+.chat-fullscreen .member-chat-header>.chat-header-profile{
+  display:flex!important;
+  align-items:center!important;
+  justify-self:stretch!important;
+  min-width:0!important;
+  width:100%!important;
+  align-self:center!important;
+}
+.chat-fullscreen .member-chat-header>.chat-header-profile .chat-header-avatar{
+  display:flex!important;
+  flex:0 0 40px!important;
+  width:40px!important;height:40px!important;min-width:40px!important;
+  align-items:center!important;justify-content:center!important;
+  overflow:hidden!important;border-radius:50%!important;
+}
+.chat-fullscreen .member-chat-header>.chat-header-profile .chat-header-person{
+  display:flex!important;
+  flex:1 1 auto!important;
+  flex-direction:column!important;
+  min-width:0!important;
+  overflow:hidden!important;
+}
+.chat-fullscreen .member-chat-header>.chat-call-actions{
+  grid-column:3!important;grid-row:1!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  gap:6px!important;margin:0!important;align-self:center!important;
+}
+.chat-fullscreen .member-chat-header .chat-call-button{
+  flex:0 0 36px!important;width:36px!important;height:36px!important;
+  min-width:36px!important;min-height:36px!important;
+}
+.chat-fullscreen .member-chat-header>.ephemeral-settings{
+  grid-column:4!important;grid-row:1!important;
+  align-self:center!important;justify-self:end!important;
+}
+@media(max-width:600px){
+  .chat-fullscreen .member-chat-header{
+    grid-template-columns:auto minmax(0,1fr) auto auto!important;
+    grid-template-rows:minmax(44px,auto)!important;
+    column-gap:7px!important;row-gap:0!important;
+    min-height:60px!important;padding:8px!important;
+  }
+  .chat-fullscreen .member-chat-header>.chat-header-profile{
+    grid-column:2!important;grid-row:1!important;
+    gap:7px!important;
+  }
+  .chat-fullscreen .member-chat-header>.chat-header-profile .chat-header-avatar{
+    flex-basis:36px!important;width:36px!important;height:36px!important;min-width:36px!important;
+  }
+  .chat-fullscreen .member-chat-header>.chat-header-profile .chat-header-person strong{font-size:12px!important}
+  .chat-fullscreen .member-chat-header>.chat-header-profile .chat-header-person small{font-size:9px!important}
+  .chat-fullscreen .member-chat-header>.chat-call-actions{
+    grid-column:3!important;grid-row:1!important;gap:4px!important;
+  }
+  .chat-fullscreen .member-chat-header .chat-call-button{
+    flex-basis:32px!important;width:32px!important;height:32px!important;
+    min-width:32px!important;min-height:32px!important;
+  }
+  .chat-fullscreen .member-chat-header>.ephemeral-settings{
+    grid-column:4!important;grid-row:1!important;
+  }
+  .chat-fullscreen .member-chat-header>.ephemeral-settings>.logout-btn{
+    max-width:66px!important;min-width:0!important;min-height:34px!important;
+    padding:6px 5px!important;font-size:8px!important;
+    white-space:normal!important;line-height:1.15!important;
+    overflow:hidden!important;text-overflow:clip!important;
+  }
+}
+@media(max-width:360px){
+  .chat-fullscreen .member-chat-header{column-gap:5px!important;padding:6px!important}
+  .chat-fullscreen .member-chat-header>.logout-btn{padding:6px!important;font-size:9px!important}
+  .chat-fullscreen .member-chat-header>.chat-header-profile .chat-header-person small{display:none!important}
+  .chat-fullscreen .member-chat-header .chat-call-button{
+    flex-basis:29px!important;width:29px!important;height:29px!important;min-width:29px!important;
+  }
+  .chat-fullscreen .member-chat-header>.ephemeral-settings>.logout-btn{max-width:54px!important;font-size:7px!important}
+}
+
+/* Google OAuth button on the ZUNO authentication screen */
+.auth-google-divider{display:flex;align-items:center;gap:12px;margin:18px 0 14px;color:var(--muted,#9aa0aa);font-size:12px}
+.auth-google-divider::before,.auth-google-divider::after{content:"";height:1px;flex:1;background:rgba(255,255,255,.14)}
+.auth-google-btn{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:11px;padding:12px 16px;border:1px solid rgba(255,255,255,.2);border-radius:13px;background:#fff;color:#202124;font:600 14px/1.2 inherit;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}
+.auth-google-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 7px 20px rgba(0,0,0,.2)}
+.auth-google-btn:disabled{opacity:.65;cursor:wait}
