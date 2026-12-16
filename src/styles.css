@@ -4777,3 +4777,20 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
   html body .app-shell.guest-discovery-shell .guest-discovery-tags span{font-size:8px!important;padding:3px 6px!important}
   html body .app-shell.guest-discovery-shell .guest-discovery-card>button{min-height:34px!important;margin-top:9px!important;padding:7px 8px!important;font-size:10px!important}
 }
+
+
+/* Web móvil: todos los headers principales ocupan el ancho real del viewport.
+   El contenido conserva su padding propio; solo el header rompe el margen del app-shell. */
+@media(max-width:760px){
+  html body .app-shell:not(.zuno-reels-app-shell):not(.zuno-map-fullscreen)>.topbar,
+  html body .app-shell:not(.zuno-reels-app-shell):not(.zuno-map-fullscreen)>.discovery-topbar{
+    box-sizing:border-box!important;
+    width:100vw!important;
+    min-width:0!important;
+    max-width:100vw!important;
+    margin-left:calc(50% - 50vw)!important;
+    margin-right:calc(50% - 50vw)!important;
+    padding-left:max(14px,env(safe-area-inset-left))!important;
+    padding-right:max(14px,env(safe-area-inset-right))!important;
+  }
+}
