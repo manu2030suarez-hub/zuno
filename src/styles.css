@@ -4714,3 +4714,30 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
   .app-shell.zuno-anon-shell>.zuno-bottom-nav button span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .app-shell.zuno-anon-shell{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 }
+
+
+/* Navegación web móvil: conservar el centrado al cambiar de Preguntas a Descubrir. */
+@media(max-width:760px){
+  html body .app-shell>.zuno-bottom-nav{
+    position:fixed!important;z-index:1500!important;
+    left:50%!important;right:auto!important;top:auto!important;
+    bottom:max(8px,env(safe-area-inset-bottom))!important;
+    transform:translate3d(-50%,0,0)!important;
+    width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;
+    margin:0!important;box-sizing:border-box!important;
+    display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;
+    gap:2px!important;padding:6px 5px max(7px,env(safe-area-inset-bottom))!important;
+  }
+  html body .app-shell>.zuno-bottom-nav.has-admin{
+    grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  }
+  html body .app-shell>.zuno-bottom-nav button{
+    min-width:0!important;width:100%!important;max-width:none!important;flex:initial!important;
+    min-height:48px;padding:5px 1px;gap:3px;font-size:clamp(8px,2.5vw,10px);
+  }
+  html body .app-shell>.zuno-bottom-nav button svg{width:19px;height:19px;flex:0 0 auto}
+  html body .app-shell>.zuno-bottom-nav button span{display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  html body .app-shell>.topbar{width:100%;max-width:none;box-sizing:border-box;margin-left:0;margin-right:0}
+  html body .app-shell.zuno-anon-shell{width:100vw;max-width:none;padding-left:0;padding-right:0}
+  html body .app-shell.zuno-anon-shell>.zuno-anon-topbar{width:100%;padding-left:16px;padding-right:16px}
+}
