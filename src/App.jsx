@@ -1999,13 +1999,20 @@ export default function App() {
           const savedName = String(data.display_name || '').trim()
           const isGenericName = /^(usuario(?: de)? zuno|zuno)$/i.test(savedName)
           const resolvedName = (!savedName || isGenericName) && googleName ? googleName : savedName
-          // Google solo aporta el nombre: la foto de perfil siempre pertenece a ZUNO.
-          const hydratedProfile = { ...data, display_name: resolvedName }
+          // Google solo aporta el nombre. Si una versión anterior guardó su foto,
+          // se limpia para recuperar el avatar estándar de inicial de ZUNO.
+          const savedAvatar = String(data.avatar_url || '')
+          const isGoogleAvatar = /googleusercontent\\.com/i.test(savedAvatar)
+          const resolvedAvatar = isGoogleAvatar ? null : (data.avatar_url || null)
+          const hydratedProfile = { ...data, display_name: resolvedName, avatar_url: resolvedAvatar }
           setProfile(hydratedProfile)
           setDisplayName(resolvedName)
-          if (googleName && (!savedName || isGenericName)) {
-            const { error: nameSyncError } = await supabase.from('profiles').update({ display_name: googleName }).eq('id', session.user.id)
-            if (nameSyncError) console.warn('No se pudo sincronizar el nombre de Google:', nameSyncError.message)
+          const profilePatch = {}
+          if (googleName && (!savedName || isGenericName)) profilePatch.display_name = googleName
+          if (isGoogleAvatar) profilePatch.avatar_url = null
+          if (Object.keys(profilePatch).length) {
+            const { error: profileSyncError } = await supabase.from('profiles').update(profilePatch).eq('id', session.user.id)
+            if (profileSyncError) console.warn('No se pudo actualizar el perfil de Google:', profileSyncError.message)
           }
           setUsername(data.username || '')
           setUsernameChangeDraft(data.username || '')
