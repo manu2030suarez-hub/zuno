@@ -4697,3 +4697,20 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
 .guest-discovery-more:hover{border-color:#ed8bc3;background:linear-gradient(110deg,#d94f9840,#8756d940);color:#fff;transform:translateY(-1px)}
 @media(max-width:900px){.guest-discovery-card>.guest-discovery-photo{height:230px;min-height:230px;flex-basis:230px}}
 @media(max-width:600px){.guest-discovery-card>.guest-discovery-photo{height:290px;min-height:290px;flex-basis:290px}.guest-discovery-more{margin:22px auto 32px}}
+
+
+/* Fix móvil: la navegación de Preguntas debe quedar centrada en el viewport, no desplazada a la izquierda por el override responsive de Reels. */
+@media(max-width:600px){
+  .app-shell.zuno-anon-shell>.zuno-bottom-nav{
+    position:fixed!important;z-index:1500!important;left:50%!important;right:auto!important;
+    bottom:max(8px,env(safe-area-inset-bottom))!important;transform:translateX(-50%)!important;
+    width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;
+    min-height:64px;height:auto;display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;
+    gap:2px;padding:6px 5px max(7px,env(safe-area-inset-bottom))!important;
+    box-sizing:border-box;border-radius:18px;background:rgba(12,8,25,.96);
+  }
+  .app-shell.zuno-anon-shell>.zuno-bottom-nav button{width:100%;min-width:0;min-height:48px;padding:5px 1px;gap:3px;font-size:clamp(8px,2.5vw,10px)}
+  .app-shell.zuno-anon-shell>.zuno-bottom-nav button svg{width:19px;height:19px;flex:0 0 auto}
+  .app-shell.zuno-anon-shell>.zuno-bottom-nav button span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-shell.zuno-anon-shell{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+}
