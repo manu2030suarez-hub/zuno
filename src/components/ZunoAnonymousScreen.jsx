@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, AtSign, Check, Copy, Eye, EyeOff, Inbox, Instagram, MessageCircle, Send, Settings, Share2, Sparkles, Trash2 } from 'lucide-react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
-
-const ZunoInstagramStories = registerPlugin('ZunoInstagramStories')
 import { Share as NativeShare } from '@capacitor/share'
 import { Directory, Filesystem } from '@capacitor/filesystem'
+
+const ZunoInstagramStories = registerPlugin('ZunoInstagramStories')
 
 export default function ZunoAnonymousScreen({ supabase, profile, session, askUsername = '', targetIsBot = false, guestMode = false, onGetProfile, onBack, onOpenProfile, bottomNav = null }) {
   const [tab, setTab] = useState(askUsername ? 'ask' : 'inbox')
