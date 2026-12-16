@@ -180,6 +180,7 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
   const [error, setError] = useState('')
   const [showAccessCta, setShowAccessCta] = useState(false)
   const [profileAvatarUrl, setProfileAvatarUrl] = useState('')
+  const [profileAvatarLoaded, setProfileAvatarLoaded] = useState(false)
 
   const loadInbox = useCallback(async () => {
     if (!session?.user?.id) return
@@ -232,22 +233,23 @@ export default function ZunoAnonymousScreen({ supabase, profile, session, askUse
     : <span>{label || 'miembro'}</span>
   useEffect(() => {
     let active = true
+    setProfileAvatarLoaded(false)
     getProfileAvatarUrl(supabase, session?.user?.id, profile).then(url => {
-      if (active) setProfileAvatarUrl(url || '')
-    }).catch(() => { if (active) setProfileAvatarUrl('') })
+      if (active) { setProfileAvatarUrl(url || ''); setProfileAvatarLoaded(true) }
+    }).catch(() => { if (active) { setProfileAvatarUrl(''); setProfileAvatarLoaded(true) } })
     return () => { active = false }
   }, [supabase, session?.user?.id, profile?.avatar_url, profile?.photo_url, profile?.avatar])
 
   useEffect(() => {
     const username = profile?.username
-    if (!username || typeof window === 'undefined') return
+    if (!username || !profileAvatarLoaded || typeof window === 'undefined') return
     const cacheKey = 'zuno-question-profile-card:v2:' + username
     let active = true
     generateQuestionProfileCard(username, profileAvatarUrl).then(dataUrl => {
       if (active) localStorage.setItem(cacheKey, dataUrl)
     }).catch(() => {})
     return () => { active = false }
-  }, [profile?.username, profileAvatarUrl])
+  }, [profile?.username, profileAvatarUrl, profileAvatarLoaded])
 
   const shareUrl = useMemo(() => {
     if (!profile?.username || typeof window === 'undefined') return ''
