@@ -4,6 +4,8 @@ import App from './App.jsx';
 import ZunoEntryPrompt from './components/ZunoEntryPrompt.jsx';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { supabase } from './lib/supabase.js';
 
 if (Capacitor.isNativePlatform()) document.documentElement.dataset.zunoNative = 'true';
 
@@ -15,14 +17,29 @@ if (typeof window !== 'undefined' && window.location.hostname === 'zuno.qd.je') 
 }
 
 if (Capacitor.isNativePlatform()) {
-  CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+  CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
     try {
       const incoming = new URL(url);
-      if (incoming.hostname === 'www.zuno.qd.je' || incoming.hostname === 'zuno.qd.je') {
+      if (incoming.protocol === 'zuno:' && incoming.hostname === 'auth') {
+        const params = new URLSearchParams(incoming.hash.replace(/^#/, ''));
+        const accessToken = params.get('access_token');
+        const refreshToken = params.get('refresh_token');
+        const authError = params.get('error_description') || params.get('error');
+        if (authError) throw new Error(authError);
+        if (accessToken && refreshToken && supabase) {
+          const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+          if (error) throw error;
+          await Browser.close().catch(() => {});
+          window.history.replaceState({}, document.title, '/');
+        }
+      } else if (incoming.hostname === 'www.zuno.qd.je' || incoming.hostname === 'zuno.qd.je') {
         window.history.replaceState({}, '', incoming.pathname + incoming.search + incoming.hash);
         window.location.reload();
       }
-    } catch (error) { console.warn('No se pudo procesar el enlace de ZUNO:', error); }
+    } catch (error) {
+      console.warn('No se pudo procesar el enlace de ZUNO:', error);
+      await Browser.close().catch(() => {});
+    }
   });
 }
 import './styles.css';
