@@ -336,18 +336,24 @@ jobs:
         run: npx cap sync android
 
       - name: Set ZUNO Android version
+        env:
+          ZUNO_VERSION_CODE: ${{ github.run_number }}
+          ZUNO_VERSION: 1.0.${{ github.run_number }}
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import os
           import re
           gradle = Path("android/app/build.gradle")
           source = gradle.read_text()
-          source, code_count = re.subn(r"(versionCode\s+)\d+", r"\g<1>2", source, count=1)
-          source, name_count = re.subn(r'(versionName\s+")[^"]+(")', r"\g<1>0.1.0\g<2>", source, count=1)
+          version_code = os.environ["ZUNO_VERSION_CODE"]
+          version_name = os.environ["ZUNO_VERSION"]
+          source, code_count = re.subn(r"(versionCode\\s+)\\d+", lambda match: match.group(1) + version_code, source, count=1)
+          source, name_count = re.subn(r'(versionName\\s+")[^"]+(")', lambda match: match.group(1) + version_name + match.group(2), source, count=1)
           if code_count != 1 or name_count != 1:
-              raise SystemExit("No se pudieron fijar versionCode=2 y versionName=0.1.0")
+              raise SystemExit("No se pudo asignar la versión dinámica de ZUNO.")
           gradle.write_text(source)
-          print("ZUNO Android versionCode=2, versionName=0.1.0")
+          print(f"ZUNO Android versionCode={version_code}, versionName={version_name}")
           PY
 
 
@@ -548,12 +554,16 @@ jobs:
         run: cp android/app/build/outputs/apk/debug/app-debug.apk ZUNO.apk
 
       - name: Publish stable Android APK download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/responsive-layout-all-tabs-v2'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/responsive-layout-all-tabs-v2')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: zuno-android-latest
           name: ZUNO para Android — última versión
-          body: APK Android más reciente de ZUNO. Descarga directa.
+          body: |
+            Actualización oficial de ZUNO para Android.
+            ZUNO_VERSION=1.0.${{ github.run_number }}
+            ZUNO_MANDATORY=false
+            Novedades: mejoras y correcciones de estabilidad.
           prerelease: true
           make_latest: false
           overwrite_files: true
