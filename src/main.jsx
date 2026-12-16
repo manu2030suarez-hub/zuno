@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import ZunoEntryPrompt from './components/ZunoEntryPrompt.jsx';
+import ZunoAndroidUpdater from './components/ZunoAndroidUpdater.jsx';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
@@ -45,5 +46,5 @@ if (Capacitor.isNativePlatform()) {
 import './styles.css';
 
 createRoot(document.getElementById('root')).render(
-  <React.StrictMode><App /><ZunoEntryPrompt /></React.StrictMode>
+  <React.StrictMode><App /><ZunoEntryPrompt /><ZunoAndroidUpdater /></React.StrictMode>
 );
