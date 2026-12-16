@@ -544,6 +544,28 @@ jobs:
                   raise SystemExit("El logo ZUNO de precarga no tiene el tamaño esperado.")
           print("OK: splash utiliza exactamente el mismo PNG original que el icono de ZUNO.")
 
+          # Capacitor also generates its own stock splash.png files. Android can
+          # select those resources by orientation/density before our custom drawable
+          # is applied, which is why the old cyan mark can survive in the APK.
+          # Replace EVERY generated splash.png variant with the real ZUNO artwork.
+          from PIL import ImageOps
+          source_logo = Image.open(Path("file_0000000095a8820ebf40982ac6b9429e.png")).convert("RGBA")
+          replaced_splashes = []
+          for stock_splash in res.rglob("splash.png"):
+              with Image.open(stock_splash) as old_image:
+                  width, height = old_image.size
+              canvas = Image.new("RGBA", (width, height), (8, 3, 21, 255))
+              logo_size = max(1, int(min(width, height) * 0.58))
+              logo = ImageOps.contain(source_logo, (logo_size, logo_size), method=Image.Resampling.LANCZOS)
+              canvas.alpha_composite(logo, ((width - logo.width) // 2, (height - logo.height) // 2))
+              canvas.convert("RGB").save(stock_splash, format="PNG")
+              replaced_splashes.append(str(stock_splash))
+          if not replaced_splashes:
+              raise SystemExit("No se encontraron los splash.png generados por Capacitor; no se puede garantizar la eliminación del logo celeste.")
+          print("OK: recursos splash.png de Capacitor sustituidos por el logo oficial:", len(replaced_splashes))
+          for item in replaced_splashes:
+              print("Splash ZUNO:", item)
+
           # A layer-list drawable needs a color resource, not a raw hex literal.
           colors = res / "values" / "zuno_colors.xml"
           colors.parent.mkdir(parents=True, exist_ok=True)
