@@ -3108,15 +3108,26 @@ export default function App() {
         setPeople([])
         setPeopleError('Por ahora no pudimos cargar los perfiles. Probá nuevamente en unos segundos.')
       } else {
-        setPeople((data || []).map(person => ({
-          ...person,
-          photos: person.avatar_url ? [{ url: person.avatar_url }] : [],
-          show_location: false,
-          show_age: false,
-          show_distance: false,
-          show_online: false,
-          isGuestPreview: true
-        })))
+        const guestPeople = await Promise.all((data || []).map(async person => {
+          let photoUrl = person.avatar_url || ''
+          if (person.photo_path) {
+            const { data: signedPhoto, error: photoSignError } = await supabase.storage
+              .from('zuno-profile-photos')
+              .createSignedUrl(person.photo_path, 3600)
+            if (!photoSignError && signedPhoto?.signedUrl) photoUrl = signedPhoto.signedUrl
+          }
+          return {
+            ...person,
+            avatar_url: photoUrl,
+            photos: photoUrl ? [{ url: photoUrl }] : [],
+            show_location: false,
+            show_age: false,
+            show_distance: false,
+            show_online: false,
+            isGuestPreview: true
+          }
+        }))
+        if (active) setPeople(guestPeople)
       }
       if (active) setPeopleLoading(false)
     }
@@ -6561,7 +6572,7 @@ export default function App() {
       <section className="guest-discovery-intro"><span className="eyebrow"><span/> CONOCÉ ZUNO</span><h1>Descubrí nuevas <span>conexiones.</span></h1><p>Explorá algunos perfiles y conocé la comunidad antes de crear tu cuenta.</p><div className="guest-discovery-note"><Eye size={16}/> Estás navegando como visitante. Para interactuar necesitás una cuenta.</div></section>
       {peopleError && <div className="notice error guest-discovery-error">{peopleError}</div>}
       {peopleLoading && !people.length ? <div className="empty-state">Cargando perfiles…</div> : people.length ? <section className="guest-discovery-grid">{people.map(person=><article className="guest-discovery-card" key={person.id}>
-        <div className="guest-discovery-avatar">{person.avatar_url ? <img src={person.avatar_url} alt=""/> : <UserRound size={34}/>}</div>
+        <ProfileAvatar person={person} className="guest-discovery-avatar"/>
         <div className="guest-discovery-person"><h2>{person.display_name || 'Miembro de ZUNO'} {person.zuno_verified && <span className="verified-dot">✓</span>}</h2>{person.username && <small>@{person.username}</small>}{person.bio && <p>{person.bio}</p>}{person.interests?.length>0 && <div className="guest-discovery-tags">{person.interests.slice(0,4).map(tag=><span key={tag}>{tag}</span>)}</div>}</div>
         <button type="button" onClick={()=>setGuestDiscoveryPromptOpen(true)}>Conocer perfil <ChevronRight size={16}/></button>
       </article>)}</section> : <div className="empty-state">Todavía no hay perfiles públicos para mostrar.</div>}
