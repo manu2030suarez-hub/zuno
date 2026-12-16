@@ -4279,3 +4279,10 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
   }
   .chat-fullscreen .member-chat-header>.ephemeral-settings>.logout-btn{max-width:54px!important;font-size:7px!important}
 }
+
+/* Google OAuth button on the ZUNO authentication screen */
+.auth-google-divider{display:flex;align-items:center;gap:12px;margin:18px 0 14px;color:var(--muted,#9aa0aa);font-size:12px}
+.auth-google-divider::before,.auth-google-divider::after{content:"";height:1px;flex:1;background:rgba(255,255,255,.14)}
+.auth-google-btn{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:11px;padding:12px 16px;border:1px solid rgba(255,255,255,.2);border-radius:13px;background:#fff;color:#202124;font:600 14px/1.2 inherit;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}
+.auth-google-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 7px 20px rgba(0,0,0,.2)}
+.auth-google-btn:disabled{opacity:.65;cursor:wait}
