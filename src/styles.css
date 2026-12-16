@@ -4685,3 +4685,15 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
 .guest-discovery-more:hover{color:#fff}
 @media(max-width:900px){.guest-discovery-card>.guest-discovery-avatar.zuno-avatar{height:210px;min-height:210px;flex-basis:210px}}
 @media(max-width:600px){.guest-discovery-card>.guest-discovery-avatar.zuno-avatar{height:260px;min-height:260px;flex-basis:260px}.guest-discovery-more{margin-bottom:28px}}
+
+
+/* Guest Discover: fotografía rectangular real y CTA ZUNO centrado */
+.guest-discovery-card>.guest-discovery-photo{display:block;position:relative;width:100%;height:260px;min-height:260px;flex:0 0 260px;overflow:hidden;border:0;border-radius:13px;background:#111018;box-shadow:0 8px 24px #0005}
+.guest-discovery-card>.guest-discovery-photo>img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center;border:0;border-radius:0;background:transparent}
+.guest-discovery-photo-fallback{display:grid;place-items:center;width:100%;height:100%;border-radius:0;background:linear-gradient(145deg,#302039,#17131f);color:#f3c2df;font:800 76px Manrope,sans-serif}
+.guest-discovery-more{display:flex;align-items:center;justify-content:center;width:fit-content;min-width:min(280px,calc(100% - 40px));max-width:calc(100% - 40px);margin:26px auto 38px;padding:13px 28px;border:1px solid #d76aaf77;border-radius:14px;background:linear-gradient(110deg,#d94f9824,#8756d926);color:#f5c5e2;font:800 13px 'DM Sans',sans-serif;letter-spacing:.7px;text-align:center;box-shadow:0 8px 26px #b83e801c;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+.guest-discovery-more:before,.guest-discovery-more:after{content:none}
+.guest-discovery-more span{white-space:nowrap}
+.guest-discovery-more:hover{border-color:#ed8bc3;background:linear-gradient(110deg,#d94f9840,#8756d940);color:#fff;transform:translateY(-1px)}
+@media(max-width:900px){.guest-discovery-card>.guest-discovery-photo{height:230px;min-height:230px;flex-basis:230px}}
+@media(max-width:600px){.guest-discovery-card>.guest-discovery-photo{height:290px;min-height:290px;flex-basis:290px}.guest-discovery-more{margin:22px auto 32px}}
