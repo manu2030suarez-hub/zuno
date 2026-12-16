@@ -1996,16 +1996,15 @@ export default function App() {
         if (data) {
           const metadata = session.user.user_metadata || {}
           const googleName = String(metadata.full_name || metadata.name || metadata.display_name || '').trim()
-          const googleAvatar = metadata.avatar_url || metadata.picture || ''
           const savedName = String(data.display_name || '').trim()
           const isGenericName = /^(usuario(?: de)? zuno|zuno)$/i.test(savedName)
           const resolvedName = (!savedName || isGenericName) && googleName ? googleName : savedName
-          const resolvedAvatar = data.avatar_url || googleAvatar || null
-          const hydratedProfile = { ...data, display_name: resolvedName, avatar_url: resolvedAvatar }
+          // Google solo aporta el nombre: la foto de perfil siempre pertenece a ZUNO.
+          const hydratedProfile = { ...data, display_name: resolvedName }
           setProfile(hydratedProfile)
           setDisplayName(resolvedName)
           if (googleName && (!savedName || isGenericName)) {
-            const { error: nameSyncError } = await supabase.from('profiles').update({ display_name: googleName, ...(resolvedAvatar ? { avatar_url: resolvedAvatar } : {}) }).eq('id', session.user.id)
+            const { error: nameSyncError } = await supabase.from('profiles').update({ display_name: googleName }).eq('id', session.user.id)
             if (nameSyncError) console.warn('No se pudo sincronizar el nombre de Google:', nameSyncError.message)
           }
           setUsername(data.username || '')
@@ -2032,10 +2031,10 @@ export default function App() {
         } else {
           const metadata = session.user.user_metadata || {}
           const googleName = String(metadata.full_name || metadata.name || metadata.display_name || '').trim()
-          const googleAvatar = metadata.avatar_url || metadata.picture || ''
-          // Las cuentas nuevas de Google comienzan con el nombre y la foto que Google comparte.
+          // Las cuentas nuevas de Google usan el nombre compartido; la foto queda vacía
+          // para que ZUNO muestre la inicial con el avatar estándar.
           setDisplayName(current => current.trim() ? current : googleName)
-          setProfile({ display_name: googleName, avatar_url: googleAvatar || null })
+          setProfile({ display_name: googleName, avatar_url: null })
           setLocationTermsAccepted(Boolean(metadata.location_terms_accepted))
           setView('profile')
         }
