@@ -5501,7 +5501,7 @@ export default function App() {
           </form>
           <button type="button" className="auth-forgot-link" onClick={()=>{setRecoveryMode(false);setPassword('');setConfirmPassword('');setError('');setMessage('')}}>Volver al inicio de sesión</button>
         </div><div className="under-card"><ShieldCheck size={15}/> No compartas el enlace de recuperación con nadie.</div></div>
-      </section><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
+      </section><ZunoBottomNav view={view} setView={setView} onLogout={logout}/><footer>© 2026 ZUNO <span>BE YOURSELF. FIND YOUR CONNECTION.</span></footer>
     </main>
   )
 
@@ -6378,7 +6378,7 @@ export default function App() {
     )
   }
 
-  if (session?.user && (anonymousAskUsername || view === 'anonymous')) return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} askUsername={anonymousProfileTarget?.username || anonymousAskUsername} targetIsBot={Boolean(anonymousProfileTarget?.isBot)} onOpenProfile={openAnonymousAskProfile} bottomNav={<ZunoBottomNav view={view} setView={setView} onOpenAsk={openOwnAnonymousInbox} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>} onBack={()=>{setAnonymousProfileTarget(null);setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView('home')}}/>
+  if ((session?.user && (anonymousAskUsername || view === 'anonymous')) || (!session?.user && Boolean(anonymousAskUsername))) return <ZunoAnonymousScreen supabase={supabase} profile={profile} session={session} guestMode={!session?.user} onGetProfile={nextMode=>{setMode(nextMode==='signup'?'signup':'login');setView('profile');setError('');setMessage('')}} askUsername={anonymousProfileTarget?.username || anonymousAskUsername} targetIsBot={Boolean(anonymousProfileTarget?.isBot)} onOpenProfile={openAnonymousAskProfile} bottomNav={<ZunoBottomNav view={view} setView={setView} onOpenAsk={session?.user ? openOwnAnonymousInbox : undefined} onLogout={logout} adminVisible={adminAuthorized} unreadCount={Object.values(unreadCounts).reduce((sum,count)=>sum+count,0)} notificationCount={notifications.filter(item=>!item.read_at).length} mapRequestCount={notifications.filter(item=>item.notification_type==='map_meetup_request'&&!item.read_at).length} albumRequestCount={notifications.filter(item=>item.notification_type==='album_access_request'&&!item.read_at).length}/>} onBack={()=>{setAnonymousProfileTarget(null);setAnonymousAskUsername('');const url=new URL(window.location.href);url.searchParams.delete('ask');window.history.replaceState({},'',url);setView(session?.user?'home':'profile')}}/>
 
   if (session?.user && view === 'account-settings') return (
     <main className="app-shell">{callOverlay}
@@ -6513,11 +6513,13 @@ export default function App() {
     </main>
   )
 
+  const guestSectionNames = { home: 'Descubrir', chats: 'Chats', chat: 'Chats', reels: 'Reels', lives: 'Lives', map: 'Mapa', notifications: 'Notificaciones', favorites: 'Favoritos', connections: 'Conexiones', anonymous: 'Preguntas' };
+  const guestSectionName = guestSectionNames[view];
   return (
-    <main className="app-shell">{callOverlay}
+    <main className="app-shell guest-landing-shell">{callOverlay}
       <header className="topbar"><a className="brand" href="#"><span className="brand-mark">z</span> zuno</a><span className="top-note">CONEXIONES AUTÉNTICAS</span></header>
       <section className="hero auth-landing">
-        <div className="auth-wrap"><div className="auth-card auth-card-neon"><div className="card-icon"><Heart size={21} fill="currentColor"/></div><h2>{mode === 'signup' ? 'Creá tu cuenta' : 'Bienvenido de nuevo'}</h2><p className="card-sub">{mode === 'signup' ? 'Tu próxima conexión empieza acá.' : 'Iniciá sesión para continuar.'}</p>
+        <div className="auth-wrap">{guestSectionName && <div className="guest-access-notice"><strong>¡Hay mucho más en ZUNO!</strong><p>Para entrar a <b>{guestSectionName}</b>, descubrir perfiles, conectar y participar, necesitás una cuenta.</p><button type="button" className="submit-btn" onClick={()=>{setMode('signup');setError('');setMessage('')}}>Crear cuenta gratis <span>→</span></button><button type="button" className="guest-login-link" onClick={()=>{setMode('login');setError('');setMessage('')}}>Ya tengo cuenta · Iniciar sesión</button></div>}<div className="auth-card auth-card-neon"><div className="card-icon"><Heart size={21} fill="currentColor"/></div><h2>{mode === 'signup' ? 'Creá tu cuenta' : 'Bienvenido de nuevo'}</h2><p className="card-sub">{mode === 'signup' ? 'Tu próxima conexión empieza acá.' : 'Iniciá sesión para continuar.'}</p>
           <div className="mode-switch" role="tablist" aria-label="Acceso a ZUNO"><button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'active' : ''} onClick={()=>{if(publicPlatformSettings?.registration_enabled===false)return;setMode('signup');setError('');setMessage('')}} disabled={publicPlatformSettings?.registration_enabled===false}>Crear cuenta</button><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={()=>{setMode('login');setError('');setMessage('')}}>Iniciar sesión</button></div>
           <form onSubmit={handleSubmit}>
             {mode === 'signup' && publicPlatformSettings?.registration_enabled === false ? <div className="notice error">ZUNO no está aceptando nuevos registros en este momento.</div> : mode === 'signup' && <><label htmlFor="displayName">¿Cómo querés que te llamemos?</label><input id="displayName" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Tu nombre para mostrar" required maxLength={40}/><label htmlFor="signupBirthDate">Fecha de nacimiento</label><input id="signupBirthDate" type="date" value={birthDate} max={new Date(new Date().getFullYear()-18,new Date().getMonth(),new Date().getDate()).toISOString().slice(0,10)} onChange={e=>setBirthDate(e.target.value)} required/><small className="field-hint">Tu fecha completa es privada. Solo se utilizará para verificar que tengas 18 años o más y calcular tu edad en Explorar.</small></>}
