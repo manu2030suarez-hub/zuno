@@ -295,6 +295,9 @@ export default function App() {
   const [adminUserMedia, setAdminUserMedia] = useState([])
   const [adminUserMediaLoading, setAdminUserMediaLoading] = useState(false)
   const [adminUserMediaError, setAdminUserMediaError] = useState('')
+  const [adminFirstLocation, setAdminFirstLocation] = useState(null)
+  const [adminFirstLocationLoading, setAdminFirstLocationLoading] = useState(false)
+  const [adminFirstLocationError, setAdminFirstLocationError] = useState('')
   const [adminSanctionDuration, setAdminSanctionDuration] = useState('7')
   const [adminSanctionReason, setAdminSanctionReason] = useState('')
   const [adminSanctionBusy, setAdminSanctionBusy] = useState(false)
@@ -563,6 +566,32 @@ export default function App() {
       }
     }
     loadAdminUserMedia()
+    return () => { active = false }
+  }, [view, adminAuthorized, adminSelectedUser?.id])
+
+  useEffect(() => {
+    let active = true
+    async function loadAdminFirstLocation() {
+      if (view !== 'admin' || !adminAuthorized || !adminSelectedUser?.id) {
+        setAdminFirstLocation(null)
+        setAdminFirstLocationError('')
+        return
+      }
+      setAdminFirstLocationLoading(true)
+      setAdminFirstLocationError('')
+      const { data, error } = await supabase.rpc('admin_get_user_first_location', {
+        p_user_id: adminSelectedUser.id
+      })
+      if (!active) return
+      if (error) {
+        setAdminFirstLocationError(error.message || 'No se pudo consultar la primera ubicación.')
+        setAdminFirstLocation(null)
+      } else {
+        setAdminFirstLocation(Array.isArray(data) ? (data[0] || null) : null)
+      }
+      setAdminFirstLocationLoading(false)
+    }
+    loadAdminFirstLocation()
     return () => { active = false }
   }, [view, adminAuthorized, adminSelectedUser?.id])
 
@@ -6069,6 +6098,10 @@ export default function App() {
                 <button type="button" className="admin-user-back" onClick={()=>setAdminSelectedUser(null)}><ChevronLeft size={16}/> Volver a usuarios</button>
                 <div className="admin-user-detail-head"><ProfileAvatar person={adminSelectedUser} className="admin-user-avatar"/><div><h3>{adminSelectedUser.display_name || adminSelectedUser.username || 'Usuario'}</h3><p>@{adminSelectedUser.username || 'sin-usuario'}</p><small>Registrado: {adminSelectedUser.created_at ? new Date(adminSelectedUser.created_at).toLocaleString('es-UY') : 'Sin dato'}</small></div></div>
                 <div className="admin-user-detail-grid"><article><small>Identificador</small><strong>{adminSelectedUser.id}</strong></article><article><small>Cuenta verificada</small><strong>{adminSelectedUser.zuno_verified ? 'Sí' : 'No'}</strong></article></div>
+                <section className="admin-platform-settings-card" style={{marginTop:16}}>
+                  <div className="admin-platform-settings-card-heading"><span><MapPin size={19}/></span><div><h3>Primera ubicación registrada</h3><p>Primera posición que la cuenta compartió con ZUNO tras conceder permiso de ubicación.</p></div></div>
+                  {adminFirstLocationLoading ? <div className="admin-users-empty"><RefreshCw size={18}/> Consultando ubicación...</div> : adminFirstLocationError ? <div className="admin-users-error"><CircleAlert size={16}/>{adminFirstLocationError}</div> : adminFirstLocation ? <div className="admin-user-detail-grid"><article><small>Coordenadas iniciales</small><strong>{Number(adminFirstLocation.latitude).toFixed(6)}, {Number(adminFirstLocation.longitude).toFixed(6)}</strong></article><article><small>Primera captura</small><strong>{new Date(adminFirstLocation.first_seen_at).toLocaleString('es-UY')}</strong></article><a href={`https://www.google.com/maps?q=${adminFirstLocation.latitude},${adminFirstLocation.longitude}`} target="_blank" rel="noreferrer" className="logout-btn" style={{display:'inline-flex',marginTop:10}}>Ver en el mapa</a></div> : <p style={{margin:'12px 0 0',color:'var(--muted)'}}>Todavía no hay una ubicación compartida. Se registrará cuando el usuario conceda permiso y la aplicación obtenga su primera posición.</p>}
+                </section>
                 <div className="admin-user-detail-bio"><strong>Biografía</strong><p>{adminSelectedUser.bio || 'Este usuario no agregó una biografía.'}</p></div>
                 <section className="admin-user-media-section">
                   <div className="admin-user-media-heading"><div><strong>Fotos e historias</strong><small>Contenido consultado con permiso administrativo y acceso auditado.</small></div><span>{adminUserMedia.length} elementos</span></div>
