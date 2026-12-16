@@ -323,8 +323,13 @@ jobs:
           ET.SubElement(filt, "category", {android + "name": "android.intent.category.BROWSABLE"})
           ET.SubElement(filt, "data", {android + "scheme": "https", android + "host": "www.zuno.qd.je"})
           ET.SubElement(filt, "data", {android + "scheme": "https", android + "host": "zuno.qd.je"})
+          oauth_filter = ET.SubElement(activity, "intent-filter")
+          ET.SubElement(oauth_filter, "action", {android + "name": "android.intent.action.VIEW"})
+          ET.SubElement(oauth_filter, "category", {android + "name": "android.intent.category.DEFAULT"})
+          ET.SubElement(oauth_filter, "category", {android + "name": "android.intent.category.BROWSABLE"})
+          ET.SubElement(oauth_filter, "data", {android + "scheme": "zuno", android + "host": "auth"})
           tree.write(path, encoding="utf-8", xml_declaration=True)
-          print("Enlaces HTTPS de ZUNO configurados para ambos dominios.")
+          print("Enlaces HTTPS de ZUNO y callback OAuth zuno://auth configurados.")
           PY
 
       - name: Sync Capacitor
