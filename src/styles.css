@@ -4794,3 +4794,46 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
     padding-right:max(14px,env(safe-area-inset-right))!important;
   }
 }
+
+
+/* Bandeja de mensajes: composición inspirada en inbox social, con identidad ZUNO */
+.chat-page{max-width:760px;padding:34px 0 90px}
+.chat-inbox-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 20px}
+.chat-inbox-heading h1{margin:0;font-family:'Manrope',sans-serif;font-size:clamp(28px,5vw,38px);font-weight:800;letter-spacing:-1.2px}
+.chat-inbox-heading h1 span{background:linear-gradient(100deg,#f47bc7,#a66bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.chat-inbox-heading p{margin:6px 0 0;color:#a99eaf;font-size:13px}
+.chat-compose-shortcut{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border:1px solid #d66acb55;border-radius:15px;background:linear-gradient(145deg,#3c2148,#21172d);color:#f6b5e8;box-shadow:0 7px 22px #0004;cursor:pointer}
+.chat-inbox-search{display:flex;align-items:center;gap:11px;width:100%;height:52px;margin:0 0 22px;padding:0 15px;border:1px solid #ffffff16;border-radius:18px;background:#ffffff0a;color:#b8a9c0;box-shadow:inset 0 1px #ffffff08}
+.chat-inbox-search:focus-within{border-color:#d66acb88;box-shadow:0 0 0 3px #d66acb18}
+.chat-inbox-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:500 14px 'DM Sans',sans-serif}
+.chat-inbox-search input::placeholder{color:#918797}
+.chat-inbox-search kbd{display:grid;place-items:center;width:25px;height:25px;border:1px solid #ffffff18;border-radius:8px;color:#a99eaf;font-size:14px}
+.chat-page .zuno-notes{margin:0 0 20px;padding:14px 4px 10px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.chat-page .stories-heading{padding:0 8px 10px}
+.chat-page .stories-heading strong{font-family:'Manrope',sans-serif;font-size:15px;color:#fff}
+.chat-page .stories-heading span{font-size:11px;color:#9f91a8}
+.chat-page .notes-rail{gap:14px;padding:4px 5px 10px;scrollbar-width:none}
+.chat-page .notes-rail::-webkit-scrollbar{display:none}
+.chat-page .note-create,.chat-page .public-note-card{flex-basis:70px;gap:7px;color:#ddd0e6;font-size:11px}
+.chat-page .note-create-bubble,.chat-page .public-note-bubble{width:64px;height:64px;flex-basis:64px;border:2px solid #bd63d8;background:linear-gradient(145deg,#34213f,#17111e);box-shadow:0 0 0 3px #bd63d822}
+.chat-page .public-note-bubble{border-color:#d77bce;background:linear-gradient(145deg,#59315e,#241a32);font-size:10px}
+.chat-page .chat-list-tabs{margin:4px 0 14px;padding:4px;border:0;border-bottom:1px solid #ffffff1b;border-radius:0;background:transparent}
+.chat-page .chat-list-tabs button{justify-content:flex-start;flex:0 0 auto;padding:10px 14px;border-radius:12px;color:#a99eaf}
+.chat-page .chat-list-tabs button.active{background:#a8499c24;color:#f7c8f0;box-shadow:inset 0 -2px #e77ad4}
+.chat-page .chat-list{margin-top:0;border:1px solid #ffffff12;border-radius:18px;background:linear-gradient(150deg,#191520,#110f17)}
+.chat-page .chat-list-item{gap:13px;min-height:82px;padding:13px 14px;border-bottom:1px solid #ffffff0d}
+.chat-page .chat-list-avatar{width:58px;height:58px;flex:0 0 58px}
+.chat-page .chat-list-name{gap:6px}
+.chat-page .chat-list-name strong{font-size:14px;font-weight:700;color:#f7f1fa}
+.chat-page .chat-list-name small{display:block;max-width:100%;overflow:hidden;color:#aaa0b1;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.chat-page .chat-row-actions{opacity:.72}
+.chat-page .chat-unread-count{min-width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,#ed73c9,#9654db);color:#fff;font-size:11px}
+@media(max-width:600px){
+ .chat-page{width:100%;padding:24px 0 calc(100px + env(safe-area-inset-bottom))}
+ .chat-inbox-heading{margin-bottom:17px}
+ .chat-inbox-search{height:49px;margin-bottom:16px}
+ .chat-page .chat-list{border-radius:15px}
+ .chat-page .chat-list-item{gap:11px;min-height:76px;padding:11px 10px}
+ .chat-page .chat-list-avatar{width:52px;height:52px;flex-basis:52px}
+ .chat-page .chat-row-actions{gap:3px}
+}
