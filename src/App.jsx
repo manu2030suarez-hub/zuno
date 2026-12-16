@@ -3101,10 +3101,7 @@ export default function App() {
     setPeopleError('')
     const loadGuestDiscovery = async () => {
       const { data, error: listError } = await supabase
-        .from('profiles')
-        .select('id,display_name,username,bio,avatar_url,zuno_verified,interests,looking_for,created_at')
-        .order('created_at', { ascending: false })
-        .limit(24)
+        .rpc('zuno_get_guest_discovery_profiles')
       if (!active) return
       if (listError) {
         console.warn('No se pudo cargar Descubrir para visitantes:', listError.message)
