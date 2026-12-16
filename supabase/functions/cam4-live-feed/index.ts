@@ -58,6 +58,17 @@ Deno.serve(async (req) => {
     const feedUrl = Deno.env.get('CAM4_FEED_URL')
     if (!feedUrl) return json({ configured: false, cams: [] })
 
+    const whiteLabelUrl = Deno.env.get('CAM4_WHITELABEL_URL') || ''
+    let whiteLabelOrigin = ''
+    if (whiteLabelUrl) {
+      try {
+        const whiteLabel = new URL(whiteLabelUrl)
+        if (whiteLabel.protocol === 'https:' && whiteLabel.hostname) whiteLabelOrigin = whiteLabel.origin
+      } catch {
+        return json({ error: 'CAM4_WHITELABEL_URL debe ser una URL HTTPS válida del dominio White Label aprobado.' }, 400)
+      }
+    }
+
     const parsedUrl = new URL(feedUrl)
     if (parsedUrl.protocol !== 'https:' || parsedUrl.hostname !== 'api.cam4pays.com' ||
         !parsedUrl.pathname.startsWith('/api/v1/cams/online.')) {
@@ -89,6 +100,9 @@ Deno.serve(async (req) => {
         languages: Array.isArray(cam.languages) ? cam.languages.filter((v): v is string => typeof v === 'string').slice(0, 8) : [],
         new_performer: cam.new_performer === true,
         link: safeHttpsUrl(cam.link),
+        embed_url: whiteLabelOrigin && typeof cam.nickname === 'string' && cam.nickname
+          ? `${whiteLabelOrigin}/es/embed/${encodeURIComponent(cam.nickname)}?noavs=1`
+          : '',
       }))
 
     return json({ configured: true, cams, fetched_at: new Date().toISOString() })

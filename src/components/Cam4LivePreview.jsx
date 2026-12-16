@@ -74,10 +74,23 @@ export default function Cam4LivePreview() {
   useEffect(() => {
     if (!selectedCam) return
     const onKeyDown = event => { if (event.key === 'Escape') setSelectedCam(null) }
+    const onMessage = event => {
+      try {
+        const expectedOrigin = new URL(selectedCam.embed_url).origin
+        if (event.origin !== expectedOrigin) return
+        const data = event.data || {}
+        if (data?.event === 'room_offline' || data?.type === 'room_offline' || data?.message === 'room_offline') {
+          setError('Esta sala CAM4 terminó su transmisión o ya está desconectada.')
+          setSelectedCam(null)
+        }
+      } catch {}
+    }
     document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('message', onMessage)
     document.body.classList.add('cam4-player-open')
     return () => {
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('message', onMessage)
       document.body.classList.remove('cam4-player-open')
     }
   }, [selectedCam])
@@ -165,7 +178,7 @@ export default function Cam4LivePreview() {
         </article>)}
       </div>}
       {updatedAt && <p className="cam4-preview-updated">Última actualización: {updatedAt.toLocaleTimeString('es-UY')}</p>}
-      <p className="cam4-preview-footnote">Listado obtenido del feed oficial de CAM4Pays. La reproducción integrada requiere la URL exacta del reproductor oficial por sala; no se sustituye por una URL inventada ni se extrae/retransmite la señal.</p>
+      <p className="cam4-preview-footnote">Listado y reproductor oficial de CAM4Pays. La transmisión se carga directamente desde el White Label de CAM4, sin descargar ni retransmitir el vídeo.</p>
 
       {selectedCam && <div className="cam4-player-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedCam(null) }}>
         <section className="cam4-player-dialog" role="dialog" aria-modal="true" aria-label={'LIVE de ' + (selectedCam.nickname || 'CAM4')}>
@@ -174,13 +187,25 @@ export default function Cam4LivePreview() {
             <button type="button" className="cam4-player-close" onClick={() => setSelectedCam(null)} aria-label="Cerrar reproductor"><X size={22}/></button>
           </header>
           <div className="cam4-player-stage">
-            <div className="cam4-player-poster">
-              <Cam4Thumbnail cam={selectedCam} alt="" sfwOnly={sfwOnly} />
-              <div className="cam4-player-lock"><ShieldCheck size={22}/></div>
-              <strong>Integración de reproductor pendiente</strong>
-              <p>La ficha y los filtros locales ya están dentro de ZUNO.</p>
-              <span>Falta el endpoint oficial de embed por sala de CAM4Pays.</span>
-            </div>
+            {selectedCam.embed_url ? (
+              <iframe
+                key={selectedCam.embed_url}
+                title={'Sala CAM4 de ' + (selectedCam.nickname || 'modelo')}
+                src={selectedCam.embed_url}
+                allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                style={{ width: '100%', height: '100%', minHeight: 480, border: 0, display: 'block', background: '#000' }}
+              />
+            ) : (
+              <div className="cam4-player-poster">
+                <Cam4Thumbnail cam={selectedCam} alt="" sfwOnly={sfwOnly} />
+                <div className="cam4-player-lock"><ShieldCheck size={22}/></div>
+                <strong>Falta configurar el dominio White Label de CAM4Pays</strong>
+                <p>El feed está conectado, pero CAM4 requiere el dominio White Label aprobado para abrir el reproductor oficial.</p>
+                <span>Configuración necesaria: secreto CAM4_WHITELABEL_URL en Supabase.</span>
+              </div>
+            )}
           </div>
           <footer className="cam4-player-footer">
             <div><strong>{selectedCam.nickname || 'Modelo CAM4'}</strong><small>{[selectedCam.country?.toUpperCase(), selectedCam.age ? selectedCam.age + ' años' : null].filter(Boolean).join(' · ')}</small></div>
@@ -190,7 +215,7 @@ export default function Cam4LivePreview() {
               {selectedCam.link && <a href={selectedCam.link} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Sala oficial</a>}
             </div>
           </footer>
-          <p className="cam4-player-approval-note">CAM4 autorizó las miniaturas, pero no confirmó todavía el formato exacto del iframe por sala. La reproducción integrada queda desactivada hasta verificarlo en su documentación oficial; el enlace abre la sala oficial.</p>
+          <p className="cam4-player-approval-note">Reproductor oficial CAM4Pays en iframe. Se abre como invitado, sin compras ni inicio de sesión CAM4; ZUNO mantiene el acceso restringido a su cuenta de prueba.</p>
         </section>
       </div>}
     </section>
