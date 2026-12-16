@@ -6,6 +6,7 @@ on:
     branches:
       - fix/responsive-layout-all-tabs-v2
       - feat/zuno-custom-domain-guest-ask-daily-prompts
+      - feat/zuno-question-card-cache-instagram-fix
   push:
     branches:
       - main
