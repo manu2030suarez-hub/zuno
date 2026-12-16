@@ -4656,3 +4656,19 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
 .guest-discovery-modal-login{display:block;margin:13px auto 0;border:0;background:transparent;color:#e9a5d1;font:700 12px 'DM Sans',sans-serif}
 .guest-discovery-modal>small{display:block;margin-top:17px;color:#897f90;font-size:10px}
 @media(max-width:600px){.guest-discovery-intro{margin-top:25px}.guest-discovery-grid{grid-template-columns:1fr}.guest-discovery-card{min-height:210px}.guest-discovery-modal{padding:32px 20px 23px}}
+
+
+/* Guest Discover: same large photo cards as signed-in discovery */
+.guest-discovery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;width:min(1120px,calc(100% - 32px))}
+.guest-discovery-card{display:flex;flex-direction:column;align-items:stretch;gap:0;min-height:0;padding:14px;border:1px solid #ffffff17;border-radius:18px;background:linear-gradient(145deg,#1c1922,#15131a)}
+.guest-discovery-avatar{display:grid;place-items:center;width:100%;height:240px;flex:0 0 240px;overflow:hidden;border:0;border-radius:11px;background:linear-gradient(135deg,#ed4f9d,#8d50ed);color:white;font:800 76px Manrope,sans-serif}
+.guest-discovery-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.guest-discovery-person{flex:1;min-width:0;margin-top:14px}
+.guest-discovery-person h2{font:700 16px Manrope,sans-serif;margin:2px 0 5px}
+.guest-discovery-person>small{font-size:11px;color:#d18ac2}
+.guest-discovery-person p{font-size:12px;line-height:1.6;color:#aaa2b2}
+.guest-discovery-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.guest-discovery-tags span{border:1px solid #d76aaf35;background:#d76aaf13;color:#e9b5d7;border-radius:999px;padding:5px 9px;font-size:10px}
+.guest-discovery-card>button{min-height:42px;margin-top:14px}
+@media(max-width:900px){.guest-discovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.guest-discovery-avatar{height:210px;flex-basis:210px}}
+@media(max-width:600px){.guest-discovery-grid{grid-template-columns:1fr}.guest-discovery-card{padding:14px;min-height:0}.guest-discovery-avatar{height:260px;flex-basis:260px}}
