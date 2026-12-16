@@ -203,7 +203,9 @@ jobs:
           """
           if "zuno.fileprovider" not in manifest_text:
               manifest_text = manifest_text.replace("</application>", provider + "\n    </application>")
-              manifest.write_text(manifest_text)
+          if "<queries>" not in manifest_text:
+              manifest_text = manifest_text.replace("<application", '<queries><package android:name="com.instagram.android" /></queries>\\n    <application', 1)
+          manifest.write_text(manifest_text)
           print("Puente nativo Instagram Stories instalado.")
           print("Puente nativo de ajustes de notificaciones instalado.")
           PY
