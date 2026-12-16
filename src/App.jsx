@@ -2002,7 +2002,7 @@ export default function App() {
           // Google solo aporta el nombre. Si una versión anterior guardó su foto,
           // se limpia para recuperar el avatar estándar de inicial de ZUNO.
           const savedAvatar = String(data.avatar_url || '')
-          const isGoogleAvatar = /googleusercontent\\.com/i.test(savedAvatar)
+          const isGoogleAvatar = /googleusercontent\.com/i.test(savedAvatar)
           const resolvedAvatar = isGoogleAvatar ? null : (data.avatar_url || null)
           const hydratedProfile = { ...data, display_name: resolvedName, avatar_url: resolvedAvatar }
           setProfile(hydratedProfile)
@@ -5037,7 +5037,7 @@ export default function App() {
     if (!birthDate || Math.floor((Date.now()-new Date(birthDate+'T00:00:00').getTime())/31557600000)<18) { setBusy(false); setError('Ingresá una fecha válida: ZUNO es exclusivo para mayores de 18 años.'); return }
     if (Number(ageMin)>Number(ageMax)) { setBusy(false); setError('La edad mínima no puede superar la máxima.'); return }
     const googleMetadata = session.user.user_metadata || {}
-    const payload = {id:session.user.id,display_name:displayName.trim(),avatar_url:profile?.avatar_url || googleMetadata.avatar_url || googleMetadata.picture || null,bio:bio.trim(),city:city.trim()||null,region:region.trim()||null,interests,looking_for:lookingFor,preferred_age_min:Number(ageMin),preferred_age_max:Number(ageMax),preferred_distance_km:Number(distanceKm),...privacy,show_distance:privacy.show_distance ?? true,location_terms_accepted:locationTermsAccepted}
+    const payload = {id:session.user.id,display_name:displayName.trim(),avatar_url:profile?.avatar_url || null,bio:bio.trim(),city:city.trim()||null,region:region.trim()||null,interests,looking_for:lookingFor,preferred_age_min:Number(ageMin),preferred_age_max:Number(ageMax),preferred_distance_km:Number(distanceKm),...privacy,show_distance:privacy.show_distance ?? true,location_terms_accepted:locationTermsAccepted}
     const {data,error:saveError}=await supabase.from('profiles').upsert(payload,{onConflict:'id'}).select('display_name,username,username_changed_at,bio,avatar_url,zuno_verified,interests,looking_for,preferred_age_min,preferred_age_max,preferred_distance_km,show_online,show_distance,show_age,show_location,location_terms_accepted').maybeSingle()
     if(saveError){setBusy(false);setError(saveError.code==='23505'?'Ese nombre de usuario ya está ocupado. Probá con otro.':saveError.message);return}
     const {error:privateError}=await supabase.from('private_profiles').upsert({user_id:session.user.id,birth_date:birthDate,updated_at:new Date().toISOString()},{onConflict:'user_id'})
