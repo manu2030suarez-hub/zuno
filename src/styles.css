@@ -4851,3 +4851,13 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
 .chat-page .chat-stories .story-ring img,.chat-page .chat-stories .story-ring video{width:100%;height:100%;border:2px solid #17121d;border-radius:50%;object-fit:cover}
 .chat-page .chat-stories .story-person>span:last-child,.chat-page .chat-stories .story-create>span:last-child{max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:600px){.chat-page .chat-stories{margin-bottom:14px;padding:8px 0}.chat-page .chat-stories .stories-rail{gap:12px}}
+
+/* Compacta la cabecera y coloca las acciones junto al buscador */
+.chat-page{padding-top:8px}
+.chat-inbox-search{margin:0 0 10px;height:48px}
+.chat-header-tabs{display:flex!important;align-items:center;gap:7px;margin:0 0 14px!important;padding:0 0 10px!important;border:0!important;border-bottom:1px solid #ffffff1b!important;background:transparent!important}
+.chat-header-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;padding:9px 12px;border:0;border-radius:12px;background:transparent;color:#a99eaf;font-size:13px}
+.chat-header-tabs button.active{background:#a8499c24;color:#f7c8f0;box-shadow:inset 0 -2px #e77ad4}
+.chat-header-tabs .chat-new-conversation{margin-left:auto;border:1px solid #d66acb55;background:linear-gradient(145deg,#3c2148,#21172d);color:#f6b5e8}
+.chat-page .chat-notes{margin:0 0 16px;padding:8px 4px 10px}
+@media(max-width:600px){.chat-page{padding-top:4px}.chat-inbox-search{height:46px;margin-bottom:8px}.chat-header-tabs{gap:4px;margin-bottom:10px!important}.chat-header-tabs button{padding:9px 10px;font-size:12px}}
