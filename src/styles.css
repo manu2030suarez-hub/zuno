@@ -4608,3 +4608,17 @@ html.zuno-native-app .zuno-map-floating-actions>button:disabled{opacity:.55!impo
     max-width:calc(100vw - 16px);
   }
 }
+
+
+/* Guest browsing: keep the full navigation visible while protected sections invite registration. */
+.guest-landing-shell .auth-landing{padding-bottom:118px}
+.guest-landing-shell>.zuno-bottom-nav{z-index:950}
+.guest-access-notice{
+  width:min(100%,520px);margin:0 auto 18px;padding:20px 22px;border:1px solid #d85ba955;
+  border-radius:20px;background:linear-gradient(135deg,#29182c,#171321);box-shadow:0 14px 40px #0005;text-align:center
+}
+.guest-access-notice strong{display:block;font-size:19px;color:#fff}
+.guest-access-notice p{margin:9px 0 15px;color:#d8ccdf;line-height:1.5}
+.guest-access-notice .submit-btn{width:100%;justify-content:center}
+.guest-login-link{display:block;margin:10px auto 0;border:0;background:transparent;color:#e9a5d1;font:inherit;font-weight:700;cursor:pointer}
+@media(max-width:760px){.guest-landing-shell .auth-landing{padding-bottom:110px}.guest-access-notice{padding:17px 16px}}
