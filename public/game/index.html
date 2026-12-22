@@ -75,7 +75,9 @@ let FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector;
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
 let peer=null,conn=null,call=null,stream=null,detectors=null,detecting=false,remoteTargets=[],localTargetCount=0,hp=100,enemyHp=100,shots=0,hits=0,lastDetect=0,audioCtx=null;
-let wasm="https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm";
+const wasm=new URL("./vendor/wasm",location.href).href;
+const mod=await import("./vendor/vision_bundle.mjs");
+({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=mod);
 const models={
  pose:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
  hand:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -141,24 +143,8 @@ async function startCamera(){
 async function loadDetectors(){
  if(detectors)return;
  $("detector").textContent="Cargando motor y modelos de detección…";
- let mod=null;const cdnErrors=[];
- const cdns=[
-  {name:"unpkg",module:"https://unpkg.com/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs",wasm:"https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm"},
-  {name:"jsDelivr",module:"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs",wasm:"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm"},
-  {name:"esm.sh",module:"https://esm.sh/@mediapipe/tasks-vision@0.10.22",wasm:"https://unpkg.com/@mediapipe/tasks-vision@0.10.22/wasm"}
- ];
- for(const cdn of cdns){
-  try{
-   mod=await import(cdn.module);wasm=cdn.wasm;
-   console.info("MediaPipe cargado desde",cdn.name);
-   break;
-  }catch(error){
-   cdnErrors.push(cdn.name+": "+(error?.message||String(error)));
-   console.warn("No se pudo cargar MediaPipe desde "+cdn.name,error);
-  }
- }
- if(!mod)throw Error("No se pudo descargar el motor MediaPipe desde ningún CDN. "+cdnErrors.join(" | "));
- ({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=mod);
+const mod=await import("./vendor/vision_bundle.mjs");
+({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=mod);
  const vision=await FilesetResolver.forVisionTasks(wasm);
  detectors={};
  const tasks=[
