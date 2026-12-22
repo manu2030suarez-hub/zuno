@@ -33,6 +33,10 @@ jobs:
           mkdir -p public/game/vendor
           cp node_modules/@mediapipe/tasks-vision/vision_bundle.mjs public/game/vendor/vision_bundle.mjs
           cp -R node_modules/@mediapipe/tasks-vision/wasm public/game/vendor/wasm
+          mkdir -p public/game/vendor/models
+          curl -fL "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" -o public/game/vendor/models/pose_landmarker_lite.task
+          curl -fL "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" -o public/game/vendor/models/hand_landmarker.task
+          curl -fL "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite" -o public/game/vendor/models/blaze_face_short_range.tflite
       - name: Build
         run: npm run build
         env:
