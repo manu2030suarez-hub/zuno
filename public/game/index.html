@@ -69,7 +69,7 @@ button.secondary{background:#283449;color:#edf4ff}button.danger{background:var(-
 let FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector;
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
-let peer=null,conn=null,call=null,stream=null,detectors=null,detecting=false,remoteTargets=[],hp=100,enemyHp=100,shots=0,hits=0,lastDetect=0,audioCtx=null;
+let peer=null,conn=null,call=null,stream=null,detectors=null,detecting=false,remoteTargets=[],localTargetCount=0,hp=100,enemyHp=100,shots=0,hits=0,lastDetect=0,audioCtx=null;
 const wasm="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm";
 const models={
  pose:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
@@ -133,22 +133,32 @@ async function startCamera(){
 }
 async function loadDetectors(){
  if(detectors)return;
- $("detector").textContent="Cargando modelos de detección…";
- const visionModule=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs");
- ({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=visionModule);
+ $("detector").textContent="Cargando motor y modelos de detección…";
+ const mod=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs");
+ ({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=mod);
  const vision=await FilesetResolver.forVisionTasks(wasm);
- async function create(delegate){
-  const baseOptions=url=>({modelAssetPath:url,delegate});
-  const [pose,hand,face]=await Promise.all([
-   PoseLandmarker.createFromOptions(vision,{baseOptions:baseOptions(models.pose),runningMode:"VIDEO",numPoses:2}),
-   HandLandmarker.createFromOptions(vision,{baseOptions:baseOptions(models.hand),runningMode:"VIDEO",numHands:2}),
-   FaceDetector.createFromOptions(vision,{baseOptions:baseOptions(models.face),runningMode:"VIDEO"})
-  ]);
-  return {pose,hand,face};
- }
- try{detectors=await create("GPU");}
- catch(gpuError){console.warn("GPU no disponible; usando CPU",gpuError);detectors=await create("CPU");}
- $("detector").textContent="Detectores activos: cara, manos y cuerpo.";
+ detectors={};
+ const tasks=[
+  ["cara",FaceDetector,models.face,{runningMode:"VIDEO",minDetectionConfidence:.35}],
+  ["manos",HandLandmarker,models.hand,{runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:.35}],
+  ["cuerpo",PoseLandmarker,models.pose,{runningMode:"VIDEO",numPoses:2,minPoseDetectionConfidence:.35}]
+ ];
+ const results=await Promise.all(tasks.map(async([name,Task,url,extra])=>{
+  for(const delegate of ["GPU","CPU"]){
+   try{
+    detectors[name]=await Task.createFromOptions(vision,{baseOptions:{modelAssetPath:url,delegate},...extra});
+    return {name,ok:true,delegate};
+   }catch(error){
+    console.warn("Detector "+name+" ("+delegate+"):",error);
+    if(delegate==="CPU")return {name,ok:false,error:error?.message||String(error)};
+   }
+  }
+ }));
+ const active=results.filter(r=>r.ok);
+ if(!active.length){const details=results.map(r=>r.name+": "+(r.error||"falló")).join(" | ");detectors=null;throw Error("No se pudo iniciar ningún detector. "+details);}
+ $("detector").textContent="Detección activa: "+active.map(r=>r.name+" ("+r.delegate+")").join(", ")+".";
+ const failed=results.filter(r=>!r.ok).map(r=>r.name);
+ if(failed.length)$("detector").textContent+=" No disponibles: "+failed.join(", ")+".";
 }
 function clamp(v){return Math.max(0,Math.min(1,v))}
 function boxFromPoints(points,w,h){
@@ -159,18 +169,20 @@ function boxFromPoints(points,w,h){
 function detectTargets(){
  if(!detectors||!stream||$("localVideo").readyState<2)return [];
  const v=$("localVideo"),w=v.videoWidth,h=v.videoHeight,now=performance.now(),out=[];
- try{
-  const f=detectors.face.detectForVideo(v,now);
-  for(const d of f.detections||[]){const b=d.boundingBox;out.push({type:"cara",x:clamp(b.originX/w),y:clamp(b.originY/h),w:clamp(b.width/w),h:clamp(b.height/h)});}
-  const hands=detectors.hand.detectForVideo(v,now);
-  for(const pts of hands.landmarks||[])out.push({...boxFromPoints(pts,w,h),type:"mano"});
-  const poses=detectors.pose.detectForVideo(v,now);
-  for(const pts of poses.landmarks||[]){
-   const visible=pts.filter(p=>(p.visibility??1)>.35);
-   if(visible.length>=3)out.push({...boxFromPoints(visible,w,h),type:"cuerpo"});
-  }
- }catch(e){console.warn("Detección:",e)}
- return out.filter(b=>b.w>.015&&b.h>.015);
+ if(!w||!h)return out;
+ if(detectors.cara)try{
+  const f=detectors.cara.detectForVideo(v,now);
+  for(const d of f.detections||[]){const q=d.boundingBox;out.push({type:"cara",x:clamp(q.originX/w),y:clamp(q.originY/h),w:clamp(q.width/w),h:clamp(q.height/h)});}
+ }catch(e){console.warn("Detector de cara:",e)}
+ if(detectors.manos)try{
+  const r=detectors.manos.detectForVideo(v,now);
+  for(const pts of r.landmarks||[])out.push({...boxFromPoints(pts,w,h),type:"mano"});
+ }catch(e){console.warn("Detector de manos:",e)}
+ if(detectors.cuerpo)try{
+  const r=detectors.cuerpo.detectForVideo(v,now);
+  for(const pts of r.landmarks||[]){const visible=pts.filter(p=>(p.visibility??1)>.35);if(visible.length>=3)out.push({...boxFromPoints(visible,w,h),type:"cuerpo"});}
+ }catch(e){console.warn("Detector de cuerpo:",e)}
+ return out.filter(q=>q.w>.015&&q.h>.015);
 }
 function drawTargets(){
  const root=$("remoteOverlay");root.innerHTML="";
@@ -184,7 +196,7 @@ function animation(){
  if(!detecting)return;
  const now=performance.now();
  if(now-lastDetect>110){
-  lastDetect=now;const targets=detectTargets();send({type:"targets",targets});
+  lastDetect=now;const targets=detectTargets();localTargetCount=targets.length;send({type:"targets",targets});$("detector").textContent="Tu cámara: "+localTargetCount+" zonas detectadas · Rival: "+remoteTargets.length+" zonas recibidas.";
  }
  requestAnimationFrame(animation);
 }
@@ -238,7 +250,7 @@ function connectPeer(room,hosting){
 function wireConnection(){
  conn.on("open",()=>{status("¡Rival conectado! La partida está lista.");$("shoot").disabled=false;$("leave").disabled=false;send({type:"hello"});});
  conn.on("data",data=>{
-  if(data?.type==="targets"){remoteTargets=(data.targets||[]).filter(b=>Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.w)&&Number.isFinite(b.h));drawTargets();$("detector").textContent="Zonas del rival detectadas: "+remoteTargets.length+". "+(remoteTargets.length?"Tocá dentro de los recuadros rojos para impactar.":"Esperando detección de cara, manos o cuerpo…");}
+  if(data?.type==="targets"){remoteTargets=(data.targets||[]).filter(b=>Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.w)&&Number.isFinite(b.h));drawTargets();$("detector").textContent="Tu cámara: "+localTargetCount+" zonas · Rival: "+remoteTargets.length+" zonas recibidas."+(remoteTargets.length?" Tocá un recuadro rojo para impactar.":" Esperando detección del rival…");}
   if(data?.type==="damage"){hp=Math.max(0,hp-(data.amount||10));setHealth();if(hp===0)status("Te eliminaron. Podés salir y crear otra sala.");}
   if(data?.type==="hello")status("Rival conectado. ¡Que comience la partida!");
   if(data?.type==="defeated")status("¡Victoria! Eliminaste al rival.");
