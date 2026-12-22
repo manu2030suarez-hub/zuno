@@ -5,9 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "prebuild": "node scripts/vendor-mediapipe.mjs"
+    "build": "node scripts/vendor-mediapipe.mjs && vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
