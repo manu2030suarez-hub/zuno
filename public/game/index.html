@@ -85,7 +85,7 @@ async function startCamera(){
 async function loadDetectors(){
  if(detectors)return;
  $("detector").textContent="Cargando modelos de detección…";
- const visionModule=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/+esm");
+ const visionModule=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs");
  ({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=visionModule);
  const vision=await FilesetResolver.forVisionTasks(wasm);
  async function create(delegate){
@@ -202,22 +202,32 @@ async function begin(hosting){
  try{
   status("Solicitando permiso de cámara…");
   await startCamera();
-  status("Cámara activada. Cargando detección de cara, manos y cuerpo…");
-  await loadDetectors();
+  status("Cámara activada. Cargando detección…");
+  let visionReady=false;
+  try{
+   await loadDetectors();
+   visionReady=true;
+  }catch(visionError){
+   console.error("MediaPipe no disponible:",visionError);
+   $("detector").textContent="La detección automática no pudo cargarse. La cámara seguirá activa; revisá la conexión para volver a intentar.";
+  }
   await connectPeer(room,hosting);
-  detecting=true;requestAnimationFrame(animation);
+  detecting=visionReady;
+  if(detecting)requestAnimationFrame(animation);
+  $("shoot").disabled=!conn?.open;
+  $("leave").disabled=false;
   if(hosting){
-   status("Sala "+room+" lista. Dejá esta pantalla abierta y esperá al rival.");
+   status("Sala "+room+" lista. "+(visionReady?"Detección activa. ":"Cámara activa; detección pendiente. ")+"Dejá esta pantalla abierta y esperá al rival.");
   }else{
-   status("Entraste a la sala "+room+". ¡Preparando la partida!");
+   status("Entraste a la sala "+room+". "+(visionReady?"Detección activa. ":"Cámara activa; detección pendiente. "));
   }
  }catch(e){
   console.error(e);
   status("No se pudo iniciar: "+(e.message||e));
   $("host").disabled=$("join").disabled=false;
   if(peer){peer.destroy();peer=null;}
-  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
-  $("localVideo").srcObject=null;
+  if(conn){conn.close();conn=null;}
+  // No apagar la cámara ante fallos de red o de los modelos.
  }
 }
 $("host").onclick=()=>begin(true);$("join").onclick=()=>begin(false);
@@ -235,7 +245,7 @@ $("remoteWrap").addEventListener("pointerdown",e=>{
  const hit=remoteTargets.some(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
  if(hit){hits++;$("hits").textContent=hits;send({type:"damage",amount:10});enemyHp=Math.max(0,enemyHp-10);setHealth();}else status("No impactó: apuntá a una parte visible marcada en rojo.");
 });
-$("reload").onclick=async()=>{try{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;await startCamera();status("Cámara recargada.");}catch(e){status(e.message)}};
+$("reload").onclick=async()=>{try{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;await startCamera();status("Cámara recargada y activa.");}catch(e){status("No se pudo activar la cámara: "+e.message)}};
 $("leave").onclick=()=>{detecting=false;if(conn)conn.close();if(call)call.close();if(peer)peer.destroy();if(stream)stream.getTracks().forEach(t=>t.stop());location.reload();};
 setHealth();
 $("detector").textContent="Detectores listos para iniciar. La cámara se solicita al tocar Crear sala o Unirme.";
