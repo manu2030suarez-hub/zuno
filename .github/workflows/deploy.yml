@@ -28,6 +28,11 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Vendor MediaPipe for AR game
+        run: |
+          mkdir -p public/game/vendor
+          cp node_modules/@mediapipe/tasks-vision/vision_bundle.mjs public/game/vendor/vision_bundle.mjs
+          cp -R node_modules/@mediapipe/tasks-vision/wasm public/game/vendor/wasm
       - name: Build
         run: npm run build
         env:
