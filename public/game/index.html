@@ -21,7 +21,7 @@ button.secondary{background:#283449;color:#edf4ff}button.danger{background:var(-
 #status{font-size:13px;color:#b5c4d9;margin-top:10px;white-space:pre-wrap}
 .arena{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .screen{position:relative;background:#05070c;border:1px solid #344159;border-radius:14px;overflow:hidden;aspect-ratio:4/3;min-height:170px}
-.screen video{width:100%;height:100%;object-fit:cover;display:block}
+.screen video{width:100%;height:100%;object-fit:fill;display:block}
 .screen .tag{position:absolute;top:9px;left:9px;background:#05070dcc;padding:5px 8px;border-radius:7px;font-size:12px}
 .overlay{position:absolute;inset:0;pointer-events:none}
 .target{position:absolute;border:2px solid var(--red);border-radius:8px;box-shadow:0 0 12px #ff526899}
@@ -69,13 +69,62 @@ button.secondary{background:#283449;color:#edf4ff}button.danger{background:var(-
 let FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector;
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
-let peer=null,conn=null,call=null,stream=null,detectors=null,detecting=false,remoteTargets=[],hp=100,enemyHp=100,shots=0,hits=0,lastDetect=0;
+let peer=null,conn=null,call=null,stream=null,detectors=null,detecting=false,remoteTargets=[],hp=100,enemyHp=100,shots=0,hits=0,lastDetect=0,audioCtx=null;
 const wasm="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm";
 const models={
  pose:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
  hand:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
  face:"https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
 };
+function playShotSound(hit=false){
+ try{
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return;
+  audioCtx ||= new AudioContextClass();
+  if(audioCtx.state==="suspended")audioCtx.resume();
+  const now=audioCtx.currentTime;
+  const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+  osc.type="sawtooth";
+  osc.frequency.setValueAtTime(hit?180:260,now);
+  osc.frequency.exponentialRampToValueAtTime(hit?65:85,now+.13);
+  gain.gain.setValueAtTime(.0001,now);
+  gain.gain.exponentialRampToValueAtTime(hit?.22:.14,now+.008);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+.16);
+  osc.connect(gain);gain.connect(audioCtx.destination);
+  osc.start(now);osc.stop(now+.17);
+  if(hit){
+   const tone=audioCtx.createOscillator(),g=audioCtx.createGain();
+   tone.type="sine";tone.frequency.setValueAtTime(880,now+.02);
+   tone.frequency.exponentialRampToValueAtTime(440,now+.18);
+   g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.12,now+.025);
+   g.gain.exponentialRampToValueAtTime(.0001,now+.2);
+   tone.connect(g);g.connect(audioCtx.destination);tone.start(now);tone.stop(now+.21);
+  }
+ }catch(e){console.warn("Audio no disponible",e)}
+}
+function isHitAt(x,y){
+ return remoteTargets.some(b=>{
+  const padX=Math.max(.035,b.w*.22),padY=Math.max(.035,b.h*.18);
+  return x>=b.x-padX&&x<=b.x+b.w+padX&&y>=b.y-padY&&y<=b.y+b.h+padY;
+ });
+}
+function fireAt(x=.5,y=.5){
+ if(!conn?.open)return;
+ shots++;$("shots").textContent=shots;
+ const hit=isHitAt(x,y);
+ playShotSound(hit);
+ if(hit){
+  hits++;$("hits").textContent=hits;
+  send({type:"damage",amount:10});
+  enemyHp=Math.max(0,enemyHp-10);setHealth();
+  status("¡IMPACTO! Le quitaste 10 puntos de vida al rival.");
+  if(enemyHp===0)status("¡Victoria! Objetivo eliminado.");
+ }else{
+  status(remoteTargets.length
+   ?"Disparo realizado, pero apuntaste fuera de la zona detectada. Tocá directamente sobre el recuadro rojo."
+   :"Todavía no recibimos zonas detectadas del rival. Esperá a que aparezca el recuadro rojo y dispará sobre él.");
+ }
+}
 function setHealth(){ $("myHp").textContent=hp;$("enemyHp").textContent=enemyHp;$("myBar").style.width=hp+"%";$("enemyBar").style.width=enemyHp+"%";$("myBar").style.background=hp<30?"#ff5268":"#56e39b";$("enemyBar").style.background=enemyHp<30?"#ff5268":"#56e39b"; }
 async function startCamera(){
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw Error("La cámara requiere HTTPS. Abrí el juego desde https://www.zuno.qd.je/game/.");
@@ -189,7 +238,7 @@ function connectPeer(room,hosting){
 function wireConnection(){
  conn.on("open",()=>{status("¡Rival conectado! La partida está lista.");$("shoot").disabled=false;$("leave").disabled=false;send({type:"hello"});});
  conn.on("data",data=>{
-  if(data?.type==="targets"){remoteTargets=data.targets||[];drawTargets();}
+  if(data?.type==="targets"){remoteTargets=(data.targets||[]).filter(b=>Number.isFinite(b.x)&&Number.isFinite(b.y)&&Number.isFinite(b.w)&&Number.isFinite(b.h));drawTargets();$("detector").textContent="Zonas del rival detectadas: "+remoteTargets.length+". "+(remoteTargets.length?"Tocá dentro de los recuadros rojos para impactar.":"Esperando detección de cara, manos o cuerpo…");}
   if(data?.type==="damage"){hp=Math.max(0,hp-(data.amount||10));setHealth();if(hp===0)status("Te eliminaron. Podés salir y crear otra sala.");}
   if(data?.type==="hello")status("Rival conectado. ¡Que comience la partida!");
   if(data?.type==="defeated")status("¡Victoria! Eliminaste al rival.");
@@ -231,19 +280,12 @@ async function begin(hosting){
  }
 }
 $("host").onclick=()=>begin(true);$("join").onclick=()=>begin(false);
-$("shoot").onclick=()=>{
- if(!conn?.open)return;
- shots++;$("shots").textContent=shots;
- const v=$("remoteVideo"),rect=v.getBoundingClientRect(),x=.5,y=.5;
- const hit=remoteTargets.some(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
- if(hit){hits++;$("hits").textContent=hits;send({type:"damage",amount:10});enemyHp=Math.max(0,enemyHp-10);setHealth();if(enemyHp===0)status("¡Victoria! Objetivo eliminado.");}
- else status("Disparo realizado. No hubo impacto en una zona detectada.");
-};
+$("shoot").onclick=()=>fireAt(.5,.5);
 $("remoteWrap").addEventListener("pointerdown",e=>{
- if(!conn?.open)return;const r=$("remoteVideo").getBoundingClientRect();const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
- shots++;$("shots").textContent=shots;
- const hit=remoteTargets.some(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
- if(hit){hits++;$("hits").textContent=hits;send({type:"damage",amount:10});enemyHp=Math.max(0,enemyHp-10);setHealth();}else status("No impactó: apuntá a una parte visible marcada en rojo.");
+ if(!conn?.open)return;
+ const r=$("remoteWrap").getBoundingClientRect();
+ const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+ fireAt(x,y);
 });
 $("reload").onclick=async()=>{try{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;await startCamera();status("Cámara recargada y activa.");}catch(e){status("No se pudo activar la cámara: "+e.message)}};
 $("leave").onclick=()=>{detecting=false;if(conn)conn.close();if(call)call.close();if(peer)peer.destroy();if(stream)stream.getTracks().forEach(t=>t.stop());location.reload();};
