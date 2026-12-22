@@ -86,12 +86,18 @@ async function loadDetectors(){
  if(detectors)return;
  $("detector").textContent="Cargando modelos de detección…";
  const vision=await FilesetResolver.forVisionTasks(wasm);
- const [pose,hand,face]=await Promise.all([
- PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:models.pose,delegate:"GPU"},runningMode:"VIDEO",numPoses:2}),
- HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:models.hand,delegate:"GPU"},runningMode:"VIDEO",numHands:2}),
- FaceDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:models.face,delegate:"GPU"},runningMode:"VIDEO"})
- ]);
- detectors={pose,hand,face};$("detector").textContent="Detectores activos: cara, manos y cuerpo.";
+ async function create(delegate){
+  const baseOptions=url=>({modelAssetPath:url,delegate});
+  const [pose,hand,face]=await Promise.all([
+   PoseLandmarker.createFromOptions(vision,{baseOptions:baseOptions(models.pose),runningMode:"VIDEO",numPoses:2}),
+   HandLandmarker.createFromOptions(vision,{baseOptions:baseOptions(models.hand),runningMode:"VIDEO",numHands:2}),
+   FaceDetector.createFromOptions(vision,{baseOptions:baseOptions(models.face),runningMode:"VIDEO"})
+  ]);
+  return {pose,hand,face};
+ }
+ try{detectors=await create("GPU");}
+ catch(gpuError){console.warn("GPU no disponible; usando CPU",gpuError);detectors=await create("CPU");}
+ $("detector").textContent="Detectores activos: cara, manos y cuerpo.";
 }
 function clamp(v){return Math.max(0,Math.min(1,v))}
 function boxFromPoints(points,w,h){
@@ -198,6 +204,16 @@ $("remoteWrap").addEventListener("pointerdown",e=>{
 $("reload").onclick=async()=>{try{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;await startCamera();status("Cámara recargada.");}catch(e){status(e.message)}};
 $("leave").onclick=()=>{detecting=false;if(conn)conn.close();if(call)call.close();if(peer)peer.destroy();if(stream)stream.getTracks().forEach(t=>t.stop());location.reload();};
 setHealth();
+$("detector").textContent="Detectores listos para iniciar. La cámara se solicita al tocar Crear sala o Unirme.";
+status("Juego cargado correctamente. Escribí un código y tocá «Crear sala» o «Unirme» para solicitar permiso de cámara.");
+window.addEventListener("unhandledrejection",e=>{
+ console.error("Error no controlado:",e.reason);
+ status("Error al cargar el juego: "+(e.reason?.message||String(e.reason)));
+});
+window.addEventListener("error",e=>{
+ console.error("Error JavaScript:",e.message);
+ status("Error de JavaScript: "+(e.message||"revisá la conexión e intentá recargar."));
+});
 </script>
 </body>
 </html>
