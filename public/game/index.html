@@ -76,8 +76,6 @@ const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
 let peer=null,conn=null,call=null,stream=null,detectors=null,detecting=false,remoteTargets=[],localTargetCount=0,hp=100,enemyHp=100,shots=0,hits=0,lastDetect=0,audioCtx=null;
 const wasm=new URL("./vendor/wasm",location.href).href;
-const mod=await import("./vendor/vision_bundle.mjs");
-({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=mod);
 const models={
  pose:"./vendor/models/pose_landmarker_lite.task",
  hand:"./vendor/models/hand_landmarker.task",
