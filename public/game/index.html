@@ -66,7 +66,7 @@ button.secondary{background:#283449;color:#edf4ff}button.danger{background:var(-
 </main>
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script type="module">
-import {FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/+esm";
+let FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector;
 const $=id=>document.getElementById(id);
 const status=t=>$("status").textContent=t;
 let peer=null,conn=null,call=null,stream=null,detectors=null,detecting=false,remoteTargets=[],hp=100,enemyHp=100,shots=0,hits=0,lastDetect=0;
@@ -85,6 +85,8 @@ async function startCamera(){
 async function loadDetectors(){
  if(detectors)return;
  $("detector").textContent="Cargando modelos de detección…";
+ const visionModule=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/+esm");
+ ({FilesetResolver,PoseLandmarker,HandLandmarker,FaceDetector}=visionModule);
  const vision=await FilesetResolver.forVisionTasks(wasm);
  async function create(delegate){
   const baseOptions=url=>({modelAssetPath:url,delegate});
@@ -139,18 +141,53 @@ function animation(){
 }
 function connectPeer(room,hosting){
  return new Promise((resolve,reject)=>{
-  peer=new Peer(undefined,{debug:1});
+  if(typeof Peer==="undefined"){reject(new Error("No se pudo cargar el servicio de conexión. Recargá la página e intentá nuevamente."));return;}
+  const roomId="zuno-ar-"+room.toLowerCase();
+  peer=new Peer(hosting?roomId:undefined,{debug:1});
+  let settled=false;
+  const fail=e=>{if(!settled){settled=true;reject(e instanceof Error?e:new Error(e?.message||"No se pudo conectar con el servidor de salas."));}};
   peer.on("open",id=>{
-   if(hosting){const roomId="zuno-ar-"+room.toLowerCase();status("Sala creada: "+room+"\nCompartí el código con el otro jugador. Esperando conexión…");resolve({id,roomId});}
-   else{const roomId="zuno-ar-"+room.toLowerCase();conn=peer.connect(roomId,{reliable:true});wireConnection();conn.on("open",()=>resolve({id,roomId}));conn.on("error",reject);}
+   if(hosting){
+    status("Sala "+room+" creada. Compartí el código y esperá al segundo jugador…");
+    settled=true;resolve({id,roomId});
+   }else{
+    status("Conectando con la sala "+room+"…");
+    conn=peer.connect(roomId,{reliable:true});
+    wireConnection();
+    conn.on("open",()=>{
+     status("Conectado a la sala "+room+". Abriendo cámara del rival…");
+     call=peer.call(roomId,stream);
+     if(call){
+      call.on("stream",s=>{$("remoteVideo").srcObject=s;$("remoteVideo").play().catch(()=>{});});
+      call.on("error",e=>status("Conexión de video: "+(e.message||"no disponible")));
+     }
+     if(!settled){settled=true;resolve({id,roomId});}
+    });
+    conn.on("error",fail);
+   }
   });
-  peer.on("connection",c=>{if(hosting&&!conn){conn=c;wireConnection();}});
-  peer.on("call",c=>{call=c;c.answer(stream);c.on("stream",s=>{$("remoteVideo").srcObject=s;$("remoteVideo").play().catch(()=>{});});});
-  peer.on("error",e=>{status("Error de conexión: "+e.type+". Comprobá el código e intentá nuevamente.");reject(e);});
+  peer.on("connection",c=>{
+   if(!hosting)return;
+   if(conn&&conn.open){c.close();return;}
+   conn=c;wireConnection();
+   status("¡Rival conectado! Preparando partida…");
+  });
+  peer.on("call",incoming=>{
+   if(!hosting){incoming.answer(stream);call=incoming;}
+   else{call=incoming;incoming.answer(stream);}
+   incoming.on("stream",s=>{$("remoteVideo").srcObject=s;$("remoteVideo").play().catch(()=>{});});
+   incoming.on("error",e=>status("Error en video: "+(e.message||e)));
+  });
+  peer.on("error",e=>{
+   let message=e?.type==="unavailable-id"?"Ese código de sala ya está ocupado. Probá con otro.":e?.type==="peer-unavailable"?"No existe una sala activa con ese código. Pedile al anfitrión que la cree primero.":(e?.message||e?.type||"error desconocido");
+   status("Error de conexión: "+message);
+   fail(new Error(message));
+  });
+  peer.on("disconnected",()=>status("Se perdió la conexión con el servidor de salas. Revisá internet y volvé a intentar."));
  });
 }
 function wireConnection(){
- conn.on("open",()=>{status("¡Conectado! Buscando al rival…");$("shoot").disabled=false;$("leave").disabled=false;});
+ conn.on("open",()=>{status("¡Rival conectado! La partida está lista.");$("shoot").disabled=false;$("leave").disabled=false;send({type:"hello"});});
  conn.on("data",data=>{
   if(data?.type==="targets"){remoteTargets=data.targets||[];drawTargets();}
   if(data?.type==="damage"){hp=Math.max(0,hp-(data.amount||10));setHealth();if(hp===0)status("Te eliminaron. Podés salir y crear otra sala.");}
@@ -160,31 +197,28 @@ function wireConnection(){
 }
 async function begin(hosting){
  const room=$("room").value.trim().replace(/[^a-z0-9_-]/gi,"").slice(0,24);
- if(!room){status("Escribí un código de sala primero.");return;}
+ if(!room){status("Escribí un código de sala primero.");$("room").focus();return;}
  $("host").disabled=$("join").disabled=true;
  try{
-  status("Solicitando permiso de cámara…");await startCamera();
+  status("Solicitando permiso de cámara…");
+  await startCamera();
+  status("Cámara activada. Cargando detección de cara, manos y cuerpo…");
   await loadDetectors();
-  const result=await connectPeer(room,hosting);
-  if(hosting){
-   // The host uses a stable room peer ID so the second player can connect.
-   const old=peer;old.destroy();
-   peer=new Peer(result.roomId,{debug:1});
-   peer.on("open",()=>{status("Sala "+room+" lista. Esperando al segundo jugador…");});
-   peer.on("connection",c=>{conn=c;wireConnection();send({type:"hello"});});
-   peer.on("call",c=>{call=c;c.answer(stream);c.on("stream",s=>{$("remoteVideo").srcObject=s;});});
-  }else{
-   const old=peer;old.destroy();
-   peer=new Peer(undefined,{debug:1});
-   peer.on("open",()=>{conn=peer.connect(result.roomId,{reliable:true});wireConnection();conn.on("open",()=>{status("Conectado a la sala "+room+". ¡A jugar!");});});
-   peer.on("call",c=>{call=c;c.answer(stream);c.on("stream",s=>{$("remoteVideo").srcObject=s;});});
-   // Request the host's camera stream through a media call.
-   const hostPeer=new Peer(undefined,{debug:1});
-   hostPeer.on("open",()=>{const mediaCall=peer.call(result.roomId,stream);if(mediaCall){mediaCall.on("stream",s=>{$("remoteVideo").srcObject=s;});}});
-   hostPeer.on("error",()=>{});
-  }
+  await connectPeer(room,hosting);
   detecting=true;requestAnimationFrame(animation);
- }catch(e){console.error(e);status("No se pudo iniciar: "+(e.message||e));$("host").disabled=$("join").disabled=false;}
+  if(hosting){
+   status("Sala "+room+" lista. Dejá esta pantalla abierta y esperá al rival.");
+  }else{
+   status("Entraste a la sala "+room+". ¡Preparando la partida!");
+  }
+ }catch(e){
+  console.error(e);
+  status("No se pudo iniciar: "+(e.message||e));
+  $("host").disabled=$("join").disabled=false;
+  if(peer){peer.destroy();peer=null;}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  $("localVideo").srcObject=null;
+ }
 }
 $("host").onclick=()=>begin(true);$("join").onclick=()=>begin(false);
 $("shoot").onclick=()=>{
